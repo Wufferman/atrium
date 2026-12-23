@@ -22,9 +22,6 @@ For search, events or MCP tools, write a **bridge**: a small separate service bu
 Atrium like any system and translates the product's API and webhooks. Atrium itself stays free of product-specific
 code (ADR-002).
 
-For Gitea there is one: `atrium-bridge-gitea` (search, push, issue, pull request and release events, and MCP
-tools, each acting as the person who asked). Run it beside Gitea's external system, under another id.
-
 ## Signing in through Atrium
 
 1. Add the system with its callback path (below), then on its page under **Credentials** create the client secret.
