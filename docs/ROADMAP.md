@@ -16,5 +16,6 @@ was delivered.
 | M8        | Docker image, compose with PostgreSQL, demo profile, deployment docs                                                                                | Planned |
 | M9        | Integrate Fathom and archlens by following INTEGRATING.md only                                                                                      | Planned |
 | M10       | Sign-in through an upstream identity provider (Entra ID, Google, Keycloak), moved from M3                                                           | Planned |
+| M11       | UI analysis and optimization, in regards to speed and usability                                                                                     | Planned |
 
 If a milestone needs Atrium to know about a specific system, the contract is wrong: change the contract instead.
