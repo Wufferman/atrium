@@ -247,45 +247,48 @@ export function App() {
             tip={collapsed}
           />
           <NavLink to="/status" active={path === "/status"} icon="status" label="Status" tip={collapsed} />
-          {systems.length > 0 && <div className="nav-section">Systems</div>}
-          {systems.map((s) => {
-            const here = appSystem?.id === s.id;
-            const current = appMatch?.[2] ?? s.pages[0]?.path ?? "/";
-            return (
-              <div className="nav-system" key={s.id}>
-                {s.embed === "link" && s.pages[0] ? (
-                  <a
-                    className="nav-link"
-                    href={s.pages[0].url}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={collapsed ? `${s.name} (opens in a new tab)` : undefined}
-                  >
-                    <SystemIcon id={s.id} name={s.name} /> <span className="nav-label">{s.name} ↗</span>
-                  </a>
-                ) : (
-                  <NavLink
-                    to={openPath(s)}
-                    active={here}
-                    lead={<SystemIcon id={s.id} name={s.name} />}
-                    label={s.name}
-                    tip={collapsed}
-                  />
-                )}
-                {here &&
-                  !collapsed &&
-                  s.pages.length > 1 &&
-                  s.pages.map((p) => (
-                    <PageLink
-                      key={p.path}
-                      system={s}
-                      page={p}
-                      className={`nav-sub${p.path === current ? " active" : ""}`}
+          {/* A system without pages (a bridge, say) has nothing to open, so it has no place in the sidebar. */}
+          {systems.some((s) => s.pages.length) && <div className="nav-section">Systems</div>}
+          {systems
+            .filter((s) => s.pages.length)
+            .map((s) => {
+              const here = appSystem?.id === s.id;
+              const current = appMatch?.[2] ?? s.pages[0]?.path ?? "/";
+              return (
+                <div className="nav-system" key={s.id}>
+                  {s.embed === "link" && s.pages[0] ? (
+                    <a
+                      className="nav-link"
+                      href={s.pages[0].url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={collapsed ? `${s.name} (opens in a new tab)` : undefined}
+                    >
+                      <SystemIcon id={s.id} name={s.name} /> <span className="nav-label">{s.name} ↗</span>
+                    </a>
+                  ) : (
+                    <NavLink
+                      to={openPath(s)}
+                      active={here}
+                      lead={<SystemIcon id={s.id} name={s.name} />}
+                      label={s.name}
+                      tip={collapsed}
                     />
-                  ))}
-              </div>
-            );
-          })}
+                  )}
+                  {here &&
+                    !collapsed &&
+                    s.pages.length > 1 &&
+                    s.pages.map((p) => (
+                      <PageLink
+                        key={p.path}
+                        system={s}
+                        page={p}
+                        className={`nav-sub${p.path === current ? " active" : ""}`}
+                      />
+                    ))}
+                </div>
+              );
+            })}
           {user.isAdmin && (
             <>
               <div className="nav-section">Administration</div>

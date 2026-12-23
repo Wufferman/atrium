@@ -7,6 +7,7 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A system without `ui.nav` (a bridge, say) has no pages: it is left out of the sidebar and of `frame-src`.
 - M12: external systems: products such as Gitea or Grafana that cannot connect themselves, described by an
   administrator, in the sidebar, status page and sign-in (docs/EXTERNAL-SYSTEMS.md).
 - M11: collapsible sidebar with icons (`[`), `/` for search, administration pages loaded on demand, the main
