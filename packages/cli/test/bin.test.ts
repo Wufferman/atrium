@@ -38,7 +38,7 @@ describe("atrium command", () => {
       "secret",
     ]);
     expect(ok.code).toBe(0);
-    expect(ok.stdout).toContain("OK: 7 passed");
+    expect(ok.stdout).toContain("OK: 8 passed");
     const failed = await run(["check", hello.url, "--atrium-origin", "https://other.example.com"]);
     expect(failed.code).toBe(1);
     expect(failed.stdout).toContain("✗ Pages can be shown in Atrium");

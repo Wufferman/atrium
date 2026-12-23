@@ -41,7 +41,7 @@ describe("check against hello-system", () => {
   it("formats a readable report", async () => {
     const text = formatReport(await checkSystem(hello.url, { atriumOrigin: ATRIUM }));
     expect(text).toContain("Checking Hello system (hello 0.1.0)");
-    expect(text).toMatch(/OK: 7 passed, 0 warnings, 0 failed, 3 skipped$/);
+    expect(text).toMatch(/OK: 8 passed, 0 warnings, 0 failed, 2 skipped$/);
   });
 });
 
