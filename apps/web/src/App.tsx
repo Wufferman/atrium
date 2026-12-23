@@ -11,7 +11,9 @@ import { SystemsPage } from "./pages/Systems.js";
 import { TokensPage } from "./pages/Tokens.js";
 import { Link, match, navigate, usePath } from "./router.js";
 import type { Session, ShellSystem, SystemView } from "./types.js";
-import { Logo, SystemIcon } from "./ui.js";
+import { SystemIcon } from "./ui.js";
+import { Brand, loadBranding } from "./branding.js";
+import { BrandingPage } from "./pages/Branding.js";
 
 function NavLink({
   to,
@@ -83,6 +85,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    void loadBranding();
     void loadSession();
   }, [loadSession]);
   useEffect(() => {
@@ -131,6 +134,7 @@ export function App() {
   else if (path === "/status") page = <StatusPage isAdmin={user.isAdmin} />;
   else if (user.isAdmin && path === "/admin/audit") page = <TimelinePage />;
   else if (user.isAdmin && path === "/admin/events") page = <EventsPage />;
+  else if (user.isAdmin && path === "/admin/branding") page = <BrandingPage />;
   else
     page = (
       <p>
@@ -157,9 +161,7 @@ export function App() {
       )}
       <div className="layout">
         <aside className="sidebar">
-          <div className="brand">
-            <Logo /> Atrium
-          </div>
+          <Brand />
           <SearchBox />
           <NavLink to="/" active={path === "/"}>
             Home
@@ -215,6 +217,9 @@ export function App() {
               </NavLink>
               <NavLink to="/admin/audit" active={path === "/admin/audit"}>
                 Audit timeline
+              </NavLink>
+              <NavLink to="/admin/branding" active={path === "/admin/branding"}>
+                Branding
               </NavLink>
             </>
           )}

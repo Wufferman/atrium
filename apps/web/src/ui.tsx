@@ -125,12 +125,3 @@ export function useAction() {
   };
   return { busy, error, run, setError };
 }
-
-export function Logo() {
-  return (
-    <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="8" fill="#3b5bdb" />
-      <path d="M8 24V13l8-6 8 6v11h-5v-7h-6v7z" fill="#fff" />
-    </svg>
-  );
-}

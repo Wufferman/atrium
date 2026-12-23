@@ -13,11 +13,12 @@ was delivered.
 | M5        | Event hub: signed CloudEvents, outbox, retries, dead letters                                                                                        | Done    |
 | M6        | Shared services: notify, search, audit timeline, status page                                                                                        | Done    |
 | M6a       | System logos from each system's icon or favicon; a clearer way to give people roles when there are many systems                                     | Done    |
-| M6b       | White label: an organisation's own name, logo, colours and favicon                                                                                  | Planned |
+| M6b       | White label: an organisation's own name, logo, colours and favicon                                                                                  | Done    |
 | M7        | MCP gateway: one MCP server for every system's tools                                                                                                | Planned |
 | M8        | Docker image, compose with PostgreSQL, demo profile, deployment docs                                                                                | Planned |
 | M9        | Integrate Fathom and archlens by following INTEGRATING.md only                                                                                      | Planned |
 | M10       | Sign-in through an upstream identity provider (Entra ID, Google, Keycloak), moved from M3                                                           | Planned |
 | M11       | UI analysis and optimization, in regards to speed and usability; a collapsible sidebar that shrinks to icons                                        | Planned |
+| M12       | External systems (such as Gitea and Grafana) that cannot change: admin-written manifests, sign-in through Atrium, bridges; see plans/M12.md         | Planned |
 
 If a milestone needs Atrium to know about a specific system, the contract is wrong: change the contract instead.

@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
@@ -19,6 +19,7 @@ import { registerBroker } from "./broker.js";
 import { registerEvents } from "./events.js";
 import { registerServices } from "./services.js";
 import { registerLogos } from "./logos.js";
+import { registerBranding } from "./branding.js";
 import { HttpError } from "./util.js";
 
 export interface AppOptions {
@@ -105,6 +106,7 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     fetch,
   });
   registerLogos(app, registry, fetch);
+  registerBranding(app, db);
   const services = registerServices(app, db, registry, {
     sign: broker.sign,
     providersOf: broker.providersOf,
@@ -120,11 +122,16 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   app.get("/api/admin/audit", { preHandler: requireAdmin }, async () => ({ events: await recentAudit(db) }));
 
   if (config.webDist && existsSync(join(config.webDist, "index.html"))) {
-    await app.register(fastifyStatic, { root: config.webDist, wildcard: false });
+    // index.html is sent as text, so the branding hook can put the organisation's name and logo in it.
+    const indexHtml = readFileSync(join(config.webDist, "index.html"), "utf8");
+    await app.register(fastifyStatic, { root: config.webDist, wildcard: false, index: false });
+    const page = (_req: unknown, reply: FastifyReply) =>
+      reply.type("text/html; charset=utf-8").send(indexHtml);
+    app.get("/", page);
     app.setNotFoundHandler((req, reply) => {
       if (req.method !== "GET" || req.url.startsWith("/api/"))
         return reply.code(404).send({ error: "Not found." });
-      return reply.sendFile("index.html");
+      return page(req, reply);
     });
   } else {
     app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: "Not found." }));

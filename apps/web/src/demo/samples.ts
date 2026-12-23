@@ -16,9 +16,11 @@ const fathom: Manifest = {
   auth: { oidc: { redirectUris: ["/auth/callback"] } },
   ui: {
     nav: [
+      { label: { en: "Dashboard", da: "Overblik" }, path: "/" },
       { label: { en: "Risks", da: "Risici" }, path: "/risks" },
-      { label: { en: "Controls", da: "Kontroller" }, path: "/controls" },
+      { label: { en: "Assets", da: "Aktiver" }, path: "/assets" },
       { label: { en: "Documents", da: "Dokumenter" }, path: "/documents" },
+      { label: { en: "Statement of Applicability", da: "Anvendelseserklæring" }, path: "/soa" },
     ],
     settingsPath: "/settings",
   },
@@ -44,8 +46,9 @@ const archlensV1: Manifest = {
   auth: { oidc: { redirectUris: ["/oidc/callback"] } },
   ui: {
     nav: [
-      { label: "Landscape", path: "/" },
-      { label: "Components", path: "/components" },
+      { label: "Home", path: "/" },
+      { label: "Landscapes", path: "/landscapes" },
+      { label: "Map", path: "/map" },
     ],
   },
   provides: [{ capability: "search@1", href: "/api/search" }],
@@ -59,9 +62,10 @@ const archlensV2: Manifest = {
   version: "1.9.0",
   ui: {
     nav: [
-      { label: "Landscape", path: "/" },
-      { label: "Components", path: "/components" },
-      { label: "Services", path: "/services" },
+      { label: "Home", path: "/" },
+      { label: "Landscapes", path: "/landscapes" },
+      { label: "Map", path: "/map" },
+      { label: "Connections", path: "/connections" },
     ],
   },
   provides: [
@@ -146,4 +150,13 @@ export const SAMPLE_URLS: Record<string, Manifest> = {
   [wiki.baseUrl]: wiki,
   [tickets.baseUrl]: tickets,
   [payroll.baseUrl]: payroll,
+};
+
+/**
+ * Systems with a public in-browser demo of their own: the Atrium demo frames those instead of a stand-in page.
+ * Both use hash routes on GitHub Pages, so a page's path goes after "#".
+ */
+export const LIVE_DEMOS: Record<string, string> = {
+  fathom: "https://wufferman.github.io/fathom/#",
+  archlens: "https://wufferman.github.io/archlens/#",
 };

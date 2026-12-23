@@ -231,6 +231,12 @@ A system with an MCP server declares it in `mcp.url`. Atrium connects to it as a
 AI clients as `<id>__<tool>`. The server must require a bearer token; `atrium check` expects 401 to an unauthenticated
 `initialize`.
 
+## Branding a system may follow
+
+`GET <ATRIUM_URL>/api/branding` (no token) answers `{ name, accent, sidebar, loginMessage, logo }`: the name,
+colours (`#rrggbb`) and logo path an administrator set for this Atrium. A framed system may use them to match the
+shell; nothing requires it.
+
 ## Settings a system reads
 
 | Variable               | Meaning                                                                                                                                                                                                                                                                                                           |

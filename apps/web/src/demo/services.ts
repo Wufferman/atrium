@@ -21,8 +21,8 @@ export const notifications = [
     title: "New component discovered: redis",
     body: "Found in Gitea repository shop/infra, deployed to production.",
     severity: "info" as const,
-    link: "https://archlens.example.com/components",
-    appPath: "/apps/archlens/components",
+    link: "https://archlens.example.com/landscapes",
+    appPath: "/apps/archlens/landscapes",
     createdAt: ago(7),
     readAt: null as string | null,
   },
@@ -64,7 +64,7 @@ const RECORDS: Record<string, { title: string; snippet: string; type: string; pa
       title: "A.8.8 Management of technical vulnerabilities",
       snippet: "Control · Implemented · Evidence: patch reports",
       type: "control",
-      path: "/controls",
+      path: "/soa",
     },
     {
       title: "Phishing against finance team",
@@ -90,7 +90,7 @@ const RECORDS: Record<string, { title: string; snippet: string; type: string; pa
       title: "api-gateway",
       snippet: "Component · production · openssl 3.0.7, nginx 1.25",
       type: "component",
-      path: "/components",
+      path: "/landscapes",
     },
     {
       title: "Payments",
@@ -98,7 +98,7 @@ const RECORDS: Record<string, { title: string; snippet: string; type: string; pa
       type: "service",
       path: "/",
     },
-    { title: "PostgreSQL", snippet: "Component · production · 16.2", type: "component", path: "/components" },
+    { title: "PostgreSQL", snippet: "Component · production · 16.2", type: "component", path: "/landscapes" },
     { title: "Web shop", snippet: "Service · production · public", type: "service", path: "/" },
   ],
 };

@@ -13,8 +13,9 @@ import type {
   SystemDetail,
   SystemView,
 } from "../types.js";
-import { SAMPLE_SYSTEMS, SAMPLE_URLS } from "./samples.js";
+import { LIVE_DEMOS, SAMPLE_SYSTEMS, SAMPLE_URLS } from "./samples.js";
 import * as services from "./services.js";
+import { DEFAULT_BRANDING as DEMO_BRANDING, type Branding } from "../branding.js";
 
 interface SystemRow {
   id: string;
@@ -35,6 +36,7 @@ interface SystemRow {
 interface State {
   version: 4;
   people: Person[];
+  branding?: Branding;
   totpEnabled: boolean;
   signedIn: boolean;
   systems: SystemRow[];
@@ -485,6 +487,37 @@ export async function handle(method: string, path: string, body?: unknown): Prom
     return ok({ ok: true, disabled });
   }
 
+  // ---- Branding (kept in the demo's own state)
+  if (route === "GET /api/branding") return ok(state.branding ?? DEMO_BRANDING);
+  if (route === "PUT /api/admin/branding") {
+    const { name, accent, sidebar, loginMessage } = b as Record<string, string>;
+    if (!/^#[0-9a-fA-F]{6}$/.test(accent ?? "") || !/^#[0-9a-fA-F]{6}$/.test(sidebar ?? ""))
+      return fail(400, "accent and sidebar must be colours such as #3b5bdb");
+    if (!name?.trim() || name.length > 40) return fail(400, "name must be 1 to 40 characters");
+    state.branding = {
+      ...(state.branding ?? DEMO_BRANDING),
+      name: name.trim(),
+      accent: accent!,
+      sidebar: sidebar!,
+      loginMessage: loginMessage ?? "",
+    };
+    save();
+    return ok(state.branding);
+  }
+  if (route === "PUT /api/admin/branding/logo") {
+    const dataUrl = String(b.dataUrl ?? "");
+    if (!/^data:image\/(png|svg\+xml|jpeg|webp);base64,/.test(dataUrl))
+      return fail(400, "dataUrl must be a PNG, SVG, JPEG or WebP image");
+    state.branding = { ...(state.branding ?? DEMO_BRANDING), logo: dataUrl };
+    save();
+    return ok(state.branding);
+  }
+  if (route === "DELETE /api/admin/branding/logo") {
+    state.branding = { ...(state.branding ?? DEMO_BRANDING), logo: null };
+    save();
+    return ok(state.branding);
+  }
+
   // ---- Notifications, search, status, timeline
   if (route === "GET /api/notifications") {
     return ok({
@@ -671,7 +704,9 @@ function shell(): ShellSystem[] {
         .map((n) => ({
           label: labelText(n.label),
           path: n.path,
-          url: `${location.origin}${import.meta.env.BASE_URL}demo-systems/page.html?system=${m.id}&path=${encodeURIComponent(n.path)}`,
+          url: LIVE_DEMOS[m.id]
+            ? `${LIVE_DEMOS[m.id]}${n.path}`
+            : `${location.origin}${import.meta.env.BASE_URL}demo-systems/page.html?system=${m.id}&path=${encodeURIComponent(n.path)}`,
         })),
     }));
 }

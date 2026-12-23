@@ -1,17 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../api.js";
-import { ErrorBox, Logo, useAction } from "../ui.js";
+import { Brand, useBranding } from "../branding.js";
+import { ErrorBox, useAction } from "../ui.js";
 
 function AuthCard({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
+  const { loginMessage } = useBranding();
   return (
     <div className="center">
       <div className="auth">
-        <div className="brand">
-          <Logo /> Atrium
-        </div>
+        <Brand />
         <div className="panel">
           <h1>{title}</h1>
           <p>{sub}</p>
+          {loginMessage && <div className="note">{loginMessage}</div>}
           {children}
         </div>
       </div>
@@ -61,6 +62,7 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
 }
 
 export function LoginPage({ onDone }: { onDone: () => void }) {
+  const brandName = useBranding().name;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -82,7 +84,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
     });
   };
   return (
-    <AuthCard title="Sign in" sub="One sign-in for every system in Atrium.">
+    <AuthCard title="Sign in" sub={`One sign-in for every system in ${brandName}.`}>
       <form onSubmit={submit}>
         <label>
           E-mail

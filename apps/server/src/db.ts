@@ -32,6 +32,10 @@ export interface Database {
     outcome: string;
     details: string | null;
   };
+  settings: {
+    key: string;
+    value: string;
+  };
   audit_cursors: {
     system_id: string;
     cursor: string | null;
@@ -360,6 +364,15 @@ const migrations: Record<string, Migration> = {
         .createIndex("health_checks_system_at")
         .on("health_checks")
         .columns(["system_id", "at"])
+        .execute();
+    },
+  },
+  "005-settings": {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable("settings")
+        .addColumn("key", "text", (c) => c.primaryKey())
+        .addColumn("value", "text", (c) => c.notNull())
         .execute();
     },
   },
