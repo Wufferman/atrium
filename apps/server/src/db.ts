@@ -15,6 +15,40 @@ export interface Database {
     is_admin: number;
     created_at: string;
     disabled_at: string | null;
+    totp_secret: string | null;
+    totp_last_step: number | null;
+    must_change_password: number;
+  };
+  role_assignments: {
+    user_id: string;
+    system_id: string;
+    role: string;
+  };
+  oidc_clients: {
+    system_id: string;
+    /** Kept, not hashed: the OIDC provider compares it as given. Treat like a database password. */
+    secret: string;
+    created_at: string;
+    created_by: string;
+  };
+  server_secrets: {
+    name: string;
+    value: string;
+    created_at: string;
+  };
+  signing_keys: {
+    kid: string;
+    private_jwk: string;
+    created_at: string;
+  };
+  oidc_store: {
+    id: string;
+    kind: string;
+    payload: string;
+    expires_at: number | null;
+    uid: string | null;
+    grant_id: string | null;
+    user_code: string | null;
   };
   sessions: {
     id_hash: string;
@@ -124,6 +158,55 @@ const migrations: Record<string, Migration> = {
         .addColumn("details", "text")
         .execute();
       await db.schema.createIndex("audit_events_at").on("audit_events").column("at").execute();
+    },
+  },
+  "002-identity": {
+    async up(db: Kysely<unknown>) {
+      await db.schema.alterTable("users").addColumn("totp_secret", "text").execute();
+      await db.schema.alterTable("users").addColumn("totp_last_step", "integer").execute();
+      await db.schema
+        .alterTable("users")
+        .addColumn("must_change_password", "integer", (c) => c.notNull().defaultTo(0))
+        .execute();
+      await db.schema
+        .createTable("role_assignments")
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("system_id", "text", (c) => c.notNull())
+        .addColumn("role", "text", (c) => c.notNull())
+        .addPrimaryKeyConstraint("role_assignments_pk", ["user_id", "system_id", "role"])
+        .execute();
+      await db.schema
+        .createTable("oidc_clients")
+        .addColumn("system_id", "text", (c) => c.primaryKey())
+        .addColumn("secret", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("created_by", "text", (c) => c.notNull())
+        .execute();
+      await db.schema
+        .createTable("server_secrets")
+        .addColumn("name", "text", (c) => c.primaryKey())
+        .addColumn("value", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema
+        .createTable("signing_keys")
+        .addColumn("kid", "text", (c) => c.primaryKey())
+        .addColumn("private_jwk", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema
+        .createTable("oidc_store")
+        .addColumn("id", "text", (c) => c.notNull())
+        .addColumn("kind", "text", (c) => c.notNull())
+        .addColumn("payload", "text", (c) => c.notNull())
+        .addColumn("expires_at", "integer")
+        .addColumn("uid", "text")
+        .addColumn("grant_id", "text")
+        .addColumn("user_code", "text")
+        .addPrimaryKeyConstraint("oidc_store_pk", ["kind", "id"])
+        .execute();
+      await db.schema.createIndex("oidc_store_uid").on("oidc_store").columns(["kind", "uid"]).execute();
+      await db.schema.createIndex("oidc_store_grant").on("oidc_store").column("grant_id").execute();
     },
   },
 };

@@ -3,7 +3,15 @@
  * It keeps its state in localStorage and applies the same contract code (validation and approval diff) as the server.
  */
 import { diffGrants, manifestUrlFor, needsApproval, validateManifest, type Manifest } from "@atrium/contract";
-import type { AuditEvent, RegistrationToken, SystemDetail, SystemView } from "../types.js";
+import { effective, labelText, roleIdOf } from "@atrium/contract";
+import type {
+  AuditEvent,
+  Person,
+  RegistrationToken,
+  ShellSystem,
+  SystemDetail,
+  SystemView,
+} from "../types.js";
 import { SAMPLE_SYSTEMS, SAMPLE_URLS } from "./samples.js";
 
 interface SystemRow {
@@ -23,7 +31,9 @@ interface SystemRow {
 }
 
 interface State {
-  version: 1;
+  version: 2;
+  people: Person[];
+  totpEnabled: boolean;
   signedIn: boolean;
   systems: SystemRow[];
   tokens: RegistrationToken[];
@@ -32,6 +42,27 @@ interface State {
 
 const KEY = "atrium-demo-state";
 const ADMIN = { id: "demo-admin", email: "admin@example.com", name: "Demo Admin", isAdmin: true };
+function person(
+  id: string,
+  name: string,
+  email: string,
+  isAdmin: boolean,
+  roles: Record<string, string[]>,
+  totp: boolean,
+  fresh = false,
+): Person {
+  return {
+    id,
+    name,
+    email,
+    isAdmin,
+    roles,
+    disabled: false,
+    totpEnabled: totp,
+    mustChangePassword: fresh,
+    createdAt: ago(60 * 24 * 5),
+  };
+}
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 function hash(m: unknown): string {
@@ -54,8 +85,22 @@ function canonical(v: unknown): string {
 function initial(): State {
   const s = SAMPLE_SYSTEMS;
   return {
-    version: 1,
+    version: 2,
     signedIn: true,
+    totpEnabled: false,
+    people: [
+      person(ADMIN.id, ADMIN.name, ADMIN.email, true, { fathom: ["admin"], archlens: ["admin"] }, true),
+      person(
+        "p-anna",
+        "Anna Berg",
+        "anna@example.com",
+        false,
+        { fathom: ["risk-owner"], archlens: ["architect"] },
+        true,
+      ),
+      person("p-mads", "Mads Holm", "mads@example.com", false, { fathom: ["auditor"] }, false),
+      person("p-sara", "Sara Lind", "sara@example.com", false, { archlens: ["viewer"] }, false, true),
+    ],
     systems: [
       {
         id: "fathom",
@@ -154,7 +199,7 @@ function load(): State {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as State;
-      if (s.version === 1) return s;
+      if (s.version === 2) return s;
     }
   } catch {
     // fall through
@@ -364,6 +409,132 @@ export async function handle(method: string, path: string, body?: unknown): Prom
     save();
     return ok({ ok: true });
   }
+
+  if (route === "GET /api/shell") return ok({ systems: shell(), issuer: "https://atrium.example.com/oidc" });
+
+  // ---- People
+  if (route === "GET /api/admin/users") return ok({ users: state.people });
+  if (route === "POST /api/admin/users") {
+    const email = String(b.email ?? "")
+      .trim()
+      .toLowerCase();
+    if (state.people.some((p) => p.email === email)) return fail(409, `${email} already has an account.`);
+    const p = person(crypto.randomUUID(), String(b.name ?? ""), email, !!b.isAdmin, {}, false, true);
+    p.createdAt = new Date().toISOString();
+    state.people.push(p);
+    state.people.sort((a, z) => a.name.localeCompare(z.name));
+    audit("user.create", p.id);
+    save();
+    return ok({ id: p.id, password: randomText(16) }, 201);
+  }
+  if ((m = path.match(/^\/api\/admin\/users\/([\w-]+)\/roles\/([a-z0-9-]+)$/)) && method === "PUT") {
+    const p = state.people.find((x) => x.id === m![1]);
+    const sys = state.systems.find((x) => x.id === m![2]);
+    if (!p || !sys?.approved) return fail(404, "Not found.");
+    const declared = new Set((sys.approved.roles ?? []).map(roleIdOf));
+    const roles = (b.roles as string[]).filter((r) => declared.has(r));
+    if (roles.length) p.roles[sys.id] = roles;
+    else delete p.roles[sys.id];
+    audit("user.set-roles", p.id);
+    save();
+    return ok({ roles });
+  }
+  if ((m = path.match(/^\/api\/admin\/users\/([\w-]+)\/([a-z-]+)$/)) && method === "POST") {
+    const p = state.people.find((x) => x.id === m![1]);
+    if (!p) return fail(404, "No such user.");
+    const action = m[2];
+    if (
+      (action === "disable" || (action === "admin" && !b.isAdmin)) &&
+      p.isAdmin &&
+      state.people.filter((x) => x.isAdmin && !x.disabled).length === 1
+    ) {
+      return fail(409, "This is the last active administrator.");
+    }
+    if (action === "disable") p.disabled = true;
+    else if (action === "enable") p.disabled = false;
+    else if (action === "admin") p.isAdmin = !!b.isAdmin;
+    else if (action === "reset-totp") p.totpEnabled = false;
+    else if (action === "reset-password") {
+      p.mustChangePassword = true;
+      audit("user.reset-password", p.id);
+      save();
+      return ok({ password: randomText(16) });
+    } else return fail(404, "Not found.");
+    audit(`user.${action}`, p.id);
+    save();
+    return ok({ ok: true });
+  }
+
+  // ---- The demo administrator's own account
+  if (route === "POST /api/account/password") return ok({ ok: true });
+  if (route === "POST /api/account/totp/start") {
+    const secret = Array.from(
+      crypto.getRandomValues(new Uint8Array(32)),
+      (x) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[x % 32],
+    ).join("");
+    return ok({ secret, uri: `otpauth://totp/Atrium%3Aadmin%40example.com?secret=${secret}&issuer=Atrium` });
+  }
+  if (route === "POST /api/account/totp/enable" || route === "POST /api/account/totp/disable") {
+    if (!/^\d{6}$/.test(String(b.code ?? "")))
+      return fail(400, "Enter the 6-digit code. (In the demo, any 6 digits work.)");
+    state.totpEnabled = route.endsWith("enable");
+    save();
+    return ok({ ok: true });
+  }
+
+  // ---- Sign-in settings of a system
+  if ((m = path.match(/^\/api\/admin\/systems\/([a-z0-9-]+)\/oidc(\/secret)?$/))) {
+    const issuer = "https://atrium.example.com/oidc";
+    if (m[2]) return ok({ clientId: m[1], clientSecret: `atr_cs_${randomText(43)}`, issuer });
+    const own = m[1] === "fathom";
+    return ok({
+      issuer,
+      discovery: `${issuer}/.well-known/openid-configuration`,
+      clientId: m[1],
+      secretCreatedAt: own ? ago(60 * 24 * 6) : null,
+      secretCreatedBy: own ? ADMIN.email : null,
+    });
+  }
   if (route === "GET /api/admin/audit") return ok({ events: state.audit.slice(0, 100) });
   return fail(404, "Not found.");
+}
+
+function randomText(n: number) {
+  return Array.from(
+    crypto.getRandomValues(new Uint8Array(n)),
+    (x) => "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 56],
+  ).join("");
+}
+
+/** What the demo administrator sees: active systems they have a role in, with pages served by demo-systems/page.html. */
+function shell(): ShellSystem[] {
+  const me = state.people.find((p) => p.id === ADMIN.id)!;
+  return state.systems
+    .filter((r) => r.status === "active" && r.approved)
+    .map((r) => {
+      const m = r.approved!;
+      const declared = (m.roles ?? []).map(roleIdOf);
+      const roles = (me.roles[m.id] ?? []).filter((x) => declared.includes(x));
+      return { m, roles, open: !declared.length || roles.length > 0 };
+    })
+    .filter((x) => x.open)
+    .map(({ m, roles }) => ({
+      id: m.id,
+      name: r_name(m.id) ?? m.name,
+      description: m.description,
+      icon: m.icon,
+      baseUrl: m.baseUrl,
+      embed: effective(m).embed,
+      roles,
+      pages: (m.ui?.nav ?? [])
+        .filter((n) => !n.roles?.length || n.roles.some((x) => roles.includes(x)))
+        .map((n) => ({
+          label: labelText(n.label),
+          path: n.path,
+          url: `${location.origin}${import.meta.env.BASE_URL}demo-systems/page.html?system=${m.id}&path=${encodeURIComponent(n.path)}`,
+        })),
+    }));
+}
+function r_name(id: string) {
+  return state.systems.find((s) => s.id === id)?.current.name;
 }

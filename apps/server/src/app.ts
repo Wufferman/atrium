@@ -12,6 +12,9 @@ import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import { Registry } from "./registry/service.js";
 import { registerRegistryRoutes } from "./registry/routes.js";
+import { registerOidc } from "./oidc.js";
+import { registerUserRoutes } from "./users.js";
+import { registerShell } from "./shell.js";
 import { HttpError } from "./util.js";
 
 export interface AppOptions {
@@ -75,6 +78,9 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
 
   registerAuth(app, db, config);
   registerRegistryRoutes(app, db, registry);
+  registerUserRoutes(app, db, registry);
+  const oidc = await registerOidc(app, db, registry, config);
+  registerShell(app, db, registry, oidc.issuer);
 
   app.get("/api/admin/audit", { preHandler: requireAdmin }, async () => ({ events: await recentAudit(db) }));
 

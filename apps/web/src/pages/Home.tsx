@@ -1,0 +1,100 @@
+import { Link } from "../router.js";
+import type { ShellSystem, User } from "../types.js";
+import { PageHead, SystemIcon } from "../ui.js";
+
+export function appPath(s: ShellSystem, pagePath = s.pages[0]?.path ?? "/") {
+  return `/apps/${s.id}${pagePath === "/" ? "" : pagePath}`;
+}
+
+export function PageLink({
+  system,
+  page,
+  className,
+}: {
+  system: ShellSystem;
+  page: ShellSystem["pages"][number];
+  className: string;
+}) {
+  if (system.embed === "link") {
+    return (
+      <a className={className} href={page.url} target="_blank" rel="noreferrer">
+        {page.label} ↗
+      </a>
+    );
+  }
+  return (
+    <Link className={className} to={appPath(system, page.path)}>
+      {page.label}
+    </Link>
+  );
+}
+
+export function HomePage({ user, systems }: { user: User; systems: ShellSystem[] }) {
+  return (
+    <>
+      <PageHead
+        title={`Hello, ${user.name.split(" ")[0]}`}
+        sub="Everything you have access to, in one place."
+      />
+      {systems.length === 0 ? (
+        <div className="panel empty">
+          You have no access to any system yet.{" "}
+          {user.isAdmin ? (
+            <Link to="/admin/systems">Add and approve systems</Link>
+          ) : (
+            "Ask an administrator for a role."
+          )}
+        </div>
+      ) : (
+        <div className="cards">
+          {systems.map((s) => (
+            <div className="card" key={s.id}>
+              <div className="sys">
+                <SystemIcon id={s.id} name={s.name} />
+                <div>
+                  <div className="sys-name">{s.name}</div>
+                  <div className="faint">{s.roles.length ? s.roles.join(", ") : "open to everyone"}</div>
+                </div>
+              </div>
+              {s.description && <p>{s.description}</p>}
+              <div className="chips">
+                {s.pages.map((p) => (
+                  <PageLink key={p.path} system={s} page={p} className="chip" />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function AppFrame({ system, path }: { system: ShellSystem; path: string }) {
+  const page = system.pages.find((p) => p.path === path) ?? system.pages[0];
+  if (!page) return <p className="muted">{system.name} has no pages you can open.</p>;
+  const url = page.path === path ? page.url : new URL(path, system.baseUrl).href;
+  return (
+    <>
+      <div className="frame-bar">
+        <SystemIcon id={system.id} name={system.name} />
+        <div className="crumb">
+          {system.name}
+          <span>/</span>
+          {page.label}
+        </div>
+        <a className="open" href={url} target="_blank" rel="noreferrer">
+          Open in a new tab ↗
+        </a>
+      </div>
+      <iframe
+        key={url}
+        className="system-frame"
+        src={url}
+        title={`${system.name}: ${page.label}`}
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"
+        referrerPolicy="no-referrer"
+      />
+    </>
+  );
+}

@@ -3,6 +3,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public data: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -36,12 +37,13 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const json = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ApiError(res.status, json.error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, json.error ?? `Request failed (${res.status})`, json);
   return json as T;
 }
 
 export const api = {
   get: <T>(path: string) => send<T>("GET", path),
   post: <T>(path: string, body: unknown = {}) => send<T>("POST", path, body),
+  put: <T>(path: string, body: unknown) => send<T>("PUT", path, body),
   del: <T>(path: string) => send<T>("DELETE", path),
 };

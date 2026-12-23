@@ -7,6 +7,11 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Identity: Atrium is an OpenID Connect provider for its systems (`/oidc`), with people, per-system roles from the
+  approved manifests, one-time passwords for new accounts, and optional TOTP two-step verification.
+- The shell: home page, sidebar with every system a person may use, system pages framed in Atrium.
+- `@atrium/sdk`: `oidcIssuer()`.
+
 - The host (`apps/server`): system registry with admin approval of what each manifest asks for, re-reads with change
   approval, registration tokens, first-run setup, local administrator accounts, audit log.
 - The admin UI (`apps/web`) and a static demo of it for GitHub Pages.

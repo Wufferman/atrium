@@ -18,5 +18,14 @@ Only the latest release receives security fixes while the project is pre-1.0.
 - Systems are expected to allow only the Atrium origin to frame their pages (`frame-ancestors`), to require bearer
   tokens on every capability and MCP endpoint, and to reject unsigned events; `atrium check` verifies each.
 
-The host's design (OIDC provider, capability broker with short-lived scoped tokens, signed events, sandboxed frames,
+- Accounts: argon2id password hashes; sessions are random tokens stored as SHA-256 hashes in httpOnly, SameSite=Lax
+  cookies (`__Host-` and `Secure` over https), 12 hours; CSRF token on every state-changing request; sign-in rate
+  limited; unknown accounts take as long as wrong passwords. Optional TOTP with replay protection.
+- OpenID Connect: authorization code flow (PKCE supported), clients only for approved, active systems, redirect URIs
+  only from the approved manifest, sign-in only with a role in the system. Signing keys and client secrets are kept
+  in the database: protect it like a credentials store.
+- The shell frames only the origins of active systems (`frame-src`), in a sandboxed iframe; Atrium itself cannot be
+  framed (`frame-ancestors 'none'`).
+
+The rest of the host's design ( capability broker with short-lived scoped tokens, signed events, sandboxed frames,
 audited MCP gateway) is described in the design document and arrives with milestones M2 to M7.

@@ -19,10 +19,10 @@ but Atrium uses them only from that milestone.
 | 1. Manifest                 | Being registered at all                       | now                       |
 | 1a. Self-registration       | Joining without an admin typing the URL       | now                       |
 | 2. Health                   | The status page                               | now                       |
-| 3. Pages and framing        | Pages inside the shell                        | now (shell in M3)         |
+| 3. Pages and framing        | Pages inside the shell                        | now                       |
 | 4. Capabilities you provide | Other systems and Atrium using yours          | now (Atrium tokens in M4) |
 | 5. Capabilities you use     | Using other systems                           | M4                        |
-| 6. Sign-in through Atrium   | Single sign-on and roles                      | M3                        |
+| 6. Sign-in through Atrium   | Single sign-on and roles                      | now                       |
 | 7. Events                   | Reacting to other systems                     | M5                        |
 | 8. MCP server               | AI clients reaching your tools through Atrium | M7                        |
 | 9. Check                    | Proof that it works                           | now                       |
@@ -105,6 +105,10 @@ import { frameAncestors } from "@atrium/sdk";
 headers["content-security-policy"] = `default-src 'self'; frame-ancestors ${frameAncestors(atrium)}`;
 ```
 
+Your pages run in a frame on Atrium's site, so the browser treats your cookies as third-party unless both are on the
+same site. Run systems on subdomains of the same domain as Atrium (`atrium.example.com`, `fathom.example.com`); if
+that is not possible, set your session cookie to `SameSite=None; Secure`.
+
 Keep any existing `X-Frame-Options: DENY` only if you also send `frame-ancestors` (browsers then ignore
 `X-Frame-Options`). If your pages cannot be framed, set `ui.embed` to `"link"`; they will open in a new tab.
 
@@ -124,11 +128,20 @@ List what you use under `requires`, always as optional. From M4 you ask Atrium w
 token for it, instead of configuring another system's URL and API key. The system must keep working when nobody
 provides it.
 
-### 6. Sign in through Atrium (M3)
+### 6. Sign in through Atrium
 
-Atrium is an OpenID Connect provider. Systems that already support OIDC sign-in only need configuration: point the
-issuer at Atrium, and declare the callback paths in `auth.oidc.redirectUris` so Atrium can register the client
-automatically. Keep your own sign-in as a fallback for administrators.
+Atrium is an OpenID Connect provider at `<ATRIUM_URL>/oidc` (`oidcIssuer(atrium)` in `@atrium/sdk`). Systems that
+already support OIDC sign-in only need configuration:
+
+1. Declare the callback paths in `auth.oidc.redirectUris` (and `postLogoutRedirectUris`), and the claim your system
+   reads roles from in `roleClaim` if it is not `roles`.
+2. After an administrator approves the system, they create its client secret on the system's page in Atrium. The
+   client id is the system's id; the client authenticates with `client_secret_basic`.
+3. Ask for the scopes `openid email profile roles`, and use PKCE.
+
+People sign in once, to Atrium. A person gets into a system only with at least one of its roles (or when the system
+declares none); Atrium sends their roles in that system in the role claim. Keep the system's own sign-in as a fallback
+for administrators.
 
 ### 7. Events (M5)
 

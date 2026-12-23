@@ -157,3 +157,13 @@ export async function registerWithAtrium(
     return { outcome: "failed", error };
   }
 }
+
+/**
+ * The OpenID Connect issuer to configure in the system's OIDC library, when the system signs people in through
+ * Atrium: `<ATRIUM_URL>/oidc`. Discovery is at `<issuer>/.well-known/openid-configuration`. Ask for the scopes
+ * `openid email profile roles`; the person's roles in this system arrive in the manifest's `roleClaim` (default
+ * `roles`). The client id is the system's id; an Atrium administrator creates the client secret.
+ */
+export function oidcIssuer(settings: AtriumSettings): string | undefined {
+  return settings.enabled && settings.url ? new URL("/oidc", settings.url).href : undefined;
+}

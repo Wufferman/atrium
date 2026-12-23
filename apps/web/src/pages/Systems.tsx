@@ -15,7 +15,7 @@ export function SystemsPage({ onChange }: { onChange: () => void }) {
       const r = await api.post<{ system: SystemDetail }>("/api/admin/systems", { url });
       setUrl("");
       onChange();
-      navigate(`/systems/${r.system.id}`);
+      navigate(`/admin/systems/${r.system.id}`);
     });
   };
 
@@ -71,7 +71,7 @@ export function SystemsPage({ onChange }: { onChange: () => void }) {
             </thead>
             <tbody>
               {systems.map((s) => (
-                <tr key={s.id} className="clickable" onClick={() => navigate(`/systems/${s.id}`)}>
+                <tr key={s.id} className="clickable" onClick={() => navigate(`/admin/systems/${s.id}`)}>
                   <td>
                     <div className="sys">
                       <SystemIcon id={s.id} name={s.name} />

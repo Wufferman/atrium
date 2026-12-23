@@ -1,4 +1,5 @@
 import type { CategoryDiff } from "@atrium/contract";
+import { useState } from "react";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";
 import type { SystemDetail } from "../types.js";
@@ -47,6 +48,72 @@ function Diff({ diff, showUnchanged }: { diff: CategoryDiff[]; showUnchanged: bo
   );
 }
 
+function SignInPanel({ id }: { id: string }) {
+  const { data } = useLoad(
+    () =>
+      api.get<{
+        issuer: string;
+        discovery: string;
+        clientId: string;
+        secretCreatedAt: string | null;
+        secretCreatedBy: string | null;
+      }>(`/api/admin/systems/${id}/oidc`),
+    [id],
+  );
+  const [created, setCreated] = useState<string>();
+  const act = useAction();
+  const create = () => {
+    if (
+      data?.secretCreatedAt &&
+      !confirm("Replace the client secret? The system stops signing people in until it has the new one.")
+    )
+      return;
+    void act.run(async () =>
+      setCreated(
+        (await api.post<{ clientSecret: string }>(`/api/admin/systems/${id}/oidc/secret`)).clientSecret,
+      ),
+    );
+  };
+  if (!data) return null;
+  return (
+    <div className="panel">
+      <h2>Sign-in through Atrium</h2>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Configure the system's OpenID Connect sign-in with these values. Ask for the scopes{" "}
+        <code>openid email profile roles</code>.
+      </p>
+      <dl className="facts">
+        <dt>Issuer</dt>
+        <dd>
+          <code>{data.issuer}</code>
+        </dd>
+        <dt>Client id</dt>
+        <dd>
+          <code>{data.clientId}</code>
+        </dd>
+        <dt>Client secret</dt>
+        <dd>
+          {data.secretCreatedAt
+            ? `created ${when(data.secretCreatedAt)} by ${data.secretCreatedBy}`
+            : "not created yet"}{" "}
+          <button onClick={create} disabled={act.busy} style={{ marginLeft: 8 }}>
+            {data.secretCreatedAt ? "Replace" : "Create"}
+          </button>
+        </dd>
+      </dl>
+      {created && (
+        <>
+          <div className="note">Copy the secret now; it is not shown again.</div>
+          <div className="secret">
+            <code>{created}</code>
+          </div>
+        </>
+      )}
+      <ErrorBox error={act.error} />
+    </div>
+  );
+}
+
 export function SystemPage({ id, onChange }: { id: string; onChange: () => void }) {
   const { data, error, setData } = useLoad(
     () => api.get<{ system: SystemDetail }>(`/api/admin/systems/${id}`),
@@ -66,7 +133,7 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
     void act.run(async () => {
       await api.del(`/api/admin/systems/${id}`);
       onChange();
-      navigate("/systems");
+      navigate("/admin/systems");
     });
   };
 
@@ -77,7 +144,7 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
   return (
     <>
       <p style={{ margin: "0 0 10px" }}>
-        <Link to="/systems">← Systems</Link>
+        <Link to="/admin/systems">← Systems</Link>
       </p>
       <PageHead
         title={
@@ -182,6 +249,8 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
           </div>
         )}
       </div>
+
+      {s.approved?.auth?.oidc && s.status !== "pending" && <SignInPanel id={s.id} />}
 
       <div className="panel">
         <details>

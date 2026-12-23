@@ -102,7 +102,7 @@ export function TokensPage() {
                     </td>
                     <td>
                       {t.system_id ? (
-                        <Link to={`/systems/${t.system_id}`}>{t.system_id}</Link>
+                        <Link to={`/admin/systems/${t.system_id}`}>{t.system_id}</Link>
                       ) : (
                         <span className="faint">not used yet</span>
                       )}

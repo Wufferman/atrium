@@ -5,6 +5,7 @@ import { audit } from "./audit.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import { HttpError, newId, now, secret, sha256 } from "./util.js";
+import { newTotpSecret, otpauthUri, verifyTotp } from "./totp.js";
 
 export interface SessionUser {
   id: string;
@@ -12,6 +13,8 @@ export interface SessionUser {
   name: string;
   isAdmin: boolean;
   csrf: string;
+  mustChangePassword: boolean;
+  totpEnabled: boolean;
 }
 
 declare module "fastify" {
@@ -28,6 +31,7 @@ const DUMMY_HASH = await argon2Hash("atrium-dummy-password", ARGON2);
 export const hashPassword = (password: string) => argon2Hash(password, ARGON2);
 
 const credentials = z.object({
+  code: z.string().trim().optional(),
   email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(1).max(1024),
 });
@@ -64,18 +68,29 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config) {
         "users.name",
         "users.is_admin",
         "users.disabled_at",
+        "users.must_change_password",
+        "users.totp_secret",
         "sessions.csrf",
         "sessions.expires_at",
       ])
       .where("sessions.id_hash", "=", sha256(token))
       .executeTakeFirst();
     if (!row || row.disabled_at || row.expires_at < now()) return;
-    req.user = { id: row.id, email: row.email, name: row.name, isAdmin: row.is_admin === 1, csrf: row.csrf };
+    req.user = {
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      isAdmin: row.is_admin === 1,
+      csrf: row.csrf,
+      mustChangePassword: row.must_change_password === 1,
+      totpEnabled: !!row.totp_secret,
+    };
   });
 
   // CSRF: every state-changing request from a browser session carries the session's token.
   app.addHook("preHandler", async (req) => {
     if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS" || !req.user) return;
+    if (req.url.startsWith("/oidc/")) return; // the OIDC provider protects its own endpoints
     if (req.headers["x-csrf-token"] !== req.user.csrf)
       throw new HttpError(403, "Missing or wrong CSRF token. Reload the page.");
   });
@@ -127,6 +142,9 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config) {
           is_admin: 1,
           created_at: now(),
           disabled_at: null,
+          totp_secret: null,
+          totp_last_step: null,
+          must_change_password: 0,
         })
         .execute();
       await audit(db, { actor: body.email, action: "setup.first-admin", target: id });
@@ -155,6 +173,25 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config) {
         });
         throw new HttpError(401, "Wrong e-mail or password.");
       }
+      if (user.totp_secret) {
+        if (!body.code)
+          return reply
+            .code(401)
+            .send({ error: "Enter the code from your authenticator app.", totpRequired: true });
+        const step = verifyTotp(user.totp_secret, body.code, user.totp_last_step);
+        if (step === null) {
+          await audit(db, {
+            actor: user.email,
+            action: "login",
+            outcome: "failure",
+            details: { reason: "totp" },
+          });
+          return reply
+            .code(401)
+            .send({ error: "That code is wrong or already used. Try the next one.", totpRequired: true });
+        }
+        await db.updateTable("users").set({ totp_last_step: step }).where("id", "=", user.id).execute();
+      }
       await startSession(reply, user.id);
       await audit(db, { actor: user.email, action: "login", target: user.id });
       return { ok: true };
@@ -167,6 +204,83 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config) {
     reply.clearCookie(cookie, { path: "/" });
     return { ok: true };
   });
+
+  // ---- The signed-in person's own account
+  const passwordBody = z.object({
+    current: z.string().min(1).max(1024),
+    password: z.string().min(12, "The new password must be at least 12 characters.").max(1024),
+  });
+  app.post("/api/account/password", { preHandler: requireUser }, async (req) => {
+    const body = passwordBody.parse(req.body);
+    const user = await db
+      .selectFrom("users")
+      .selectAll()
+      .where("id", "=", req.user!.id)
+      .executeTakeFirstOrThrow();
+    if (!user.password_hash || !(await argon2Verify(user.password_hash, body.current))) {
+      throw new HttpError(400, "The current password is wrong.");
+    }
+    await db
+      .updateTable("users")
+      .set({ password_hash: await hashPassword(body.password), must_change_password: 0 })
+      .where("id", "=", user.id)
+      .execute();
+    // Other sessions of this person end; this one stays.
+    const token = req.cookies[cookie]!;
+    await db
+      .deleteFrom("sessions")
+      .where("user_id", "=", user.id)
+      .where("id_hash", "!=", sha256(token))
+      .execute();
+    await audit(db, { actor: user.email, action: "account.password-change", target: user.id });
+    return { ok: true };
+  });
+
+  app.post("/api/account/totp/start", { preHandler: requireUser }, async (req) => {
+    if (req.user!.totpEnabled) throw new HttpError(409, "Two-step verification is already on.");
+    const totpSecret = newTotpSecret();
+    return { secret: totpSecret, uri: otpauthUri(totpSecret, req.user!.email) };
+  });
+
+  app.post("/api/account/totp/enable", { preHandler: requireUser }, async (req) => {
+    const body = z
+      .object({ secret: z.string().regex(/^[A-Z2-7]{32}$/), code: z.string().trim() })
+      .parse(req.body);
+    const step = verifyTotp(body.secret, body.code, null);
+    if (step === null)
+      throw new HttpError(
+        400,
+        "That code does not match. Check the time on your phone and try the next code.",
+      );
+    await db
+      .updateTable("users")
+      .set({ totp_secret: body.secret, totp_last_step: step })
+      .where("id", "=", req.user!.id)
+      .execute();
+    await audit(db, { actor: req.user!.email, action: "account.totp-enable", target: req.user!.id });
+    return { ok: true };
+  });
+
+  app.post("/api/account/totp/disable", { preHandler: requireUser }, async (req) => {
+    const { code } = z.object({ code: z.string().trim() }).parse(req.body);
+    const user = await db
+      .selectFrom("users")
+      .selectAll()
+      .where("id", "=", req.user!.id)
+      .executeTakeFirstOrThrow();
+    if (!user.totp_secret) return { ok: true };
+    if (verifyTotp(user.totp_secret, code, user.totp_last_step) === null)
+      throw new HttpError(400, "That code is wrong.");
+    await db
+      .updateTable("users")
+      .set({ totp_secret: null, totp_last_step: null })
+      .where("id", "=", user.id)
+      .execute();
+    await audit(db, { actor: user.email, action: "account.totp-disable", target: user.id });
+    return { ok: true };
+  });
+
+  return { startSession };
 }
 
 export async function requireUser(req: FastifyRequest) {

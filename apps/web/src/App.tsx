@@ -1,26 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, isDemo, setCsrf } from "./api.js";
+import { AccountPage } from "./pages/Account.js";
 import { AuditPage } from "./pages/Audit.js";
 import { LoginPage, SetupPage } from "./pages/Auth.js";
+import { AppFrame, HomePage, PageLink, appPath } from "./pages/Home.js";
+import { PeoplePage } from "./pages/People.js";
 import { SystemPage } from "./pages/System.js";
 import { SystemsPage } from "./pages/Systems.js";
 import { TokensPage } from "./pages/Tokens.js";
 import { Link, match, navigate, usePath } from "./router.js";
-import type { Session, SystemView } from "./types.js";
-import { Logo } from "./ui.js";
+import type { Session, ShellSystem, SystemView } from "./types.js";
+import { Logo, SystemIcon } from "./ui.js";
 
 function NavLink({
   to,
-  path,
+  active,
   children,
   count,
 }: {
   to: string;
-  path: string;
+  active: boolean;
   children: React.ReactNode;
   count?: number;
 }) {
-  const active = path === to || path.startsWith(`${to}/`);
   return (
     <Link to={to} className={`nav-link${active ? " active" : ""}`}>
       {children}
@@ -29,31 +31,53 @@ function NavLink({
   );
 }
 
+/** Where to go after signing in: back into a system's sign-in, if that is what sent the person here. */
+function nextAfterLogin(): string | null {
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next && /^\/oidc-interaction\/[\w-]+$/.test(next) ? next : null;
+}
+
 export function App() {
   const [session, setSession] = useState<Session>();
+  const [systems, setSystems] = useState<ShellSystem[]>([]);
   const [waiting, setWaiting] = useState(0);
   const path = usePath();
 
   const loadSession = useCallback(async () => {
     const s = await api.get<Session>("/api/session");
     setCsrf(s.csrf);
+    if (s.user && !isDemo) {
+      const next = nextAfterLogin();
+      if (next) {
+        window.location.href = next;
+        return;
+      }
+    }
     setSession(s);
+  }, []);
+  const loadShell = useCallback(async () => {
+    const r = await api.get<{ systems: ShellSystem[] }>("/api/shell").catch(() => ({ systems: [] }));
+    setSystems(r.systems);
   }, []);
   const loadCounts = useCallback(async () => {
     const r = await api.get<{ systems: SystemView[] }>("/api/admin/systems").catch(() => ({ systems: [] }));
     setWaiting(r.systems.filter((s) => s.needsApproval).length);
-  }, []);
+    await loadShell();
+  }, [loadShell]);
 
   useEffect(() => {
     void loadSession();
   }, [loadSession]);
   useEffect(() => {
-    if (session?.user?.isAdmin) void loadCounts();
-  }, [session, loadCounts]);
+    if (!session?.user) return;
+    void loadShell();
+    if (session.user.isAdmin) void loadCounts();
+  }, [session, loadShell, loadCounts]);
 
   if (!session) return null;
   if (session.setupRequired) return <SetupPage onDone={loadSession} />;
   if (!session.user) return <LoginPage onDone={loadSession} />;
+  const user = session.user;
 
   const logout = async () => {
     await api.post("/api/logout");
@@ -61,21 +85,36 @@ export function App() {
   };
 
   let page: React.ReactNode;
+  let framed = false;
   let params: Record<string, string> | null;
-  if (path === "/" || path === "/systems") page = <SystemsPage onChange={loadCounts} />;
-  else if ((params = match("/systems/:id", path)))
+  const appMatch = path.match(/^\/apps\/([a-z][a-z0-9-]*)(\/.*)?$/);
+  const appSystem = appMatch ? systems.find((s) => s.id === appMatch[1]) : undefined;
+
+  if (user.mustChangePassword) page = <AccountPage user={user} onChange={loadSession} />;
+  else if (path === "/") page = <HomePage user={user} systems={systems} />;
+  else if (appMatch) {
+    framed = !!appSystem;
+    page = appSystem ? (
+      <AppFrame system={appSystem} path={appMatch[2] ?? "/"} />
+    ) : (
+      <p className="muted">Loading…</p>
+    );
+  } else if (path === "/account") page = <AccountPage user={user} onChange={loadSession} />;
+  else if (user.isAdmin && path === "/admin/systems") page = <SystemsPage onChange={loadCounts} />;
+  else if (user.isAdmin && (params = match("/admin/systems/:id", path)))
     page = <SystemPage key={params.id} id={params.id!} onChange={loadCounts} />;
-  else if (path === "/tokens") page = <TokensPage />;
-  else if (path === "/audit") page = <AuditPage />;
+  else if (user.isAdmin && path === "/admin/people") page = <PeoplePage me={user.id} />;
+  else if (user.isAdmin && path === "/admin/tokens") page = <TokensPage />;
+  else if (user.isAdmin && path === "/admin/audit") page = <AuditPage />;
   else
     page = (
       <p>
-        Nothing here. <a onClick={() => navigate("/")}>Go to the start page.</a>
+        Nothing here. <a onClick={() => navigate("/")}>Go home.</a>
       </p>
     );
 
   return (
-    <>
+    <div className={isDemo ? "app demo" : "app"}>
       {isDemo && (
         <div className="demo-banner">
           Demo: this runs entirely in your browser with sample systems. Nothing is sent anywhere.{" "}
@@ -96,26 +135,66 @@ export function App() {
           <div className="brand">
             <Logo /> Atrium
           </div>
-          <div className="nav-section">Administration</div>
-          <NavLink to="/systems" path={path === "/" ? "/systems" : path} count={waiting}>
-            Systems
+          <NavLink to="/" active={path === "/"}>
+            Home
           </NavLink>
-          <NavLink to="/tokens" path={path}>
-            Registration tokens
-          </NavLink>
-          <NavLink to="/audit" path={path}>
-            Audit log
-          </NavLink>
+          {systems.length > 0 && <div className="nav-section">Systems</div>}
+          {systems.map((s) => {
+            const here = appSystem?.id === s.id;
+            const current = appMatch?.[2] ?? s.pages[0]?.path ?? "/";
+            return (
+              <div className="nav-system" key={s.id}>
+                {s.embed === "link" && s.pages[0] ? (
+                  <a className="nav-link" href={s.pages[0].url} target="_blank" rel="noreferrer">
+                    <SystemIcon id={s.id} name={s.name} /> {s.name} ↗
+                  </a>
+                ) : (
+                  <NavLink to={appPath(s)} active={here}>
+                    <SystemIcon id={s.id} name={s.name} /> {s.name}
+                  </NavLink>
+                )}
+                {here &&
+                  s.pages.length > 1 &&
+                  s.pages.map((p) => (
+                    <PageLink
+                      key={p.path}
+                      system={s}
+                      page={p}
+                      className={`nav-sub${p.path === current ? " active" : ""}`}
+                    />
+                  ))}
+              </div>
+            );
+          })}
+          {user.isAdmin && (
+            <>
+              <div className="nav-section">Administration</div>
+              <NavLink to="/admin/systems" active={path.startsWith("/admin/systems")} count={waiting}>
+                Systems
+              </NavLink>
+              <NavLink to="/admin/people" active={path === "/admin/people"}>
+                People
+              </NavLink>
+              <NavLink to="/admin/tokens" active={path === "/admin/tokens"}>
+                Registration tokens
+              </NavLink>
+              <NavLink to="/admin/audit" active={path === "/admin/audit"}>
+                Audit log
+              </NavLink>
+            </>
+          )}
           <div className="sidebar-foot">
-            <div className="who">{session.user.name}</div>
-            <div className="faint">{session.user.email}</div>
+            <Link to="/account" className="who">
+              {user.name}
+            </Link>
+            <div className="faint">{user.email}</div>
             <button className="link" onClick={() => void logout()}>
               Sign out
             </button>
           </div>
         </aside>
-        <main className="main">{page}</main>
+        <main className={`main${framed ? " framed" : ""}`}>{page}</main>
       </div>
-    </>
+    </div>
   );
 }

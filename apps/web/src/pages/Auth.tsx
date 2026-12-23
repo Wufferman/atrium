@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api } from "../api.js";
+import { api, ApiError } from "../api.js";
 import { ErrorBox, Logo, useAction } from "../ui.js";
 
 function AuthCard({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
@@ -63,11 +63,21 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
 export function LoginPage({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const { busy, error, run } = useAction();
+  const [code, setCode] = useState("");
+  const [needCode, setNeedCode] = useState(false);
+  const { busy, error, run, setError } = useAction();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      await api.post("/api/login", { email, password });
+      try {
+        await api.post("/api/login", { email, password, code: code || undefined });
+      } catch (err) {
+        if (err instanceof ApiError && err.data.totpRequired) {
+          setNeedCode(true);
+          if (!code) return setError(undefined);
+        }
+        throw err;
+      }
       onDone();
     });
   };
@@ -94,6 +104,20 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
+        {needCode && (
+          <label>
+            Code from your authenticator app
+            <input
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="\d{6}"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoFocus
+            />
+          </label>
+        )}
         <ErrorBox error={error} />
         <button className="primary" disabled={busy}>
           Sign in

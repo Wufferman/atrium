@@ -8,12 +8,13 @@ was delivered.
 | M0        | Scaffold: monorepo, tooling, CI, licence, ADRs                                                                                                      | Done    |
 | M1        | Contract package, capability registry, `atrium check`, `@atrium/sdk` basics, hello-system                                                           | Done    |
 | M2        | Registry: register systems by URL or registration token, admin approval of what a manifest asks for, hourly re-read; admin UI; demo on GitHub Pages | Done    |
-| M3        | Identity (OpenID Connect provider, local accounts with TOTP, upstream IdP pass-through, per-system roles) and the shell with framed pages           | Planned |
+| M3        | Identity (OpenID Connect provider, local accounts with TOTP, per-system roles) and the shell with framed pages                                      | Done    |
 | M4        | Capability broker: provider lookup and short-lived scoped tokens; token verification in the SDK                                                     | Planned |
 | M5        | Event hub: signed CloudEvents, outbox, retries, dead letters                                                                                        | Planned |
 | M6        | Shared services: notify, search, audit timeline, status page                                                                                        | Planned |
 | M7        | MCP gateway: one MCP server for every system's tools                                                                                                | Planned |
 | M8        | Docker image, compose with PostgreSQL, demo profile, deployment docs                                                                                | Planned |
 | M9        | Integrate Fathom and archlens by following INTEGRATING.md only                                                                                      | Planned |
+| M10       | Sign-in through an upstream identity provider (Entra ID, Google, Keycloak), moved from M3                                                           | Planned |
 
 If a milestone needs Atrium to know about a specific system, the contract is wrong: change the contract instead.

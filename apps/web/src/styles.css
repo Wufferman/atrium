@@ -494,3 +494,139 @@ pre.json {
   gap: 12px;
   margin-bottom: 12px;
 }
+
+/* Shell */
+.nav-system {
+  margin-top: 2px;
+}
+.nav-system > .nav-link .sys-icon {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+.nav-sub {
+  display: block;
+  color: #9aa3bd;
+  padding: 5px 10px 5px 42px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.nav-sub:hover {
+  background: rgb(255 255 255 / 0.06);
+  text-decoration: none;
+  color: #fff;
+}
+.nav-sub.active {
+  color: #fff;
+  background: rgb(255 255 255 / 0.08);
+}
+.app {
+  --banner: 0px;
+}
+.app.demo {
+  --banner: 34px;
+}
+.demo-banner {
+  height: var(--banner);
+  box-sizing: border-box;
+}
+.app .layout {
+  min-height: calc(100vh - var(--banner));
+}
+.main.framed {
+  padding: 0;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--banner));
+}
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: calc(100vh - var(--banner));
+  overflow-y: auto;
+}
+.frame-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.frame-bar .crumb {
+  font-weight: 600;
+}
+.frame-bar .crumb span {
+  color: var(--faint);
+  font-weight: 400;
+  margin: 0 6px;
+}
+.frame-bar .open {
+  margin-left: auto;
+  font-size: 13px;
+}
+iframe.system-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.card p {
+  margin: 0;
+  color: var(--muted);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  font-size: 12.5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: #fafbfc;
+}
+a.chip:hover {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+.role-grid td {
+  vertical-align: middle;
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+  margin: 0;
+}
+.checks input {
+  width: auto;
+  margin: 0;
+}
+.inline-form .checks {
+  align-self: center;
+}

@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sample system</title>
+    <!-- Demo only: stands in for the pages of the sample systems, so the Atrium shell has something to frame. -->
+    <style>
+      body {
+        margin: 0;
+        font:
+          14px/1.5 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        color: #1f2430;
+        background: #fbfbfc;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 22px;
+        color: #fff;
+      }
+      header b {
+        font-size: 15px;
+      }
+      header nav {
+        margin-left: 24px;
+        display: flex;
+        gap: 16px;
+        opacity: 0.9;
+      }
+      main {
+        padding: 22px;
+        max-width: 1000px;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 4px;
+      }
+      .sub {
+        color: #6b7280;
+        margin: 0 0 18px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 9px 12px;
+        border-bottom: 1px solid #eef0f3;
+      }
+      th {
+        font-size: 12px;
+        color: #6b7280;
+        background: #f9fafb;
+      }
+      .pill {
+        font-size: 12px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .high {
+        background: #fde8e8;
+        color: #b42318;
+      }
+      .med {
+        background: #fff4e0;
+        color: #a15c00;
+      }
+      .low {
+        background: #e7f6ec;
+        color: #1f7a3a;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .stat {
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        padding: 12px 14px;
+      }
+      .stat b {
+        display: block;
+        font-size: 22px;
+      }
+      .stat span {
+        color: #6b7280;
+        font-size: 12px;
+      }
+      svg text {
+        font:
+          12px ui-sans-serif,
+          system-ui,
+          sans-serif;
+      }
+      .greet {
+        font-size: 42px;
+        margin: 40px 0 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <header id="head"></header>
+    <main id="main"></main>
+    <script>
+      const q = new URLSearchParams(location.search);
+      const system = q.get("system");
+      const path = q.get("path") || "/";
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+      const table = (cols, rows) =>
+        `<table><thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows
+          .map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`)
+          .join("")}</tbody></table>`;
+      const pill = (level) =>
+        `<span class="pill ${level === "High" ? "high" : level === "Medium" ? "med" : "low"}">${level}</span>`;
+      const stats = (items) =>
+        `<div class="stats">${items.map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("")}</div>`;
+
+      const systems = {
+        fathom: {
+          name: "Fathom",
+          color: "#0c4a6e",
+          nav: ["Risks", "Controls", "Documents"],
+          pages: {
+            "/risks": () =>
+              `<h1>Risk register</h1><p class="sub">ISO/IEC 27001 risks, scored by likelihood and impact.</p>` +
+              stats([
+                ["24", "Open risks"],
+                ["3", "High"],
+                ["2", "CVE matches this week"],
+                ["91%", "Treated on time"],
+              ]) +
+              table(
+                ["Risk", "Owner", "Level", "Treatment", "Review"],
+                [
+                  [
+                    "Unpatched OpenSSL in archlens landscape (CVE match)",
+                    "Anna Berg",
+                    pill("High"),
+                    "Mitigate",
+                    "in 3 days",
+                  ],
+                  ["Loss of key supplier for backups", "Mads Holm", pill("Medium"), "Transfer", "Jan 12"],
+                  ["Phishing against finance team", "Anna Berg", pill("High"), "Mitigate", "Jan 4"],
+                  ["Laptop theft", "Sara Lind", pill("Low"), "Accept", "Mar 1"],
+                  ["Misconfigured S3 bucket", "Anna Berg", pill("Medium"), "Mitigate", "Jan 20"],
+                ],
+              ),
+            "/controls": () =>
+              `<h1>Controls</h1><p class="sub">Annex A controls and their state.</p>` +
+              table(
+                ["Control", "Title", "State", "Evidence"],
+                [
+                  [
+                    "A.5.7",
+                    "Threat intelligence",
+                    pill("Low").replace("Low", "Implemented"),
+                    "CVE watch fed by archlens",
+                  ],
+                  [
+                    "A.8.8",
+                    "Management of technical vulnerabilities",
+                    pill("Medium").replace("Medium", "Partly"),
+                    "2 open findings",
+                  ],
+                  [
+                    "A.5.23",
+                    "Information security for cloud services",
+                    pill("Low").replace("Low", "Implemented"),
+                    "Supplier review 2026",
+                  ],
+                  ["A.8.16", "Monitoring activities", pill("High").replace("High", "Missing"), "Planned Q1"],
+                ],
+              ),
+            "/documents": () =>
+              `<h1>Documents</h1><p class="sub">Policies and procedures, with review dates.</p>` +
+              table(
+                ["Document", "Version", "Approved", "Next review"],
+                [
+                  ["Information security policy", "4.1", "Oct 2, 2026", "Oct 2027"],
+                  ["Access control procedure", "2.3", "Aug 18, 2026", "Aug 2027"],
+                  ["Incident response plan", "3.0", "Nov 30, 2026", "May 2027"],
+                ],
+              ),
+          },
+        },
+        archlens: {
+          name: "archlens",
+          color: "#14532d",
+          nav: ["Landscape", "Components"],
+          pages: {
+            "/": () =>
+              `<h1>Landscape: production</h1><p class="sub">Discovered from code, infrastructure and Gitea. Updated 7 minutes ago.</p>` +
+              `<svg viewBox="0 0 760 300" width="100%" style="background:#fff;border:1px solid #e5e7eb;border-radius:8px">
+                <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#94a3b8"/></marker></defs>
+                ${[
+                  ["Web shop", 40, 40],
+                  ["API gateway", 300, 40],
+                  ["Orders", 560, 20],
+                  ["Payments", 560, 110],
+                  ["PostgreSQL", 300, 200],
+                  ["Redis", 560, 220],
+                ]
+                  .map(
+                    ([t, x, y]) =>
+                      `<rect x="${x}" y="${y}" width="160" height="52" rx="8" fill="#f0fdf4" stroke="#16a34a"/><text x="${x + 80}" y="${y + 31}" text-anchor="middle">${t}</text>`,
+                  )
+                  .join("")}
+                ${[
+                  [200, 66, 300, 66],
+                  [460, 60, 560, 46],
+                  [460, 72, 560, 136],
+                  [380, 92, 380, 200],
+                  [640, 72, 460, 210],
+                  [640, 162, 640, 220],
+                ]
+                  .map(
+                    ([a, b, c, d]) =>
+                      `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="#94a3b8" marker-end="url(#a)"/>`,
+                  )
+                  .join("")}
+              </svg>`,
+            "/components": () =>
+              `<h1>Components</h1><p class="sub">Every component and the software it runs.</p>` +
+              table(
+                ["Component", "Runs", "Version", "Source"],
+                [
+                  ["Web shop", "Node.js", "22.12", "gitea: shop/web"],
+                  ["API gateway", "nginx", "1.27.3", "Kubernetes"],
+                  ["Orders", "Java / Spring Boot", "3.4.1", "gitea: shop/orders"],
+                  ["Payments", "Go", "1.23", "gitea: shop/payments"],
+                  ["PostgreSQL", "postgres", "16.6", "Kubernetes"],
+                ],
+              ),
+            "/services": () =>
+              `<h1>Services</h1><p class="sub">Running services detected through Gitea and the cluster.</p>` +
+              table(
+                ["Service", "Image", "Replicas"],
+                [
+                  ["orders", "registry/orders:3.4.1", "3"],
+                  ["payments", "registry/payments:2.0.0", "2"],
+                ],
+              ),
+          },
+        },
+        hello: {
+          name: "Hello system",
+          color: "#5b21b6",
+          nav: ["Hello"],
+          pages: {
+            "/": () =>
+              `<div class="greet">Hello! 👋</div><p class="sub">This page is served by hello-system and shown inside Atrium.</p>`,
+          },
+        },
+        wiki: {
+          name: "Team wiki",
+          color: "#7c2d12",
+          nav: ["Wiki"],
+          pages: {
+            "/": () =>
+              `<h1>Team wiki</h1><p class="sub">Recently changed pages.</p>` +
+              table(
+                ["Page", "Changed by", "When"],
+                [
+                  ["Runbook: rotate database credentials", "Anna Berg", "today"],
+                  ["How we review architecture", "Mads Holm", "yesterday"],
+                ],
+              ),
+          },
+        },
+        tickets: {
+          name: "Service desk",
+          color: "#1e3a8a",
+          nav: ["Tickets"],
+          pages: { "/queue": () => `<h1>Queue</h1><p class="sub">4 open incidents.</p>` },
+        },
+      };
+
+      const s = systems[system];
+      if (!s) {
+        document.getElementById("main").innerHTML = "<p>Unknown sample system.</p>";
+      } else {
+        document.title = s.name;
+        const head = document.getElementById("head");
+        head.style.background = s.color;
+        head.innerHTML = `<b>${esc(s.name)}</b><nav>${s.nav.map((n) => `<span>${esc(n)}</span>`).join("")}</nav>`;
+        const render = s.pages[path] || Object.values(s.pages)[0];
+        document.getElementById("main").innerHTML = render();
+      }
+    </script>
+  </body>
+</html>

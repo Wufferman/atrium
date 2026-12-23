@@ -218,6 +218,22 @@ export class Registry {
     );
   }
 
+  /** The approved manifest of one active system, or null. */
+  async activeManifest(id: string): Promise<Manifest | null> {
+    const r = await this.db
+      .selectFrom("systems")
+      .select(["approved_manifest", "current_manifest"])
+      .where("id", "=", id)
+      .where("status", "=", "active")
+      .executeTakeFirst();
+    return r
+      ? withCosmetics(
+          JSON.parse(r.approved_manifest!) as Manifest,
+          JSON.parse(r.current_manifest) as Manifest,
+        )
+      : null;
+  }
+
   private async apply(row: Row, m: Manifest, actor: string) {
     const hash = hashManifest(m);
     const update: Partial<Row> = {

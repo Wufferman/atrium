@@ -20,13 +20,16 @@
     "@node-rs/argon2": "^2.0.0",
     "better-sqlite3": "^12.4.0",
     "fastify": "^5.6.0",
+    "jose": "^6.3.1",
     "kysely": "^0.29.0",
+    "oidc-provider": "^9.16.3",
     "zod": "^4.1.0"
   },
   "devDependencies": {
     "@atrium/example-hello-system": "workspace:*",
     "@atrium/sdk": "workspace:^",
     "@types/better-sqlite3": "^7.6.0",
+    "@types/oidc-provider": "^9.16.1",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vitest": "^4.0.0"

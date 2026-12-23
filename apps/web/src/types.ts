@@ -5,6 +5,32 @@ export interface User {
   email: string;
   name: string;
   isAdmin: boolean;
+  mustChangePassword?: boolean;
+  totpEnabled?: boolean;
+}
+
+export interface Person {
+  id: string;
+  email: string;
+  name: string;
+  isAdmin: boolean;
+  disabled: boolean;
+  totpEnabled: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
+  roles: Record<string, string[]>;
+}
+
+export interface ShellSystem {
+  id: string;
+  name: string;
+  description?: string;
+  icon?: string;
+  baseUrl: string;
+  embed: "iframe" | "link";
+  roles: string[];
+  pages: { label: string; path: string; url: string }[];
+  settingsUrl?: string;
 }
 
 export interface Session {
