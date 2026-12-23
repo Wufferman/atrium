@@ -17,6 +17,13 @@ export interface McpTool<C> {
   description: string;
   /** A JSON Schema object for the arguments. */
   inputSchema: { type: "object"; properties?: Record<string, unknown>; required?: string[] };
+  /** MCP tool annotations; Atrium shows them to AI clients, which may ask before a tool that is not read-only. */
+  annotations?: {
+    readOnlyHint?: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint?: boolean;
+  };
   /** Return text, or a full MCP tool result. Throw to report an error to the AI client. */
   call(args: Record<string, unknown>, context: C): Promise<string | McpToolResult> | string | McpToolResult;
 }
@@ -84,11 +91,12 @@ export function mcpServer<C = unknown>(options: {
           return ok({});
         case "tools/list":
           return ok({
-            tools: tools.map(({ name, title, description, inputSchema }) => ({
+            tools: tools.map(({ name, title, description, inputSchema, annotations }) => ({
               name,
               title,
               description,
               inputSchema,
+              ...(annotations ? { annotations } : {}),
             })),
           });
         case "tools/call": {

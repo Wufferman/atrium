@@ -121,6 +121,9 @@ Your pages run in a frame on Atrium's site, so the browser treats your cookies a
 same site. Run systems on subdomains of the same domain as Atrium (`atrium.example.com`, `fathom.example.com`); if
 that is not possible, set your session cookie to `SameSite=None; Secure`.
 
+For local development, note that browsers treat each `*.localhost` name as its own site: run Atrium and the system on
+`localhost` with different ports to test sign-in inside the shell.
+
 Keep any existing `X-Frame-Options: DENY` only if you also send `frame-ancestors` (browsers then ignore
 `X-Frame-Options`). If your pages cannot be framed, set `ui.embed` to `"link"`; they will open in a new tab.
 
@@ -164,6 +167,9 @@ already support OIDC sign-in only need configuration:
 2. After an administrator approves the system, they create its client secret on the system's page in Atrium. The
    client id is the system's id; the client authenticates with `client_secret_basic`.
 3. Ask for the scopes `openid email profile roles`, and use PKCE.
+
+Sign-in also works inside the shell: the system's frame goes to Atrium's sign-in pages and back. Atrium lets active
+systems that declare `auth.oidc` frame those pages, and nothing else of Atrium.
 
 People sign in once, to Atrium. A person gets into a system only with at least one of its roles (or when the system
 declares none); Atrium sends their roles in that system in the role claim. Keep the system's own sign-in as a fallback

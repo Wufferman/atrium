@@ -25,7 +25,10 @@ Only the latest release receives security fixes while the project is pre-1.0.
   only from the approved manifest, sign-in only with a role in the system. Signing keys and client secrets are kept
   in the database: protect it like a credentials store.
 - The shell frames only the origins of active systems (`frame-src`), in a sandboxed iframe; Atrium itself cannot be
-  framed (`frame-ancestors 'none'`).
+  framed (`frame-ancestors 'none'`). The one exception is its OpenID Connect sign-in pages (`/oidc/auth`,
+  `/oidc/session/end`, `/oidc-interaction/…`), which active framed systems that sign in through Atrium may frame, so
+  sign-in works inside the shell. Those pages never show a password form: without an Atrium session they redirect to
+  Atrium's start page, which cannot be framed.
 
 - Capability broker: systems authenticate with their client secret; tokens are RS256 JWTs for one caller, one
   provider and one scope, valid 5 minutes, issued only for what both approved manifests declare. Calls on behalf of a

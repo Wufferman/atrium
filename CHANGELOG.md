@@ -7,7 +7,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- SDK: `atriumClient(...).notify()` for notify@1.
+- SDK: `atriumClient(...).notify()` for notify@1; `mcpServer` tools take `annotations`.
+- Sign-in through Atrium works inside the shell's frame: active systems with `auth.oidc` may frame Atrium's sign-in
+  pages (only those).
 
 - Docker image, PostgreSQL support (`ATRIUM_DATABASE=postgres://…`), Docker Compose with a demo profile, and
   docs/DEPLOYING.md (M8).

@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
@@ -9,6 +12,13 @@ import { currentStep, totpCode } from "../src/totp.js";
 import { answerConfirm, Browser, connect, freePort } from "./helpers.js";
 
 let atrium: Atrium;
+
+/** A stand-in for the built web app, so the shell's HTML (and its frame-src) is served. */
+function webDist() {
+  const dir = mkdtempSync(join(tmpdir(), "atrium-web-"));
+  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Atrium</title>");
+  return dir;
+}
 let base: string;
 let system: Server;
 let systemUrl: string;
@@ -50,7 +60,7 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${port}`;
   const db = await openDatabase(":memory:");
   atrium = await buildApp({
-    config: loadConfig({ ATRIUM_PUBLIC_URL: base, ATRIUM_REFRESH_MINUTES: "0" }),
+    config: loadConfig({ ATRIUM_PUBLIC_URL: base, ATRIUM_REFRESH_MINUTES: "0", ATRIUM_WEB_DIST: webDist() }),
     db,
   });
   await atrium.app.listen({ port, host: "127.0.0.1" });
@@ -272,5 +282,18 @@ describe("OpenID Connect", () => {
   it("lets Atrium frame only active systems", async () => {
     const res = await admin.go("/api/health");
     expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  });
+});
+
+describe("sign-in inside the shell", () => {
+  it("lets active systems that sign in through Atrium frame its sign-in pages, and nothing else", async () => {
+    const auth = await fetch(`${base}/oidc/auth?client_id=wiki`, { redirect: "manual" });
+    expect(auth.headers.get("content-security-policy")).toContain(`frame-ancestors 'self' ${systemUrl}`);
+    expect(auth.headers.get("x-frame-options")).toBeNull();
+    const other = await fetch(`${base}/api/health`);
+    expect(other.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    // The shell may frame the system and, for its sign-in, Atrium itself.
+    const shell = await admin.go("/");
+    expect(shell.headers.get("content-security-policy")).toContain(`frame-src 'self' ${systemUrl}`);
   });
 });

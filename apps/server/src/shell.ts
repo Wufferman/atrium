@@ -50,13 +50,10 @@ export function registerShell(app: FastifyInstance, db: Db, registry: Registry, 
     const type = String(reply.getHeader("content-type") ?? "");
     const csp = reply.getHeader("content-security-policy");
     if (!type.startsWith("text/html") || typeof csp !== "string") return payload;
-    const origins = [
-      ...new Set(
-        (await registry.activeManifests())
-          .filter((m) => effective(m).embed === "iframe")
-          .map((m) => new URL(m.baseUrl).origin),
-      ),
-    ];
+    const framed = (await registry.activeManifests()).filter((m) => effective(m).embed === "iframe");
+    const origins = [...new Set(framed.map((m) => new URL(m.baseUrl).origin))];
+    // A framed system that signs in through Atrium sends its frame to Atrium's sign-in pages (see oidc.ts).
+    if (framed.some((m) => m.auth?.oidc)) origins.unshift("'self'");
     reply.header(
       "content-security-policy",
       `${csp};frame-src ${origins.length ? origins.join(" ") : "'none'"}`,

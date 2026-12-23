@@ -134,3 +134,24 @@ describe("atriumClient.notify", () => {
     });
   });
 });
+
+describe("mcpServer annotations", () => {
+  it("lists a tool's annotations", async () => {
+    const { mcpServer } = await import("../src/index.js");
+    const s = mcpServer({
+      name: "t",
+      version: "1",
+      tools: [
+        {
+          name: "list",
+          description: "List.",
+          inputSchema: { type: "object" },
+          annotations: { readOnlyHint: true },
+          call: () => "[]",
+        },
+      ],
+    });
+    const r = await s.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" }, {});
+    expect(JSON.parse(r.body).result.tools[0].annotations).toEqual({ readOnlyHint: true });
+  });
+});

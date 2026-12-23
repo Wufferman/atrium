@@ -232,6 +232,31 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
     return provider;
   }
 
+  // A system's pages run in a frame inside Atrium's shell, so its "sign in" sends that frame to Atrium's sign-in pages:
+  // shell (Atrium) > system > Atrium. frame-ancestors checks every ancestor, so these pages, and only these, may be
+  // framed by the active systems that sign in through Atrium. Nothing else of Atrium can be framed.
+  let framers = { origins: [] as string[], until: 0 };
+  const signInFramers = async () => {
+    if (framers.until > Date.now()) return framers.origins;
+    const origins = (await registry.activeManifests())
+      .filter((m) => m.auth?.oidc && (m.ui?.embed ?? "iframe") === "iframe")
+      .map((m) => new URL(m.baseUrl).origin);
+    framers = { origins: [...new Set(origins)], until: Date.now() + 30_000 };
+    return framers.origins;
+  };
+  const framedSignIn = /^\/oidc\/(auth|session\/end)(\/|\?|$)|^\/oidc-interaction\//;
+  app.addHook("onRequest", async (req, reply) => {
+    if (!framedSignIn.test(req.url)) return;
+    const origins = await signInFramers();
+    const csp = reply.raw.getHeader("content-security-policy");
+    if (!origins.length || typeof csp !== "string") return;
+    reply.raw.setHeader(
+      "content-security-policy",
+      csp.replace("frame-ancestors 'none'", `frame-ancestors 'self' ${origins.join(" ")}`),
+    );
+    reply.raw.removeHeader("x-frame-options");
+  });
+
   // Hand /oidc/* to the provider untouched (it reads its own request bodies).
   await app.register(async (scope) => {
     scope.removeAllContentTypeParsers();
