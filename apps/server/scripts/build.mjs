@@ -1,6 +1,7 @@
 // Bundles the server into dist/main.js for production. npm packages stay external (installed with
 // `pnpm deploy --prod`); the workspace's own packages (@atrium/*) are compiled in, since they ship as TypeScript.
 import { readFileSync } from "node:fs";
+import { URL } from "node:url";
 import { build } from "esbuild";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));

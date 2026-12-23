@@ -8,8 +8,10 @@ the systems knowing about each other and without Atrium knowing about any of the
 capabilities it provides and uses, its events and its MCP server. Atrium reads the manifest; an admin approves what
 it asks for. Adding a system never changes Atrium. See [ADR-002](docs/adr/002-self-describing-systems.md).
 
-> **Status:** early. The contract, the capability registry, `atrium check`, the SDK basics, and the host's registry
-> with admin approval exist (milestones M0 to M2). See the [roadmap](docs/ROADMAP.md).
+> **Status:** M0 to M8 are done: the contract and SDK, the registry with admin approval and connect tokens, sign-in
+> and roles, the framed shell, events, notifications and search, white labelling, the MCP gateway, automations, and
+> the Docker image. Next: integrating real systems, upstream sign-in and OAuth for MCP, and UI polish. See the
+> [roadmap](docs/ROADMAP.md).
 
 **Try it:** the [demo](https://wufferman.github.io/atrium/) runs the admin UI in your browser with sample systems.
 It is published from `main` by `.github/workflows/pages.yml` once Pages is set to "GitHub Actions" in the repository
