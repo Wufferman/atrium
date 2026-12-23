@@ -54,7 +54,12 @@ export function when(iso: string | null | undefined): string {
   if (!iso) return "never";
   const d = new Date(iso);
   const s = (Date.now() - d.getTime()) / 1000;
-  if (s < 60) return "just now";
+  if (s < -60) {
+    const ahead = -s;
+    if (ahead < 3600) return `in ${Math.round(ahead / 60)} min`;
+    if (ahead < 86400) return `in ${Math.round(ahead / 3600)} h`;
+  }
+  if (s < 60 && s > -60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });

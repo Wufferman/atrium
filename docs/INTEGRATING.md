@@ -23,7 +23,7 @@ but Atrium uses them only from that milestone.
 | 4. Capabilities you provide | Other systems and Atrium using yours          | now       |
 | 5. Capabilities you use     | Using other systems                           | now       |
 | 6. Sign-in through Atrium   | Single sign-on and roles                      | now       |
-| 7. Events                   | Reacting to other systems                     | M5        |
+| 7. Events                   | Reacting to other systems                     | now       |
 | 8. MCP server               | AI clients reaching your tools through Atrium | M7        |
 | 9. Check                    | Proof that it works                           | now       |
 
@@ -45,6 +45,7 @@ const manifest = defineManifest({
   name: "archlens",
   version: process.env.APP_VERSION ?? "dev",
   baseUrl: process.env.PUBLIC_URL!, // the URL users reach the system at
+  atriumUrls: atrium.enabled ? [atrium.url!.href] : undefined, // your consent: only this Atrium may use the system
   roles: ["admin", "architect", "viewer"],
   ui: { nav: [{ label: "Architecture", path: "/" }] },
   provides: [{ capability: "inventory.sbom@1", href: "/api/sbom" }],
@@ -157,10 +158,27 @@ People sign in once, to Atrium. A person gets into a system only with at least o
 declares none); Atrium sends their roles in that system in the role claim. Keep the system's own sign-in as a fallback
 for administrators.
 
-### 7. Events (M5)
+### 7. Events
 
-List what you send under `events.emits` and what you want under `events.subscribes`. Your event endpoint (default
-`/api/atrium/events`) must verify Atrium's signature before acting, and answer 401 to an unsigned event.
+List what you send under `events.emits` and what you want under `events.subscribes`.
+
+```ts
+await atrium.emit("fathom.cve.matched@1", { cve, package: name }, { subject: cve, id: `${cve}:${name}` });
+```
+
+Your event endpoint (default `/api/atrium/events`) verifies Atrium's signature over the raw body before acting, and
+answers 401 to an unsigned event:
+
+```ts
+const event = await verifyAtriumEvent(
+  atrium,
+  { authorization: req.headers.authorization, body: rawBody },
+  { systemId: "fathom" },
+);
+```
+
+Answer 2xx once handled; Atrium retries anything else for about 15 hours. Deliveries can repeat, so handle each event
+`id` once.
 
 ### 8. MCP server (M7)
 
@@ -191,8 +209,8 @@ Integrate this repository with Atrium, the parent application (https://github.co
 2. Write a short plan before coding: which pages go in the shell, which capabilities this system provides (reuse
    registry names before inventing "<id>.<what>@1"), which it uses (always optional), which events it emits and
    subscribes to, which roles it defines, and whether it has an MCP server.
-3. Implement with @atrium/sdk: the manifest at /.well-known/atrium.json, health, frame-ancestors for the Atrium
-   origin only, protected capability endpoints, and the later steps the guide marks as available.
+3. Implement with @atrium/sdk: the manifest at /.well-known/atrium.json (with atriumUrls naming ATRIUM_URL, the
+   system's consent), health, frame-ancestors for the Atrium origin only, protected capability endpoints, and the later steps the guide marks as available.
 4. Everything stays off unless ATRIUM_URL is set. With it unset the system must behave exactly as before; prove it
    with the existing test suite.
 5. Add tests, document the new settings in this repository's deployment docs, and run

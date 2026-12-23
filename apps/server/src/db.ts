@@ -7,6 +7,24 @@ import { Migrator, type Migration } from "kysely/migration";
 export type SystemStatus = "pending" | "active" | "disabled";
 
 export interface Database {
+  events: {
+    id: string;
+    source: string;
+    type: string;
+    subject: string | null;
+    time: string;
+    data: string;
+  };
+  deliveries: {
+    event_id: string;
+    target: string;
+    status: "pending" | "delivered" | "failed";
+    attempts: number;
+    next_attempt_at: string | null;
+    last_status: number | null;
+    last_error: string | null;
+    delivered_at: string | null;
+  };
   users: {
     id: string;
     email: string;
@@ -207,6 +225,37 @@ const migrations: Record<string, Migration> = {
         .execute();
       await db.schema.createIndex("oidc_store_uid").on("oidc_store").columns(["kind", "uid"]).execute();
       await db.schema.createIndex("oidc_store_grant").on("oidc_store").column("grant_id").execute();
+    },
+  },
+  "003-events": {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable("events")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("source", "text", (c) => c.notNull())
+        .addColumn("type", "text", (c) => c.notNull())
+        .addColumn("subject", "text")
+        .addColumn("time", "text", (c) => c.notNull())
+        .addColumn("data", "text", (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex("events_time").on("events").column("time").execute();
+      await db.schema
+        .createTable("deliveries")
+        .addColumn("event_id", "text", (c) => c.notNull().references("events.id").onDelete("cascade"))
+        .addColumn("target", "text", (c) => c.notNull())
+        .addColumn("status", "text", (c) => c.notNull())
+        .addColumn("attempts", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("next_attempt_at", "text")
+        .addColumn("last_status", "integer")
+        .addColumn("last_error", "text")
+        .addColumn("delivered_at", "text")
+        .addPrimaryKeyConstraint("deliveries_pk", ["event_id", "target"])
+        .execute();
+      await db.schema
+        .createIndex("deliveries_due")
+        .on("deliveries")
+        .columns(["status", "next_attempt_at"])
+        .execute();
     },
   },
 };

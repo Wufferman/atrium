@@ -10,7 +10,7 @@ was delivered.
 | M2        | Registry: register systems by URL or registration token, admin approval of what a manifest asks for, hourly re-read; admin UI; demo on GitHub Pages | Done    |
 | M3        | Identity (OpenID Connect provider, local accounts with TOTP, per-system roles) and the shell with framed pages                                      | Done    |
 | M4        | Capability broker: provider lookup and short-lived scoped tokens; token verification in the SDK                                                     | Done    |
-| M5        | Event hub: signed CloudEvents, outbox, retries, dead letters                                                                                        | Planned |
+| M5        | Event hub: signed CloudEvents, outbox, retries, dead letters                                                                                        | Done    |
 | M6        | Shared services: notify, search, audit timeline, status page                                                                                        | Planned |
 | M7        | MCP gateway: one MCP server for every system's tools                                                                                                | Planned |
 | M8        | Docker image, compose with PostgreSQL, demo profile, deployment docs                                                                                | Planned |

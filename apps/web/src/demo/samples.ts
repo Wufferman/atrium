@@ -1,5 +1,8 @@
 import type { Manifest } from "@atrium/contract";
 
+/** The demo Atrium's public URL, which the sample systems name in atriumUrls. */
+export const DEMO_ATRIUM = "https://atrium.example.com";
+
 /** Sample manifests for the browser demo. They follow the contract and pass `validateManifest`. */
 const fathom: Manifest = {
   atrium: 1,
@@ -8,6 +11,7 @@ const fathom: Manifest = {
   version: "2.4.0",
   description: "Information security management: risks, controls, documents and CVE watch.",
   baseUrl: "https://fathom.example.com",
+  atriumUrls: [DEMO_ATRIUM],
   roles: [
     { id: "admin", label: "Administrator" },
     { id: "risk-owner", label: "Risk owner" },
@@ -40,6 +44,7 @@ const archlensV1: Manifest = {
   version: "1.8.2",
   description: "Architecture landscapes from code, infrastructure and Gitea.",
   baseUrl: "https://archlens.example.com",
+  atriumUrls: [DEMO_ATRIUM],
   roles: ["admin", "architect", "viewer"],
   auth: { oidc: { redirectUris: ["/oidc/callback"] } },
   ui: {
@@ -82,6 +87,7 @@ const hello: Manifest = {
   version: "0.1.0",
   description: "An example system that greets people.",
   baseUrl: "https://hello.example.com",
+  atriumUrls: [DEMO_ATRIUM],
   icon: "hand",
   roles: [{ id: "viewer", label: { en: "Viewer", da: "Læser" } }],
   ui: { embed: "iframe", nav: [{ label: { en: "Hello", da: "Hej" }, path: "/", icon: "hand" }] },
@@ -105,6 +111,7 @@ const wiki: Manifest = {
   version: "3.2.1",
   description: "Pages, how-tos and runbooks.",
   baseUrl: "https://wiki.example.com",
+  atriumUrls: [DEMO_ATRIUM],
   roles: ["editor", "reader"],
   ui: { nav: [{ label: "Wiki", path: "/" }] },
   provides: [{ capability: "search@1", href: "/search.json" }],
@@ -120,11 +127,24 @@ const tickets: Manifest = {
   version: "5.0.0",
   description: "Requests and incidents.",
   baseUrl: "https://tickets.example.com",
+  atriumUrls: [DEMO_ATRIUM],
   roles: ["agent", "requester"],
   ui: { embed: "link", nav: [{ label: "Tickets", path: "/queue" }] },
   provides: [{ capability: "search@1", href: "/api/search" }],
   events: { emits: ["tickets.incident.opened@1"], subscribes: ["fathom.cve.matched@1"] },
   mcp: { url: "/mcp" },
+  health: "/health",
+};
+
+/** A system that belongs to another company's Atrium: the demo refuses to add it. */
+const payroll: Manifest = {
+  atrium: 1,
+  id: "payroll",
+  name: "Payroll",
+  version: "2.3.0",
+  description: "Another company's payroll system.",
+  baseUrl: "https://payroll.other-company.example",
+  atriumUrls: ["https://atrium.other-company.example"],
   health: "/health",
 };
 
@@ -134,4 +154,5 @@ export const SAMPLE_SYSTEMS = { fathom, archlensV1, archlensV2, hello };
 export const SAMPLE_URLS: Record<string, Manifest> = {
   [wiki.baseUrl]: wiki,
   [tickets.baseUrl]: tickets,
+  [payroll.baseUrl]: payroll,
 };

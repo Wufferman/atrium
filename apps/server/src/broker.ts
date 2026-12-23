@@ -206,6 +206,8 @@ export function registerBroker(
 
   /** For administrators: who provides what each system uses. */
   return {
+    caller,
+    signingKey,
     async resolution(m: Manifest) {
       return Promise.all(
         (m.requires ?? []).map(async (r) => ({

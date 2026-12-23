@@ -26,6 +26,7 @@ async function fakeSystem() {
         name: "Fake",
         version: "1.0.0",
         baseUrl: url,
+        atriumUrls: ["http://localhost:4000"],
         health: "/health",
         ...m,
       };
@@ -102,7 +103,7 @@ describe("registry", () => {
   let hello: Awaited<ReturnType<typeof startHello>>;
   let fake: Awaited<ReturnType<typeof fakeSystem>>;
   beforeAll(async () => {
-    hello = await startHello({ token: "t", atrium: atriumSettings({}) });
+    hello = await startHello({ token: "t", atrium: atriumSettings({ ATRIUM_URL: "http://localhost:4000" }) });
     fake = await fakeSystem();
   });
   afterAll(async () => {
@@ -130,6 +131,38 @@ describe("registry", () => {
       approvedBy: "admin@example.com",
     });
     expect((await atrium.registry.activeManifests()).map((m) => m.id)).toEqual(["hello"]);
+  });
+
+  it("refuses a system that does not name this Atrium, so nobody can take over another's system", async () => {
+    fake.set({ atriumUrls: undefined });
+    const unnamed = await call("POST", "/api/admin/systems", { url: fake.url });
+    expect(unnamed.status).toBe(403);
+    expect(unnamed.body.error).toMatch(
+      /does not name this Atrium \(http:\/\/localhost:4000\/\) in "atriumUrls"/,
+    );
+
+    fake.set({ atriumUrls: ["https://atrium.other-company.example"] });
+    expect((await call("POST", "/api/admin/systems", { url: fake.url })).status).toBe(403);
+    expect((await call("GET", "/api/admin/systems")).body.systems).toEqual([]);
+  });
+
+  it("stops using a system once it no longer names this Atrium, until it does again", async () => {
+    fake.set({});
+    const added = await call("POST", "/api/admin/systems", { url: fake.url });
+    await call("POST", "/api/admin/systems/fake/approve", { hash: added.body.system.currentHash });
+    expect((await atrium.registry.activeManifests()).map((m) => m.id)).toEqual(["fake"]);
+
+    fake.set({ atriumUrls: ["https://atrium.other-company.example"] });
+    const withdrawn = (await call("POST", "/api/admin/systems/fake/refresh")).body.system;
+    expect(withdrawn.status).toBe("disabled");
+    expect(withdrawn.lastError).toMatch(/does not name this Atrium/);
+    expect(await atrium.registry.activeManifests()).toEqual([]);
+    expect((await call("POST", "/api/admin/systems/fake/enable")).status).toBe(403);
+
+    fake.set({});
+    await call("POST", "/api/admin/systems/fake/refresh");
+    expect((await call("POST", "/api/admin/systems/fake/enable")).status).toBe(200);
+    expect((await atrium.registry.activeManifests()).map((m) => m.id)).toEqual(["fake"]);
   });
 
   it("refuses an approval for a manifest the admin did not see", async () => {

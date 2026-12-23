@@ -323,6 +323,20 @@ export function atriumClient(
       return entry;
     },
 
+    /**
+     * Sends an event the system lists under events.emits. Atrium delivers it to subscribers and retries for them.
+     * Give `id` to make a retried send safe: Atrium keeps one event per id.
+     */
+    async emit(type: string, data?: unknown, options: { subject?: string; id?: string } = {}) {
+      const res = await f(new URL("/api/events", settings.url), {
+        method: "POST",
+        headers: { authorization: auth(), "content-type": "application/json" },
+        body: JSON.stringify({ type, data, ...options }),
+      });
+      if (!res.ok) throw await brokerError(res);
+      return (await res.json()) as { id: string; deliveries?: string[]; duplicate?: boolean };
+    },
+
     /** Calls a capability: finds the provider, gets a token, and sends the request. */
     async call(capability: string, call: CapabilityCall = {}): Promise<Response> {
       const { token, provider } = await this.token(capability, call.provider, call.onBehalfOf);
@@ -337,4 +351,58 @@ export function atriumClient(
       });
     },
   };
+}
+
+/** An event as Atrium delivers it: CloudEvents 1.0, structured JSON. */
+export interface AtriumEvent<T = unknown> {
+  specversion: "1.0";
+  id: string;
+  /** `<ATRIUM_URL>/systems/<id>` of the sending system. */
+  source: string;
+  type: string;
+  subject?: string;
+  time: string;
+  datacontenttype: "application/json";
+  data: T;
+}
+
+/**
+ * Verifies an event delivered to this system's events endpoint: the Authorization header must hold a JWT from Atrium
+ * for this system whose body_sha256 matches the exact body received. Pass the raw body, not a re-serialized object.
+ * Throws AtriumTokenError; answer 401 then, and 2xx once the event is handled (Atrium retries anything else).
+ */
+export async function verifyAtriumEvent<T = unknown>(
+  settings: AtriumSettings,
+  request: { authorization?: string | null; body: string | Uint8Array },
+  expected: { systemId: string; jwks?: Parameters<typeof jwtVerify>[1] },
+): Promise<AtriumEvent<T> & { sender: string }> {
+  const issuer = oidcIssuer(settings);
+  if (!issuer) throw new AtriumTokenError("Atrium is not configured (ATRIUM_URL)");
+  const token = (request.authorization ?? "").replace(/^Bearer /, "");
+  if (!token) throw new AtriumTokenError("an Atrium event signature (Authorization: Bearer) is required");
+  let keys = expected.jwks;
+  if (!keys) {
+    const cached = jwksCache.get(issuer) ?? createRemoteJWKSet(new URL(`${issuer}/jwks`));
+    jwksCache.set(issuer, cached);
+    keys = cached;
+  }
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(token, keys as Parameters<typeof jwtVerify>[1] & object, {
+      issuer,
+      audience: expected.systemId,
+      typ: "atrium-event+jwt",
+      algorithms: ["RS256"],
+    }));
+  } catch (err) {
+    throw new AtriumTokenError((err as Error).message);
+  }
+  const bytes = typeof request.body === "string" ? new TextEncoder().encode(request.body) : request.body;
+  const digest = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("base64url");
+  if (digest !== payload.body_sha256) throw new AtriumTokenError("the body does not match the signature");
+  const event = JSON.parse(new TextDecoder().decode(bytes)) as AtriumEvent<T>;
+  if (event.id !== payload.event_id || event.type !== payload.event_type) {
+    throw new AtriumTokenError("the event does not match the signature");
+  }
+  return { ...event, sender: String(payload.sub) };
 }

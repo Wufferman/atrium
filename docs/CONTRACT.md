@@ -34,6 +34,7 @@ when it is ready.
 | `version`           | string             | The system's version, shown on Atrium's status page.                                                                                                                                                                                    |
 | `description`       | string             | One or two sentences, up to 500 characters.                                                                                                                                                                                             |
 | `baseUrl`           | URL                | Where the system is served. https, except `localhost` during development. No query, fragment or credentials.                                                                                                                            |
+| `atriumUrls`        | array of URLs      | The Atrium instances this system belongs to, usually its `ATRIUM_URL`. An Atrium registers and uses the system only when named here.                                                                                                    |
 | `icon`              | string             | A path, an https URL or an icon name.                                                                                                                                                                                                   |
 | `docs`              | URL                | The system's documentation.                                                                                                                                                                                                             |
 | `auth.oidc`         | object             | Sign-in through Atrium (from milestone M3): `redirectUris` (paths), optional `postLogoutRedirectUris` and `roleClaim` (default `roles`).                                                                                                |
@@ -67,6 +68,18 @@ Labels (`ui.nav[].label`, role labels) are a string, or an object of language ta
 
 Warnings (allowed, but reported): plain http outside localhost, no `health`, a capability marked `optional: false`,
 providing a capability Atrium normally provides, providing a deprecated capability.
+
+## Consent: the system names its Atrium
+
+A manifest is public, so anyone can point an Atrium at any system. To keep one company's Atrium from taking over
+another's systems, an Atrium registers a system only when its manifest lists that Atrium's URL in `atriumUrls`, and
+only the system's operator controls what the system serves. If a later read no longer names it, Atrium disables the
+system at once and refuses to enable it until it does again. URLs compare by origin and path, ignoring case and a
+trailing `/`.
+
+This is the first of two locks. The second is that a system trusts only the Atrium in its own `ATRIUM_URL`: it lets only
+that origin frame its pages, and accepts sign-ins, capability tokens and events only when signed by that Atrium's
+keys. An Atrium that a system does not name can read its public manifest and health, and nothing more.
 
 ## Approval
 
@@ -163,12 +176,27 @@ Content-Security-Policy: frame-ancestors 'self' https://atrium.example.com
 A page that sets `frame-ancestors 'none'` or `X-Frame-Options: DENY` cannot be shown; use `ui.embed: "link"` for such
 pages. Allowing every site (`*`, or no policy at all) is reported as a warning because it allows clickjacking.
 
-## Events (milestone M5)
+## Events
 
-Events are [CloudEvents 1.0](https://cloudevents.io) in structured JSON mode, delivered by HTTPS POST with an
-HMAC-SHA256 signature and a timestamp. The exact envelope (how the event version and the signature are carried) is
-fixed in M5. A system's event endpoint must reject events without a valid Atrium signature; `atrium check` already
-sends an unsigned event and expects 400, 401 or 403.
+**Sending.** `POST <ATRIUM_URL>/api/events` with HTTP Basic auth (system id and client secret) and
+`{ "type": "<id>.<what>@1", "subject": "…", "data": { … }, "id": "…" }`. The type must be in the approved
+`events.emits`. `id` is optional and makes a retried send safe: Atrium keeps one event per sender and id. `data` is at
+most 64 KiB. Atrium answers 202 with the event id and the systems it will deliver to.
+
+**Receiving.** Atrium POSTs each event to every active system whose approved `events.subscribes` lists the type, at
+`events.endpoint`, as a [CloudEvents 1.0](https://cloudevents.io) structured JSON body
+(`content-type: application/cloudevents+json`): `specversion`, `id`, `source` (`<ATRIUM_URL>/systems/<sender id>`),
+`type`, `subject`, `time`, `datacontenttype` and `data`.
+
+The request carries `Authorization: Bearer <JWT>`, signed RS256 with a key from `<ATRIUM_URL>/oidc/jwks`, header
+`typ: atrium-event+jwt`, with `iss` `<ATRIUM_URL>/oidc`, `aud` the receiver's id, `sub` the sender's id, `event_id`,
+`event_type`, `body_sha256` (base64url SHA-256 of the exact body) and `exp` 5 minutes after signing. The receiver
+must check all of them before acting (`verifyAtriumEvent` in `@atrium/sdk`), answer 401 otherwise, and answer 2xx once
+the event is handled. Anything else is retried after 1, 5, 30, 120 and 720 minutes, then marked failed; an
+administrator can retry from the Events page. Deliveries may repeat: use the event `id` to handle each once.
+
+The signature is a JWT rather than a shared HMAC secret so that systems keep no extra secret: they verify events with
+the same public keys as capability tokens. `atrium check` sends an unsigned event and expects 400, 401 or 403.
 
 ## MCP (milestone M7)
 

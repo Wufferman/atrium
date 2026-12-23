@@ -37,7 +37,7 @@ export function SystemsPage({ onChange }: { onChange: () => void }) {
           <input
             placeholder={
               isDemo
-                ? "Try https://wiki.example.com or https://tickets.example.com"
+                ? "Try https://wiki.example.com, https://tickets.example.com, or another company's https://payroll.other-company.example"
                 : "https://system.example.com"
             }
             value={url}

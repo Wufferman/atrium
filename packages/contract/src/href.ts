@@ -45,3 +45,12 @@ export const WELL_KNOWN_PATH = "/.well-known/atrium.json";
 export function manifestUrlFor(baseUrl: string): URL {
   return resolveUrl(baseUrl, WELL_KNOWN_PATH);
 }
+
+/** Whether a manifest names this Atrium in `atriumUrls`. URLs compare by origin and path, ignoring a trailing /. */
+export function namesAtrium(m: { atriumUrls?: string[] }, atriumUrl: string | URL): boolean {
+  const key = (u: string | URL) => {
+    const url = new URL(u);
+    return `${url.origin}${url.pathname.replace(/\/+$/, "")}`.toLowerCase();
+  };
+  return (m.atriumUrls ?? []).some((u) => key(u) === key(atriumUrl));
+}

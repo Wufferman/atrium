@@ -31,5 +31,11 @@ Only the latest release receives security fixes while the project is pre-1.0.
   provider and one scope, valid 5 minutes, issued only for what both approved manifests declare. Calls on behalf of a
   person need that person's access token issued to the calling system and their access to the provider.
 
+- Consent: Atrium registers and uses only systems whose manifest names it in `atriumUrls`, so an Atrium cannot attach
+  another organization's system; a system that stops naming it is disabled at once. Independently, systems accept
+  sign-ins, tokens and events only from the Atrium in their own `ATRIUM_URL`.
+- Events: deliveries carry an RS256 JWT for one receiver with the SHA-256 of the body, valid 5 minutes; senders may
+  send only the event types their approved manifest declares.
+
 The rest of the host's design ( capability broker with short-lived scoped tokens, signed events, sandboxed frames,
 audited MCP gateway) is described in the design document and arrives with milestones M2 to M7.

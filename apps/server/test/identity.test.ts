@@ -25,6 +25,7 @@ beforeAll(async () => {
           name: "Wiki",
           version: "1",
           baseUrl: systemUrl,
+          atriumUrls: [base],
           roles: ["editor", "reader"],
           auth: { oidc: { redirectUris: ["/callback"], roleClaim: "wiki_roles" } },
           ui: {

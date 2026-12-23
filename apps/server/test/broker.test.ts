@@ -74,6 +74,7 @@ beforeAll(async () => {
     name: "Wiki",
     version: "1",
     baseUrl: wikiUrl,
+    atriumUrls: [base],
     roles: [{ id: "reader" }],
     provides: [{ capability: "search@1", href: "/api/search" }],
   } as Manifest;
@@ -86,13 +87,21 @@ beforeAll(async () => {
     name: "Desk",
     version: "1",
     baseUrl: deskUrl,
+    atriumUrls: [base],
     auth: { oidc: { redirectUris: ["/callback"] } },
     requires: [{ capability: "search@1" }],
   } as Manifest;
   const otherUrl = await serve(async (url) =>
     url.pathname === "/.well-known/atrium.json" ? [200, manifests.other] : [404, {}],
   );
-  manifests.other = { atrium: 1, id: "other", name: "Other", version: "1", baseUrl: otherUrl } as Manifest;
+  manifests.other = {
+    atrium: 1,
+    id: "other",
+    name: "Other",
+    version: "1",
+    baseUrl: otherUrl,
+    atriumUrls: [base],
+  } as Manifest;
 
   atrium = await buildApp({
     config: loadConfig({ ATRIUM_PUBLIC_URL: base, ATRIUM_REFRESH_MINUTES: "0", ATRIUM_ALLOW_HTTP: "1" }),

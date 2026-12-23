@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, isDemo, setCsrf } from "./api.js";
 import { AccountPage } from "./pages/Account.js";
 import { AuditPage } from "./pages/Audit.js";
+import { EventsPage } from "./pages/Events.js";
 import { LoginPage, SetupPage } from "./pages/Auth.js";
 import { AppFrame, HomePage, PageLink, appPath } from "./pages/Home.js";
 import { PeoplePage } from "./pages/People.js";
@@ -114,6 +115,7 @@ export function App() {
   else if (user.isAdmin && path === "/admin/people") page = <PeoplePage me={user.id} />;
   else if (user.isAdmin && path === "/admin/tokens") page = <TokensPage />;
   else if (user.isAdmin && path === "/admin/audit") page = <AuditPage />;
+  else if (user.isAdmin && path === "/admin/events") page = <EventsPage />;
   else
     page = (
       <p>
@@ -185,6 +187,9 @@ export function App() {
               </NavLink>
               <NavLink to="/admin/tokens" active={path === "/admin/tokens"}>
                 Registration tokens
+              </NavLink>
+              <NavLink to="/admin/events" active={path === "/admin/events"}>
+                Events
               </NavLink>
               <NavLink to="/admin/audit" active={path === "/admin/audit"}>
                 Audit log

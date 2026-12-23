@@ -3,6 +3,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { readFileSync } from "node:fs";
 import {
+  namesAtrium,
   expandHref,
   isOwnedBy,
   labelText,
@@ -22,6 +23,7 @@ const base: Manifest = {
   name: "archlens",
   version: "0.4.0",
   baseUrl: "https://archlens.example.com",
+  atriumUrls: ["https://atrium.example.com"],
   health: "/api/health",
   roles: ["admin", { id: "viewer", label: { en: "Viewer", da: "Læser" } }],
   ui: {
@@ -41,6 +43,16 @@ const base: Manifest = {
 
 const messages = (input: unknown, opts = {}) =>
   validateManifest(input, opts).issues.map((i) => `${i.severity} ${i.path}: ${i.message}`);
+
+describe("namesAtrium", () => {
+  it("compares origin and path, ignoring case and a trailing /", () => {
+    const m = { atriumUrls: ["https://Atrium.example.com/"] };
+    expect(namesAtrium(m, "https://atrium.example.com")).toBe(true);
+    expect(namesAtrium(m, "https://atrium.example.com/other")).toBe(false);
+    expect(namesAtrium(m, "https://atrium.evil.example")).toBe(false);
+    expect(namesAtrium({}, "https://atrium.example.com")).toBe(false);
+  });
+});
 
 describe("names", () => {
   it("parses versioned names", () => {
@@ -95,9 +107,10 @@ describe("validateManifest", () => {
     expect(result.manifest?.id).toBe("archlens");
   });
 
-  it("accepts the smallest manifest, with a warning about health", () => {
+  it("accepts the smallest manifest, with warnings about the Atrium it belongs to and health", () => {
     const minimal = { atrium: 1, id: "tiny", name: "Tiny", version: "1", baseUrl: "https://tiny.example" };
     expect(messages(minimal)).toEqual([
+      "warning atriumUrls: name the Atrium this system belongs to (its ATRIUM_URL); until then no Atrium registers it",
       "warning health: declare a health endpoint so Atrium can show whether the system is up",
     ]);
   });

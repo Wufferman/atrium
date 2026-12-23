@@ -16,6 +16,7 @@ import { registerOidc } from "./oidc.js";
 import { registerUserRoutes } from "./users.js";
 import { registerShell } from "./shell.js";
 import { registerBroker } from "./broker.js";
+import { registerEvents } from "./events.js";
 import { HttpError } from "./util.js";
 
 export interface AppOptions {
@@ -30,11 +31,17 @@ export interface Atrium {
   registry: Registry;
   /** Starts periodic work (manifest re-reads). Returns a function that stops it. */
   startBackground(): () => void;
+  /** Delivers due events now (tests; the background does it every 30 seconds). */
+  deliverEvents(): Promise<void>;
 }
 
 export async function buildApp({ config, db, fetch, logger = false }: AppOptions): Promise<Atrium> {
   const app = Fastify({ logger, trustProxy: true, bodyLimit: 1024 * 1024 });
-  const registry = new Registry(db, { allowHttp: config.allowHttp, timeoutMs: config.fetchTimeoutMs, fetch });
+  const registry = new Registry(
+    db,
+    { allowHttp: config.allowHttp, timeoutMs: config.fetchTimeoutMs, fetch },
+    config.publicUrl.href,
+  );
 
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
@@ -83,6 +90,14 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   const oidc = await registerOidc(app, db, registry, config);
   registerShell(app, db, registry, oidc.issuer);
   const broker = registerBroker(app, db, registry, oidc.issuer, oidc.provider);
+  const events = registerEvents(app, db, registry, {
+    issuer: oidc.issuer,
+    publicUrl: config.publicUrl.href,
+    caller: broker.caller,
+    signingKey: broker.signingKey,
+    requireAdmin,
+    fetch,
+  });
   app.get("/api/admin/systems/:id/uses", { preHandler: requireAdmin }, async (req) => {
     const { id } = req.params as { id: string };
     const m = await registry.activeManifest(id);
@@ -105,11 +120,14 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   return {
     app,
     registry,
+    deliverEvents: () => events.deliverDue(),
     startBackground() {
-      if (!config.refreshMinutes) return () => {};
-      const timer = setInterval(() => void registry.refreshAll(), config.refreshMinutes * 60_000);
-      timer.unref();
-      return () => clearInterval(timer);
+      const timers = [setInterval(() => void events.deliverDue(), 30_000)];
+      if (config.refreshMinutes)
+        timers.push(setInterval(() => void registry.refreshAll(), config.refreshMinutes * 60_000));
+      for (const t of timers) t.unref();
+      void events.deliverDue();
+      return () => timers.forEach(clearInterval);
     },
   };
 }

@@ -3,7 +3,7 @@ import { audit } from "../audit.js";
 import type { Database, Db } from "../db.js";
 import { HttpError, hashManifest, now } from "../util.js";
 import { fetchManifest, type FetchOptions } from "./fetch.js";
-import { diffGrants, needsApproval, type CategoryDiff } from "@atrium/contract";
+import { diffGrants, namesAtrium, needsApproval, type CategoryDiff } from "@atrium/contract";
 
 type Row = Database["systems"];
 
@@ -38,7 +38,15 @@ export class Registry {
   constructor(
     private db: Db,
     private fetchOptions: FetchOptions,
+    /** This Atrium's public URL: a system must name it in `atriumUrls` to be registered and used. */
+    private atriumUrl: string,
   ) {}
+
+  /** Why a manifest may not be used by this Atrium, or undefined when its system names this Atrium. */
+  private unconfirmed(m: Manifest): string | undefined {
+    if (namesAtrium(m, this.atriumUrl)) return undefined;
+    return `The system "${m.id}" does not name this Atrium (${this.atriumUrl}) in "atriumUrls". Only the system's operator can add it there (usually by setting ATRIUM_URL=${this.atriumUrl}), so nobody can attach a system to their Atrium without its owner's consent.`;
+  }
 
   /** Adds a system by URL, or re-reads it if it is already registered from that URL. */
   async register(
@@ -58,6 +66,17 @@ export class Registry {
       throw new HttpError(422, got.error, got.issues);
     }
     const m = got.manifest;
+    const refusal = this.unconfirmed(m);
+    if (refusal) {
+      await audit(this.db, {
+        actor,
+        action: "system.register",
+        target: m.id,
+        outcome: "failure",
+        details: { url, error: "not confirmed by the system" },
+      });
+      throw new HttpError(403, refusal);
+    }
     if (expectedId && m.id !== expectedId) {
       throw new HttpError(
         403,
@@ -120,6 +139,28 @@ export class Registry {
         .set({ last_checked_at: now(), last_error: error })
         .where("id", "=", id)
         .execute();
+    } else if (this.unconfirmed(got.manifest)) {
+      // The system withdrew its consent: stop using it at once. It comes back only once it names this Atrium again.
+      const error = this.unconfirmed(got.manifest)!;
+      await this.db
+        .updateTable("systems")
+        .set({
+          current_manifest: JSON.stringify(got.manifest),
+          current_hash: hashManifest(got.manifest),
+          last_checked_at: now(),
+          last_error: error,
+          status: row.status === "pending" ? "pending" : "disabled",
+        })
+        .where("id", "=", id)
+        .execute();
+      if (row.status === "active") {
+        await audit(this.db, {
+          actor,
+          action: "system.withdrawn",
+          target: id,
+          details: { reason: "atriumUrls no longer names this Atrium" },
+        });
+      }
     } else {
       await this.apply(row, got.manifest, actor);
     }
@@ -146,6 +187,8 @@ export class Registry {
         "The manifest changed after you opened it. Review the current request and approve again.",
       );
     }
+    const refusal = this.unconfirmed(JSON.parse(row.current_manifest) as Manifest);
+    if (refusal) throw new HttpError(403, refusal);
     const t = now();
     await this.db
       .updateTable("systems")
@@ -172,6 +215,10 @@ export class Registry {
     const row = await this.mustRow(id);
     if (status === "active" && !row.approved_manifest) {
       throw new HttpError(409, `"${id}" has never been approved. Approve it to make it active.`);
+    }
+    if (status === "active") {
+      const refusal = this.unconfirmed(JSON.parse(row.current_manifest) as Manifest);
+      if (refusal) throw new HttpError(403, refusal);
     }
     await this.db.updateTable("systems").set({ status }).where("id", "=", id).execute();
     await audit(this.db, {

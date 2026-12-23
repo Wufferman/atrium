@@ -662,3 +662,33 @@ a.chip:hover {
 .spaced {
   margin-right: 10px;
 }
+
+.toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.toolbar select {
+  width: auto;
+}
+tr.clickable {
+  cursor: pointer;
+}
+tr.clickable:hover td {
+  background: var(--hover, #f6f7f9);
+}
+tr.detail td {
+  background: #fafbfc;
+}
+.delivery {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.delivery button {
+  margin-left: auto;
+}
+.empty {
+  padding: 16px 20px;
+}

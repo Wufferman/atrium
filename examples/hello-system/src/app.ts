@@ -17,6 +17,7 @@ import {
   frameAncestors,
   manifestPath,
   manifestResponse,
+  atriumClient,
   registry,
   verifyAtriumToken,
   type AtriumSettings,
@@ -25,7 +26,7 @@ import {
 
 export const VERSION = "0.1.0";
 
-export function helloManifest(baseUrl: string): Manifest {
+export function helloManifest(baseUrl: string, atrium?: AtriumSettings): Manifest {
   return defineManifest({
     atrium: 1,
     id: "hello",
@@ -33,6 +34,8 @@ export function helloManifest(baseUrl: string): Manifest {
     version: VERSION,
     description: "An example system that greets people.",
     baseUrl,
+    // The Atrium hello belongs to: only that Atrium can register and use it.
+    atriumUrls: atrium?.enabled && atrium.url ? [atrium.url.href] : undefined,
     icon: "hand",
     roles: [{ id: "viewer", label: { en: "Viewer", da: "Læser" } }],
     ui: { embed: "iframe", nav: [{ label: { en: "Hello", da: "Hej" }, path: "/", icon: "hand" }] },
@@ -63,8 +66,15 @@ const NAMES = ["Ada", "Grace", "Linus", "Margaret"];
 
 export async function startHello(options: HelloOptions & { port?: number; host?: string }) {
   const state: { manifest?: Manifest } = {};
+  // With a client secret, hello tells Atrium about each greeting; without one it simply does not.
+  const atrium =
+    options.atrium.enabled && options.atrium.clientSecret ? atriumClient(options.atrium, "hello") : undefined;
+  const greeted = (name: string) =>
+    atrium?.emit("hello.greeted@1", { name }, { subject: name }).catch((err: unknown) => {
+      console.warn(`Could not send hello.greeted@1 to Atrium: ${(err as Error).message}`);
+    });
   const server = createServer((req, res) => {
-    route(req, res, state.manifest!, options).catch((err: unknown) => {
+    route(req, res, state.manifest!, options, greeted).catch((err: unknown) => {
       send(res, 500, { error: "internal error" });
       console.error(err);
     });
@@ -74,7 +84,7 @@ export async function startHello(options: HelloOptions & { port?: number; host?:
   );
   const { port } = server.address() as AddressInfo;
   const url = options.baseUrl ?? `http://${options.host ?? "127.0.0.1"}:${port}`;
-  const manifest = (state.manifest = helloManifest(url));
+  const manifest = (state.manifest = helloManifest(url, options.atrium));
   return {
     url,
     manifest,
@@ -82,7 +92,13 @@ export async function startHello(options: HelloOptions & { port?: number; host?:
   };
 }
 
-async function route(req: IncomingMessage, res: ServerResponse, manifest: Manifest, options: HelloOptions) {
+async function route(
+  req: IncomingMessage,
+  res: ServerResponse,
+  manifest: Manifest,
+  options: HelloOptions,
+  greeted: (name: string) => unknown,
+) {
   const url = new URL(req.url ?? "/", "http://localhost");
   const get = req.method === "GET" || req.method === "HEAD";
 
@@ -112,6 +128,7 @@ async function route(req: IncomingMessage, res: ServerResponse, manifest: Manife
   if (get && url.pathname === "/api/greeting") {
     const name = (url.searchParams.get("name") ?? "world").slice(0, 100);
     send(res, 200, { greeting: `Hello, ${name}!` });
+    void greeted(name);
     return;
   }
   if (get && url.pathname === "/api/atrium/search") {

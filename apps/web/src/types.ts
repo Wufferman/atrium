@@ -87,3 +87,23 @@ export interface AuditEvent {
 }
 
 export type { Issue };
+
+export interface Delivery {
+  target: string;
+  status: "pending" | "delivered" | "failed";
+  attempts: number;
+  nextAttemptAt: string | null;
+  lastStatus: number | null;
+  lastError: string | null;
+  deliveredAt: string | null;
+}
+
+export interface EventView {
+  id: string;
+  system: string;
+  type: string;
+  subject?: string;
+  time: string;
+  data: unknown;
+  deliveries: Delivery[];
+}

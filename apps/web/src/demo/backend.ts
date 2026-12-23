@@ -3,16 +3,17 @@
  * It keeps its state in localStorage and applies the same contract code (validation and approval diff) as the server.
  */
 import { diffGrants, manifestUrlFor, needsApproval, validateManifest, type Manifest } from "@atrium/contract";
-import { effective, labelText, roleIdOf } from "@atrium/contract";
+import { effective, labelText, namesAtrium, roleIdOf } from "@atrium/contract";
 import type {
   AuditEvent,
+  EventView,
   Person,
   RegistrationToken,
   ShellSystem,
   SystemDetail,
   SystemView,
 } from "../types.js";
-import { SAMPLE_SYSTEMS, SAMPLE_URLS } from "./samples.js";
+import { DEMO_ATRIUM, SAMPLE_SYSTEMS, SAMPLE_URLS } from "./samples.js";
 
 interface SystemRow {
   id: string;
@@ -324,6 +325,15 @@ export async function handle(method: string, path: string, body?: unknown): Prom
   if (route === "POST /api/admin/systems") {
     const got = await readManifest(String(b.url ?? ""));
     if (!got.manifest) return fail(422, got.error!);
+    if (!namesAtrium(got.manifest, DEMO_ATRIUM)) {
+      audit("system.register", got.manifest.id);
+      state.audit[0]!.outcome = "failure";
+      save();
+      return fail(
+        403,
+        `The system "${got.manifest.id}" does not name this Atrium (${DEMO_ATRIUM}) in "atriumUrls". Only the system's operator can add it there (usually by setting ATRIUM_URL=${DEMO_ATRIUM}), so nobody can attach a system to their Atrium without its owner's consent.`,
+      );
+    }
     const existing = state.systems.find((s) => s.id === got.manifest!.id);
     if (existing) return ok({ system: detail(existing), created: false });
     const t = new Date().toISOString();
@@ -507,6 +517,27 @@ export async function handle(method: string, path: string, body?: unknown): Prom
     return ok({ ok: true });
   }
 
+  if (method === "GET" && path.split("?")[0] === "/api/admin/events") {
+    const type = new URL(path, "https://x").searchParams.get("type");
+    return ok({ events: demoEvents.filter((e) => !type || e.type === type) });
+  }
+  if ((m = path.match(/^\/api\/admin\/events\/([^/]+)\/deliveries\/([a-z0-9-]+)\/retry$/))) {
+    const d = demoEvents
+      .find((e) => e.id === decodeURIComponent(m![1]!))
+      ?.deliveries.find((x) => x.target === m![2]);
+    if (!d) return fail(404, "No undelivered delivery of that event to that system.");
+    Object.assign(d, {
+      status: "delivered",
+      attempts: d.attempts + 1,
+      lastStatus: 204,
+      lastError: null,
+      nextAttemptAt: null,
+      deliveredAt: new Date().toISOString(),
+    });
+    audit("event.retry", m[2]!);
+    save();
+    return ok({ ok: true });
+  }
   if (route === "GET /api/admin/audit") return ok({ events: state.audit.slice(0, 100) });
   return fail(404, "Not found.");
 }
@@ -550,3 +581,87 @@ function shell(): ShellSystem[] {
 function r_name(id: string) {
   return state.systems.find((s) => s.id === id)?.current.name;
 }
+
+/** Sample events: kept in memory, so the demo's history starts over on reload. */
+const delivered = (target: string, minutes: number): EventView["deliveries"][number] => ({
+  target,
+  status: "delivered",
+  attempts: 1,
+  nextAttemptAt: null,
+  lastStatus: 204,
+  lastError: null,
+  deliveredAt: ago(minutes),
+});
+const demoEvents: EventView[] = [
+  {
+    id: "e5",
+    system: "fathom",
+    type: "fathom.cve.matched@1",
+    subject: "CVE-2026-31337",
+    time: ago(4),
+    data: {
+      cve: "CVE-2026-31337",
+      package: "openssl",
+      version: "3.0.7",
+      severity: "high",
+      components: ["api-gateway"],
+    },
+    deliveries: [
+      {
+        target: "tickets",
+        status: "pending",
+        attempts: 2,
+        nextAttemptAt: new Date(Date.now() + 26 * 60_000).toISOString(),
+        lastStatus: 503,
+        lastError: "https://tickets.example.com/api/atrium/events answered 503",
+        deliveredAt: null,
+      },
+    ],
+  },
+  {
+    id: "e4",
+    system: "archlens",
+    type: "archlens.landscape.changed@1",
+    subject: "production",
+    time: ago(7),
+    data: { landscape: "production", added: ["redis"], removed: [] },
+    deliveries: [],
+  },
+  {
+    id: "e3",
+    system: "fathom",
+    type: "fathom.risk.changed@1",
+    subject: "R-12",
+    time: ago(42),
+    data: { risk: "R-12", title: "Phishing against finance team", level: "high", previous: "medium" },
+    deliveries: [delivered("wiki", 42)],
+  },
+  {
+    id: "e2",
+    system: "hello",
+    type: "hello.greeted@1",
+    subject: "Ada",
+    time: ago(95),
+    data: { name: "Ada" },
+    deliveries: [],
+  },
+  {
+    id: "e1",
+    system: "fathom",
+    type: "fathom.cve.matched@1",
+    subject: "CVE-2026-29001",
+    time: ago(60 * 26),
+    data: { cve: "CVE-2026-29001", package: "log4j-core", version: "2.17.0", severity: "medium" },
+    deliveries: [
+      {
+        target: "tickets",
+        status: "failed",
+        attempts: 6,
+        nextAttemptAt: null,
+        lastStatus: null,
+        lastError: "https://tickets.example.com/api/atrium/events: connect ECONNREFUSED",
+        deliveredAt: null,
+      },
+    ],
+  },
+];
