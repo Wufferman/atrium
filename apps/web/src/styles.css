@@ -1743,3 +1743,224 @@ label:has(> input[type="radio"]) {
 .inline-form label:has(> input[type="checkbox"]) {
   margin: 0;
 }
+
+/* ------------------------------------------------------------------ hover cards (hover.tsx, peeks.tsx) */
+.hover-anchor {
+  position: relative;
+}
+.hover-anchor > .badge {
+  cursor: help;
+}
+.hover-card {
+  position: fixed;
+  z-index: 60;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow:
+    0 12px 32px rgba(15, 20, 34, 0.18),
+    0 2px 6px rgba(15, 20, 34, 0.08);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  cursor: default;
+  animation: hover-in 0.12s ease-out;
+}
+@keyframes hover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+.peek {
+  width: 260px;
+  max-height: min(440px, calc(100vh - 24px));
+  overflow: auto;
+  padding: 10px;
+}
+.peek.wide {
+  width: 340px;
+}
+.peek-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 8px;
+}
+.peek-head .faint {
+  margin-left: auto;
+  font-size: 12px;
+}
+.peek-head .sys-icon {
+  width: 22px;
+  height: 22px;
+}
+.peek-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+}
+.peek-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.peek-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.peek-item:hover,
+.peek-item:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-decoration: none;
+}
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  opacity: 0.55;
+}
+.peek-row:hover .icon-btn,
+.icon-btn:focus-visible {
+  opacity: 1;
+}
+.icon-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.peek-item.notice {
+  align-items: flex-start;
+}
+.notice-title {
+  display: block;
+  color: var(--text);
+}
+.notice.unread .notice-title {
+  font-weight: 600;
+}
+.peek-item .faint,
+.status-row .faint {
+  display: block;
+  font-size: 12px;
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.dot.ok {
+  background: var(--ok, #2f9e44);
+}
+.dot.warn {
+  background: #e8890c;
+}
+.dot.bad {
+  background: var(--bad, #d6336c);
+}
+.dot.info {
+  background: var(--accent);
+}
+.status-row {
+  gap: 8px;
+  padding: 6px 4px;
+}
+.status-row .sys-icon {
+  width: 20px;
+  height: 20px;
+}
+.status-row .state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.status-row .state .dot {
+  margin: 0;
+}
+.status-row .state .faint {
+  display: inline;
+}
+.peek-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  margin-top: 6px;
+  padding: 8px 4px 0;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.peek-empty {
+  margin: 4px;
+}
+.peek-section {
+  padding: 4px;
+}
+.peek-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+.peek-section ul {
+  margin: 0 0 6px;
+  padding-left: 2px;
+  list-style: none;
+}
+.peek-section li {
+  padding: 2px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hover-card {
+    animation: none;
+  }
+}
+/* A card opened from the sidebar lives inside it in the page; keep the sidebar's colours out of it. */
+.sidebar .hover-card button.link {
+  color: var(--accent);
+}
+.sidebar .hover-card :focus-visible {
+  outline-color: var(--accent);
+  outline-offset: 2px;
+}
+.status-row {
+  flex-wrap: wrap;
+}
+.status-row .status-detail {
+  flex-basis: 100%;
+  padding-left: 28px;
+}
+.status-row > .grow {
+  flex: 1;
+}

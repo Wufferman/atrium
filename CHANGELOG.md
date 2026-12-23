@@ -7,6 +7,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Hover cards that save clicks: a system in the sidebar lists its pages (open one, open it beside the system open
+  now, or in a new tab); Notifications shows the newest and can mark them read; Status shows every system's state; a
+  system waiting for approval shows what it asks for. Keyboard focus opens them too, Escape closes; not on touch.
 - Usability pass: clear keyboard focus rings, hover feedback on buttons (red for dangerous ones), rows and cards;
   home cards open their system; table rows reachable by keyboard; browser tabs named after their page; checkboxes
   beside their labels; forms, banner and spacing that fit a phone; link buttons no longer near-invisible on panels.

@@ -3,6 +3,8 @@ import { api, isDemo } from "../api.js";
 import { Link, navigate } from "../router.js";
 import type { SystemDetail, SystemView } from "../types.js";
 import { ExternalForm } from "./External.js";
+import { HoverCard } from "../hover.js";
+import { ApprovalPeek } from "../peeks.js";
 import { ErrorBox, PageHead, StatusBadge, SystemIcon, useAction, useLoad, when } from "../ui.js";
 
 export function SystemsPage({ onChange }: { onChange: () => void }) {
@@ -100,7 +102,8 @@ export function SystemsPage({ onChange }: { onChange: () => void }) {
                   className="clickable"
                   onClick={(e) => {
                     // The name is a link of its own; the rest of the row opens the same page.
-                    if (!(e.target as HTMLElement).closest("a")) navigate(`/admin/systems/${s.id}`);
+                    if (!(e.target as HTMLElement).closest("a, .hover-card"))
+                      navigate(`/admin/systems/${s.id}`);
                   }}
                 >
                   <td>
@@ -116,7 +119,14 @@ export function SystemsPage({ onChange }: { onChange: () => void }) {
                     </div>
                   </td>
                   <td>
-                    <StatusBadge system={s} />
+                    {s.status === "pending" || s.needsApproval ? (
+                      // Hover shows what it asks for, so a glance tells whether it is worth reviewing now.
+                      <HoverCard placement="below" card={() => <ApprovalPeek id={s.id} />}>
+                        <StatusBadge system={s} />
+                      </HoverCard>
+                    ) : (
+                      <StatusBadge system={s} />
+                    )}
                   </td>
                   <td>{s.version}</td>
                   <td className="muted">{when(s.lastCheckedAt)}</td>

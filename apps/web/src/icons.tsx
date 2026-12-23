@@ -15,6 +15,8 @@ const paths: Record<string, string> = {
     "M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3 3h-2a2 2 0 0 0-1.5 3.3c.5.6.4 2.7-2.5 2.7zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01",
   account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-7 8-7s8 3 8 7",
   signout: "M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10",
+  split: "M4 5h16v14H4zM12 5v14",
+  external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   collapse: "M15 6l-6 6 6 6",
   expand: "M9 6l6 6-6 6",
 };

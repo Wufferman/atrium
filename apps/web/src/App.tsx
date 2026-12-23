@@ -9,6 +9,8 @@ import type { Session, ShellSystem, SystemView } from "./types.js";
 import { SystemIcon } from "./ui.js";
 import { Icon, type IconName } from "./icons.js";
 import { Brand, loadBranding, useBranding } from "./branding.js";
+import { HoverCard } from "./hover.js";
+import { NotificationsPeek, StatusPeek, SystemMenu } from "./peeks.js";
 
 // Administration pages load when first opened: most people never see them.
 const EventsPage = lazy(() => import("./pages/Events.js").then((m) => ({ default: m.EventsPage })));
@@ -270,15 +272,19 @@ export function App() {
             <NavLink to="/search" active={path === "/search"} icon="search" label="Search (/)" tip />
           )}
           <NavLink to="/" active={path === "/"} icon="home" label="Home" tip={collapsed} />
-          <NavLink
-            to="/notifications"
-            active={path === "/notifications"}
-            icon="bell"
-            label="Notifications"
-            count={unread}
-            tip={collapsed}
-          />
-          <NavLink to="/status" active={path === "/status"} icon="status" label="Status" tip={collapsed} />
+          {/* Hover shows the newest notifications and every system's state, without leaving the page. */}
+          <HoverCard card={() => <NotificationsPeek onChanged={() => void loadUnread()} />}>
+            <NavLink
+              to="/notifications"
+              active={path === "/notifications"}
+              icon="bell"
+              label="Notifications"
+              count={unread}
+            />
+          </HoverCard>
+          <HoverCard card={() => <StatusPeek />}>
+            <NavLink to="/status" active={path === "/status"} icon="status" label="Status" />
+          </HoverCard>
           {/* A system without pages (a bridge, say) has nothing to open, so it has no place in the sidebar. */}
           {systems.some((s) => s.pages.length) && <div className="nav-section">Systems</div>}
           {systems
@@ -286,27 +292,41 @@ export function App() {
             .map((s) => {
               const here = appSystem?.id === s.id;
               const current = appMatch?.[2] ?? s.pages[0]?.path ?? "/";
+              // A framed system can be shown beside the one open now.
+              const besideOf =
+                appSystem && appSystem.id !== s.id && appSystem.embed === "iframe" && s.embed === "iframe"
+                  ? appSystem
+                  : undefined;
               return (
                 <div className="nav-system" key={s.id}>
-                  {s.embed === "link" && s.pages[0] ? (
-                    <a
-                      className="nav-link"
-                      href={s.pages[0].url}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={collapsed ? `${s.name} (opens in a new tab)` : undefined}
-                    >
-                      <SystemIcon id={s.id} name={s.name} /> <span className="nav-label">{s.name} ↗</span>
-                    </a>
-                  ) : (
-                    <NavLink
-                      to={openPath(s)}
-                      active={here}
-                      lead={<SystemIcon id={s.id} name={s.name} />}
-                      label={s.name}
-                      tip={collapsed}
-                    />
-                  )}
+                  {/* Hover lists the system's pages, so any of them is one click away (or opens beside, or in a new tab). */}
+                  <HoverCard
+                    // The open system already lists its pages below its name.
+                    disabled={here && !collapsed && s.pages.length > 1}
+                    card={() => (
+                      <SystemMenu
+                        system={s}
+                        besideOf={besideOf}
+                        onBeside={(pagePath) => {
+                          setOpenApps((open) => ({ ...open, [s.id]: pagePath === "/" ? "" : pagePath }));
+                          setSide(s.id);
+                        }}
+                      />
+                    )}
+                  >
+                    {s.embed === "link" && s.pages[0] ? (
+                      <a className="nav-link" href={s.pages[0].url} target="_blank" rel="noreferrer">
+                        <SystemIcon id={s.id} name={s.name} /> <span className="nav-label">{s.name} ↗</span>
+                      </a>
+                    ) : (
+                      <NavLink
+                        to={openPath(s)}
+                        active={here}
+                        lead={<SystemIcon id={s.id} name={s.name} />}
+                        label={s.name}
+                      />
+                    )}
+                  </HoverCard>
                   {here &&
                     !collapsed &&
                     s.pages.length > 1 &&
