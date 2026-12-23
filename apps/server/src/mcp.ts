@@ -11,6 +11,7 @@ import { resolveUrl, type Manifest } from "@atrium/contract";
 import { audit } from "./audit.js";
 import { requireUser } from "./auth.js";
 import { brandingOf } from "./branding.js";
+import { mcpBundle, slug } from "./mcpb.js";
 import type { Db } from "./db.js";
 import type { Registry } from "./registry/service.js";
 import { canUse, effectiveRoles, rolesOf } from "./users.js";
@@ -388,6 +389,18 @@ export function registerMcp(
         })),
       })),
     };
+  });
+
+  /** A Claude Desktop extension for this Atrium. It holds the address, not a token: Claude asks for that at install. */
+  app.get("/api/account/mcp/bundle.mcpb", { preHandler: requireUser }, async (_req, reply) => {
+    const { name } = await brandingOf(db);
+    const url = `${opts.publicUrl}/mcp`;
+    const bundle = mcpBundle({ productName: name, mcpUrl: url, version: "1.0.0", host: new URL(url).host });
+    return reply
+      .header("content-type", "application/zip")
+      .header("content-disposition", `attachment; filename="${slug(name)}.mcpb"`)
+      .header("cache-control", "no-store")
+      .send(bundle);
   });
 
   app.post("/api/account/mcp/tokens", { preHandler: requireUser }, async (req) => {

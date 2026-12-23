@@ -18,7 +18,7 @@ was delivered.
 | M7a       | Automations: flows from events and schedules to notifications, capabilities and MCP tools; a visual editor and code steps                           | Done    |
 | M8        | Docker image, compose with PostgreSQL, demo profile, deployment docs                                                                                | Planned |
 | M9        | Integrate Fathom and archlens by following INTEGRATING.md only                                                                                      | Planned |
-| M10       | Sign-in through an upstream identity provider (Entra ID, Google, Keycloak), moved from M3                                                           | Planned |
+| M10       | Sign-in through an upstream identity provider (Entra ID, Google, Keycloak), moved from M3; OAuth sign-in for MCP clients (ChatGPT, web connectors)  | Planned |
 | M11       | UI analysis and optimization, in regards to speed and usability; a collapsible sidebar that shrinks to icons                                        | Planned |
 | M12       | External systems (such as Gitea and Grafana) that cannot change: admin-written manifests, sign-in through Atrium, bridges; see plans/M12.md         | Planned |
 

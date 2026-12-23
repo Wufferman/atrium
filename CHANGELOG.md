@@ -7,6 +7,10 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Claude Desktop extension (`.mcpb`) for the MCP gateway, and per-client setup on the Account page
+  (docs/MCP-CLIENTS.md). Automations' code steps run in QuickJS (WebAssembly) in a locked-down process, and the
+  editor lets you drag data from earlier steps into fields, with previews.
+
 - Automations (M7a): when an event happens, on a schedule or by hand, run steps: conditions, notifications,
   capability calls, systems' MCP tools and sandboxed JavaScript, built in a visual flow editor, with a log per run.
 

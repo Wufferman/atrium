@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -190,4 +191,57 @@ describe("MCP gateway", () => {
     });
     expect((await rpc(bob.token, { jsonrpc: "2.0", id: 3, method: "ping" })).status).toBe(401);
   });
+
+  it("offers a Claude Desktop bundle whose bridge reaches the gateway over stdio", async () => {
+    const { browser, token } = await tokenFor("rita@example.com");
+    const res = await browser.go("/api/account/mcp/bundle.mcpb");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toContain('filename="atrium.mcpb"');
+    const zipBytes = Buffer.from(await res.arrayBuffer());
+    const files = unzipStored(zipBytes);
+    const manifest = JSON.parse(files["manifest.json"]!);
+    expect(manifest.server.mcp_config.env).toEqual({
+      ATRIUM_MCP_URL: `${base}/mcp`,
+      ATRIUM_TOKEN: "${user_config.token}",
+    });
+    expect(manifest.user_config.token).toMatchObject({ sensitive: true, required: true });
+    expect(zipBytes.includes(token)).toBe(false); // the token is never in the bundle
+
+    // Run the bridge as Claude Desktop would, and talk MCP over stdio.
+    const child = spawn(process.execPath, ["-e", files["server/index.js"]!.replace(/^#!.*\n/, "")], {
+      env: { ATRIUM_MCP_URL: `${base}/mcp`, ATRIUM_TOKEN: token },
+    });
+    const lines: any[] = [];
+    let out = "";
+    child.stdout.on("data", (c: Buffer) => {
+      out += c.toString();
+      const parts = out.split("\n");
+      out = parts.pop()!;
+      for (const l of parts) if (l.trim()) lines.push(JSON.parse(l));
+    });
+    const write = (m: unknown) => child.stdin.write(JSON.stringify(m) + "\n");
+    write({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
+    write({ jsonrpc: "2.0", method: "notifications/initialized" });
+    write({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "desk__whoami" } });
+    for (let i = 0; i < 100 && lines.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    child.kill();
+    expect(lines.find((l) => l.id === 1).result.serverInfo.name).toBe("Atrium");
+    expect(lines.find((l) => l.id === 2).result.content[0].text).toBe("rita@example.com as agent");
+  });
 });
+
+/** Reads a ZIP of stored entries (what Atrium writes). */
+function unzipStored(buf: Buffer): Record<string, string> {
+  const files: Record<string, string> = {};
+  let p = 0;
+  while (buf.readUInt32LE(p) === 0x04034b50) {
+    const size = buf.readUInt32LE(p + 18);
+    const nameLength = buf.readUInt16LE(p + 26);
+    const extra = buf.readUInt16LE(p + 28);
+    const name = buf.subarray(p + 30, p + 30 + nameLength).toString();
+    const start = p + 30 + nameLength + extra;
+    files[name] = buf.subarray(start, start + size).toString();
+    p = start + size;
+  }
+  return files;
+}
