@@ -167,6 +167,7 @@ already support OIDC sign-in only need configuration:
 2. After an administrator approves the system, they create its client secret on the system's page in Atrium. The
    client id is the system's id; the client authenticates with `client_secret_basic`.
 3. Ask for the scopes `openid email profile roles`, and use PKCE.
+4. Send no `prompt`, or `login`, `consent` or `none`: Atrium rejects `select_account`.
 
 Sign-in also works inside the shell: the system's frame goes to Atrium's sign-in pages and back. Atrium lets active
 systems that declare `auth.oidc` frame those pages, and nothing else of Atrium.

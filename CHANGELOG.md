@@ -7,6 +7,7 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- M9: Fathom and archlens join Atrium, in their own repositories (docs/plans/M9.md).
 - SDK: `atriumClient(...).notify()` for notify@1; `mcpServer` tools take `annotations`.
 - Sign-in through Atrium works inside the shell's frame: active systems with `auth.oidc` may frame Atrium's sign-in
   pages (only those).
