@@ -512,6 +512,9 @@ export async function openDatabase(target: string): Promise<Db> {
     const sqlite = new SQLite(target);
     sqlite.pragma("journal_mode = WAL");
     sqlite.pragma("foreign_keys = ON");
+    // Safe with WAL and much faster for writes; wait for a lock rather than fail at once.
+    sqlite.pragma("synchronous = NORMAL");
+    sqlite.pragma("busy_timeout = 5000");
     db = new Kysely<Database>({ dialect: new SqliteDialect({ database: sqlite }) });
   }
   const migrator = new Migrator({

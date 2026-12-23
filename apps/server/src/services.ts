@@ -178,6 +178,14 @@ export function registerServices(
   });
 
   app.get("/api/notifications", { preHandler: requireUser }, async (req) => {
+    // ?limit= lets a poll fetch just the newest few; the unread count always covers all of them.
+    const limit = Math.min(Math.max(Number((req.query as { limit?: string }).limit) || 100, 1), 100);
+    const unread = await db
+      .selectFrom("notification_recipients")
+      .select((eb) => eb.fn.countAll<number>().as("n"))
+      .where("user_id", "=", req.user!.id)
+      .where("read_at", "is", null)
+      .executeTakeFirstOrThrow();
     const rows = await db
       .selectFrom("notification_recipients as r")
       .innerJoin("notifications as n", "n.id", "r.notification_id")
@@ -193,11 +201,11 @@ export function registerServices(
       ])
       .where("r.user_id", "=", req.user!.id)
       .orderBy("n.created_at", "desc")
-      .limit(100)
+      .limit(limit)
       .execute();
     const manifests = new Map((await registry.activeManifests()).map((m) => [m.id, m]));
     return {
-      unread: rows.filter((r) => !r.read_at).length,
+      unread: Number(unread.n),
       notifications: rows.map((r) => {
         const m = manifests.get(r.system_id);
         return {

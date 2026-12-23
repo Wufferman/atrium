@@ -24,6 +24,11 @@ import { registerMcp } from "./mcp.js";
 import { registerSso } from "./sso.js";
 import { registerAutomations } from "./automations.js";
 import { HttpError } from "./util.js";
+import { createRequire } from "node:module";
+import { prune } from "./prune.js";
+
+/** Atrium's version, as its package states it. */
+const VERSION = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
 export interface AppOptions {
   config: Config;
@@ -89,10 +94,12 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   });
 
   app.addHook("onSend", async (req, reply) => {
-    if (req.url.startsWith("/api/")) reply.header("cache-control", "no-store");
+    // Answers that set their own caching (logos, whose URLs change with them) keep it.
+    if (req.url.startsWith("/api/") && !reply.hasHeader("cache-control"))
+      reply.header("cache-control", "no-store");
   });
 
-  app.get("/api/health", async () => ({ status: "ok", version: "0.1.0" }));
+  app.get("/api/health", async () => ({ status: "ok", version: VERSION }));
 
   const auth = registerAuth(app, db, config);
   registerSso(app, db, config, { startSession: auth.startSession, fetch });
@@ -171,6 +178,13 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: "Not found." }));
   }
 
+  const pruneNow = () =>
+    prune(db, config.retentionDays)
+      .then((n) => {
+        if (n.oidc || n.events || n.notifications) app.log.info({ removed: n }, "pruned old records");
+      })
+      .catch((err: unknown) => app.log.error({ err }, "pruning old records failed"));
+
   return {
     app,
     registry,
@@ -183,6 +197,7 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
         setInterval(() => void services.checkHealth(), 60_000),
         setInterval(() => void services.pullAudit(), 5 * 60_000),
         setInterval(() => void automations.runDue(), 60_000),
+        setInterval(() => void pruneNow(), 24 * 60 * 60_000),
       ];
       if (config.refreshMinutes)
         timers.push(setInterval(() => void registry.refreshAll(), config.refreshMinutes * 60_000));
@@ -190,6 +205,7 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
       void events.deliverDue();
       void services.checkHealth();
       void services.pullAudit();
+      void pruneNow();
       return () => timers.forEach(clearInterval);
     },
   };

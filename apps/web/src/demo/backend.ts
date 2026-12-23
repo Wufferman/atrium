@@ -687,7 +687,7 @@ export async function handle(method: string, path: string, body?: unknown): Prom
   }
 
   // ---- Notifications, search, status, timeline
-  if (route === "GET /api/notifications") {
+  if (route === "GET /api/notifications" || route.startsWith("GET /api/notifications?")) {
     // Half a minute in, a new one arrives, so the demo shows how Atrium tells of it.
     if (!arrived && Date.now() - startedAt > 30_000) {
       arrived = true;

@@ -276,8 +276,16 @@ describe("registry", () => {
     expect((await call("POST", "/api/admin/systems/fake/disable")).body.system.status).toBe("disabled");
     expect(await atrium.registry.activeManifests()).toEqual([]);
     expect((await call("POST", "/api/admin/systems/fake/enable")).body.system.status).toBe("active");
+    await db
+      .insertInto("oidc_clients")
+      .values({ system_id: "fake", secret: "old", created_at: "2026-01-01", created_by: "admin" })
+      .execute();
     expect((await call("DELETE", "/api/admin/systems/fake")).status).toBe(200);
     expect((await call("GET", "/api/admin/systems/fake")).status).toBe(404);
+    // Its secret is gone, so it does not come back to life if the id is added again.
+    expect(await db.selectFrom("oidc_clients").selectAll().where("system_id", "=", "fake").execute()).toEqual(
+      [],
+    );
   });
 
   it("lets a system register itself with its connect token, which works for that system only", async () => {

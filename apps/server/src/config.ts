@@ -21,6 +21,8 @@ export interface Config {
   sso?: SsoConfig;
   /** MCP clients may register themselves and sign in with OAuth (ATRIUM_MCP_OAUTH, default true). */
   mcpOAuth: boolean;
+  /** Days events and notifications are kept (ATRIUM_RETENTION_DAYS, default 90). 0 keeps them. Audit is kept. */
+  retentionDays: number;
 }
 
 export interface SsoConfig {
@@ -93,6 +95,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (!Number.isFinite(refreshMinutes) || refreshMinutes < 0) {
     throw new Error("ATRIUM_REFRESH_MINUTES must be a number of minutes (0 turns re-reading off)");
   }
+  const retentionDays = Number(env.ATRIUM_RETENTION_DAYS ?? 90);
+  if (!Number.isInteger(retentionDays) || retentionDays < 0) {
+    throw new Error(
+      "ATRIUM_RETENTION_DAYS must be a whole number of days (0 keeps events and notifications)",
+    );
+  }
   const allowHttp = bool("ATRIUM_ALLOW_HTTP", false);
   return {
     publicUrl,
@@ -106,5 +114,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     fetchTimeoutMs: 10_000,
     sso: loadSso(env, bool, allowHttp),
     mcpOAuth: bool("ATRIUM_MCP_OAUTH", true),
+    retentionDays,
   };
 }

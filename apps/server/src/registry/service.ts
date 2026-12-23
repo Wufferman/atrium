@@ -353,7 +353,13 @@ export class Registry {
 
   async remove(id: string, actor: string): Promise<void> {
     await this.mustRow(id);
-    await this.db.deleteFrom("systems").where("id", "=", id).execute();
+    await this.db.transaction().execute(async (tx) => {
+      await tx.deleteFrom("systems").where("id", "=", id).execute();
+      // Its client secret goes too: if the id is added again later, whoever holds the old secret must not get back in.
+      await tx.deleteFrom("oidc_clients").where("system_id", "=", id).execute();
+      await tx.deleteFrom("health_checks").where("system_id", "=", id).execute();
+      await tx.deleteFrom("audit_cursors").where("system_id", "=", id).execute();
+    });
     await audit(this.db, { actor, action: "system.remove", target: id });
   }
 

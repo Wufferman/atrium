@@ -70,6 +70,8 @@ describe("branding", () => {
     const logo = await fetch(`${base}${withLogo.logo}`);
     expect(logo.headers.get("content-type")).toBe("image/svg+xml");
     expect(logo.headers.get("content-security-policy")).toContain("sandbox");
+    // The URL changes with the logo, so browsers may keep it (the /api/ no-store default must not win).
+    expect(logo.headers.get("cache-control")).toBe("public, max-age=86400");
 
     for (const path of ["/", "/admin/people"]) {
       const html = await (await fetch(`${base}${path}`)).text();

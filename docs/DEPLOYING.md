@@ -30,6 +30,7 @@ the compose network gives the containers the same names. So one address works fo
 | `ATRIUM_DATABASE`        | `/data/atrium.db`  | A SQLite file, or `postgres://user:password@host:5432/db`.                           |
 | `ATRIUM_ALLOW_HTTP`      | `0`                | `1` allows plain http for Atrium and systems. Only for trying it locally.            |
 | `ATRIUM_REFRESH_MINUTES` | `60`               | How often systems' manifests are read again (`0`: never).                            |
+| `ATRIUM_RETENTION_DAYS`  | `90`               | Days events and notifications are kept (`0`: always). Audit trails are always kept.  |
 | `PORT` / `HOST`          | `4000` / `0.0.0.0` | Where the container listens.                                                         |
 | `COOKIE_SECURE`          | on for https       | Secure cookies; leave it to follow the public URL.                                   |
 | `ATRIUM_MCP_OAUTH`       | `true`             | MCP clients (ChatGPT, Claude's web connectors) may register and sign in with OAuth.  |

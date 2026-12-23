@@ -7,6 +7,14 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Housekeeping: a daily job removes expired OIDC records, and events and notifications older than
+  `ATRIUM_RETENTION_DAYS` (90; `0` keeps them; events with a delivery still to try stay). Audit trails are kept.
+- Removing a system also removes its client secret, health history and audit cursor, so re-adding the same id does
+  not revive the old secret.
+- Fixed: logos were sent with `no-store`, so browsers fetched them on every page; they are cached again.
+- Fixed: the unread count stopped at 100. Polling now fetches only the newest notifications (`?limit=`), and
+  hidden tabs do not poll.
+- `/api/health` reports the real version. SQLite uses `synchronous=NORMAL` (safe with WAL) and waits for locks.
 - Toasts: every action confirms itself (saved, approved, revoked, copied…); role changes, disabling a person or a
   system, administrator changes and switching an automation offer Undo; a notification that arrives while Atrium is
   open shows with an Open button (looked for every minute and on returning to the tab). Screen readers hear them.

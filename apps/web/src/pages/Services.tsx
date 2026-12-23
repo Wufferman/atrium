@@ -220,7 +220,7 @@ export function StatusPage({ isAdmin }: { isAdmin: boolean }) {
   const { data, error, reload } = useLoad(() => api.get<{ systems: StatusView[] }>("/api/status"));
   const act = useAction();
   useEffect(() => {
-    const t = setInterval(() => void reload(), 60_000);
+    const t = setInterval(() => document.visibilityState === "visible" && void reload(), 60_000);
     return () => clearInterval(t);
   }, [reload]);
   const down = data?.systems.filter((s) => s.status === "down").length ?? 0;

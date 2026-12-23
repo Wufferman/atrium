@@ -168,7 +168,7 @@ export function App() {
   const seen = useRef<Set<string> | null>(null);
   const loadUnread = useCallback(async () => {
     const r = await api
-      .quiet<{ unread: number; notifications: NotificationView[] }>("/api/notifications")
+      .quiet<{ unread: number; notifications: NotificationView[] }>("/api/notifications?limit=20")
       .catch(() => ({ unread: 0, notifications: [] as NotificationView[] }));
     setUnread(r.unread);
     const known = seen.current;
@@ -207,7 +207,8 @@ export function App() {
   useEffect(() => {
     if (!session?.user) return;
     void loadUnread();
-    const t = setInterval(() => void loadUnread(), 60_000);
+    // A hidden tab does not poll; it looks again when it is shown.
+    const t = setInterval(() => document.visibilityState === "visible" && void loadUnread(), 60_000);
     // Look again as soon as the person comes back to the tab.
     const back = () => document.visibilityState === "visible" && void loadUnread();
     document.addEventListener("visibilitychange", back);
@@ -302,7 +303,7 @@ export function App() {
   else
     page = (
       <p>
-        Nothing here. <a onClick={() => navigate("/")}>Go home.</a>
+        Nothing here. <Link to="/">Go home.</Link>
       </p>
     );
 
