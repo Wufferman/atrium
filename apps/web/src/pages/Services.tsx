@@ -1,9 +1,34 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";
+import { atriumUrl, contextMenu, copy, type MenuItem } from "../contextmenu.js";
 import { ErrorBox, PageHead, SystemIcon, useAction, useLoad, when } from "../ui.js";
 
 // ----------------------------------------------------------------------------------------------- notifications
+/** Right-click on a notification: open it here or in a new tab, mark it read without opening, copy its link. */
+export function notificationMenu(
+  n: NotificationView,
+  open: (n: NotificationView) => void,
+  markRead: () => void,
+): MenuItem[] {
+  const target = n.appPath ? atriumUrl(n.appPath) : n.link;
+  const items: MenuItem[] = [];
+  if (target) {
+    items.push({ label: "Open", icon: "open", run: () => open(n) });
+    items.push({
+      label: "Open in a new tab",
+      icon: "external",
+      run: () => {
+        if (!n.readAt) markRead();
+        window.open(target, "_blank", "noopener");
+      },
+    });
+  }
+  if (!n.readAt) items.push({ label: "Mark as read", icon: "check", run: markRead });
+  if (target) items.push({ label: "Copy link", icon: "copy", run: () => copy(target) });
+  return items;
+}
+
 export interface NotificationView {
   id: string;
   system: string;
@@ -55,7 +80,12 @@ export function NotificationsPage({ onRead }: { onRead: () => void }) {
       <div className="panel flush">
         {data && !data.notifications.length && <p className="muted empty">Nothing yet.</p>}
         {data?.notifications.map((n) => (
-          <button key={n.id} className={`notification${n.readAt ? "" : " unread"}`} onClick={() => open(n)}>
+          <button
+            key={n.id}
+            className={`notification${n.readAt ? "" : " unread"}`}
+            onClick={() => open(n)}
+            onContextMenu={contextMenu(() => notificationMenu(n, open, () => void read([n.id])), n.title)}
+          >
             <SystemIcon id={n.system} name={n.systemName} />
             <div className="grow">
               <div className="n-head">

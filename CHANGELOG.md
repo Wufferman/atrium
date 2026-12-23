@@ -7,6 +7,10 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Right-click menus on Atrium's own things: a system or page (open, open beside the system open now, new Atrium tab,
+  copy link, open the system on its own, manage), the bar above a framed system (reload it, copy a link to the view),
+  a notification (open, new tab, mark read, copy link) and a row on Systems. Shift + right-click and everywhere else
+  keep the browser's menu; the menu key or Shift+F10 opens it from the keyboard.
 - Hover cards that save clicks: a system in the sidebar lists its pages (open one, open it beside the system open
   now, or in a new tab); Notifications shows the newest and can mark them read; Status shows every system's state; a
   system waiting for approval shows what it asks for. Keyboard focus opens them too, Escape closes; not on touch.

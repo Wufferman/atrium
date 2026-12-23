@@ -2,7 +2,8 @@
 import { api } from "./api.js";
 import { Icon } from "./icons.js";
 import { PageLink, appPath } from "./pages/Home.js";
-import type { NotificationView } from "./pages/Services.js";
+import { notificationMenu, type NotificationView } from "./pages/Services.js";
+import { contextMenu } from "./contextmenu.js";
 import { Link, navigate } from "./router.js";
 import type { ShellSystem, SystemDetail } from "./types.js";
 import { SystemIcon, useLoad, when } from "./ui.js";
@@ -90,7 +91,11 @@ export function NotificationsPeek({ onChanged }: { onChanged: () => void }) {
       <ul className="peek-list">
         {list.map((n) => (
           <li key={n.id}>
-            <button className={`peek-item notice${n.readAt ? "" : " unread"}`} onClick={() => open(n)}>
+            <button
+              className={`peek-item notice${n.readAt ? "" : " unread"}`}
+              onClick={() => open(n)}
+              onContextMenu={contextMenu(() => notificationMenu(n, open, () => void read([n.id])), n.title)}
+            >
               <span className={`dot ${DOT[n.severity]}`} aria-label={n.severity} />
               <span className="grow">
                 <span className="notice-title">{n.title}</span>

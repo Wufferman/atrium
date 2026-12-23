@@ -87,6 +87,8 @@ export function HoverCard({
       onBlur={(e) => {
         if (!anchor.current?.contains(e.relatedTarget as Node | null)) later(() => setOpen(false), 0);
       }}
+      // A right-click menu takes over from the card.
+      onContextMenuCapture={close}
       onKeyDown={(e) => {
         if (e.key === "Escape" && open) {
           e.stopPropagation();

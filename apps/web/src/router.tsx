@@ -41,11 +41,13 @@ export function Link({
   children,
   className,
   title,
+  onContextMenu,
 }: {
   to: string;
   children: ReactNode;
   className?: string;
   title?: string;
+  onContextMenu?: (e: MouseEvent) => void;
 }) {
   const onClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -53,7 +55,7 @@ export function Link({
     navigate(to);
   };
   return (
-    <a href={base + to} onClick={onClick} className={className} title={title}>
+    <a href={base + to} onClick={onClick} className={className} title={title} onContextMenu={onContextMenu}>
       {children}
     </a>
   );

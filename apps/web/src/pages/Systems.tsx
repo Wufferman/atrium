@@ -4,6 +4,7 @@ import { Link, navigate } from "../router.js";
 import type { SystemDetail, SystemView } from "../types.js";
 import { ExternalForm } from "./External.js";
 import { HoverCard } from "../hover.js";
+import { atriumUrl, contextMenu, copy, type MenuItem } from "../contextmenu.js";
 import { ApprovalPeek } from "../peeks.js";
 import { ErrorBox, PageHead, StatusBadge, SystemIcon, useAction, useLoad, when } from "../ui.js";
 
@@ -100,6 +101,28 @@ export function SystemsPage({ onChange }: { onChange: () => void }) {
                 <tr
                   key={s.id}
                   className="clickable"
+                  onContextMenu={contextMenu(
+                    (): MenuItem[] => [
+                      {
+                        label: "Details and approval",
+                        icon: "open",
+                        run: () => navigate(`/admin/systems/${s.id}`),
+                      },
+                      {
+                        label: "Details in a new tab",
+                        icon: "external",
+                        run: () => void window.open(atriumUrl(`/admin/systems/${s.id}`), "_blank"),
+                      },
+                      "-",
+                      { label: "Copy address", icon: "copy", run: () => copy(s.baseUrl, "Address") },
+                      {
+                        label: "Copy manifest URL",
+                        icon: "copy",
+                        run: () => copy(s.manifestUrl, "Manifest URL"),
+                      },
+                    ],
+                    s.name,
+                  )}
                   onClick={(e) => {
                     // The name is a link of its own; the rest of the row opens the same page.
                     if (!(e.target as HTMLElement).closest("a, .hover-card"))

@@ -1,4 +1,6 @@
-import { Link } from "../router.js";
+import { Link, navigate } from "../router.js";
+import { useState } from "react";
+import { atriumUrl, contextMenu, copy, systemMenu, useShell, type MenuItem } from "../contextmenu.js";
 import type { ShellSystem, User } from "../types.js";
 import { PageHead, SystemIcon } from "../ui.js";
 
@@ -15,21 +17,24 @@ export function PageLink({
   page: ShellSystem["pages"][number];
   className: string;
 }) {
+  const shell = useShell();
+  const menu = contextMenu(() => systemMenu(shell, system, page.path), `${system.name}: ${page.label}`);
   if (system.embed === "link") {
     return (
-      <a className={className} href={page.url} target="_blank" rel="noreferrer">
+      <a className={className} href={page.url} target="_blank" rel="noreferrer" onContextMenu={menu}>
         {page.label} ↗
       </a>
     );
   }
   return (
-    <Link className={className} to={appPath(system, page.path)}>
+    <Link className={className} to={appPath(system, page.path)} onContextMenu={menu}>
       {page.label}
     </Link>
   );
 }
 
 export function HomePage({ user, systems }: { user: User; systems: ShellSystem[] }) {
+  const shell = useShell();
   return (
     <>
       <PageHead
@@ -70,11 +75,21 @@ export function HomePage({ user, systems }: { user: User; systems: ShellSystem[]
                 const first = s.pages[0];
                 if (!first) return <div className="sys">{head}</div>;
                 return s.embed === "link" ? (
-                  <a className="sys card-open" href={first.url} target="_blank" rel="noreferrer">
+                  <a
+                    className="sys card-open"
+                    href={first.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onContextMenu={contextMenu(() => systemMenu(shell, s), s.name)}
+                  >
                     {head}
                   </a>
                 ) : (
-                  <Link className="sys card-open" to={appPath(s, first.path)}>
+                  <Link
+                    className="sys card-open"
+                    to={appPath(s, first.path)}
+                    onContextMenu={contextMenu(() => systemMenu(shell, s), s.name)}
+                  >
                     {head}
                   </Link>
                 );
@@ -102,12 +117,41 @@ export function AppFrame({
   path: string;
   tools?: React.ReactNode;
 }) {
+  const shell = useShell();
+  const [reloads, setReloads] = useState(0);
   const page = system.pages.find((p) => p.path === path) ?? system.pages[0];
   if (!page) return <p className="muted">{system.name} has no pages you can open.</p>;
   const url = page.path === path ? page.url : new URL(path, system.baseUrl).href;
+  const here = appPath(system, path);
+  // The bar above a framed system: reload it (the system's own page, not Atrium), copy or open this view elsewhere.
+  const menu = contextMenu((): MenuItem[] => {
+    const items: MenuItem[] = [
+      { label: "Reload this page", icon: "reload", run: () => setReloads((n) => n + 1) },
+      { label: "Copy link to this view", icon: "copy", run: () => copy(atriumUrl(here)) },
+      {
+        label: "Open in a new Atrium tab",
+        icon: "external",
+        run: () => void window.open(atriumUrl(here), "_blank"),
+      },
+      "-",
+      {
+        label: `Open ${system.name} on its own`,
+        icon: "external",
+        run: () => void window.open(url, "_blank", "noopener"),
+      },
+      { label: `Copy ${system.name}'s own link`, icon: "copy", run: () => copy(url) },
+    ];
+    if (shell.isAdmin)
+      items.push("-", {
+        label: "Manage system",
+        icon: "systems",
+        run: () => navigate(`/admin/systems/${system.id}`),
+      });
+    return items;
+  }, `${system.name}: ${page.label}`);
   return (
     <>
-      <div className="frame-bar">
+      <div className="frame-bar" onContextMenu={menu}>
         <SystemIcon id={system.id} name={system.name} />
         <div className="crumb">
           {system.name}
@@ -130,7 +174,7 @@ export function AppFrame({
         </div>
       </div>
       <iframe
-        key={url}
+        key={`${url}#${reloads}`}
         className="system-frame"
         src={url}
         title={`${system.name}: ${page.label}`}

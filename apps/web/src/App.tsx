@@ -10,6 +10,7 @@ import { SystemIcon } from "./ui.js";
 import { Icon, type IconName } from "./icons.js";
 import { Brand, loadBranding, useBranding } from "./branding.js";
 import { HoverCard } from "./hover.js";
+import { ContextMenuHost, ShellContext, contextMenu, systemMenu, type ShellActions } from "./contextmenu.js";
 import { NotificationsPeek, StatusPeek, SystemMenu } from "./peeks.js";
 
 // Administration pages load when first opened: most people never see them.
@@ -34,7 +35,9 @@ function NavLink({
   label,
   count,
   tip,
+  onContextMenu,
 }: {
+  onContextMenu?: React.MouseEventHandler;
   to: string;
   active: boolean;
   icon?: IconName;
@@ -46,7 +49,12 @@ function NavLink({
   tip?: boolean;
 }) {
   return (
-    <Link to={to} className={`nav-link${active ? " active" : ""}`} title={tip ? label : undefined}>
+    <Link
+      to={to}
+      className={`nav-link${active ? " active" : ""}`}
+      title={tip ? label : undefined}
+      onContextMenu={onContextMenu}
+    >
       {lead ?? (icon && <Icon name={icon} />)}
       <span className="nav-label">{label}</span>
       {count ? <span className="nav-count">{count}</span> : null}
@@ -245,203 +253,219 @@ export function App() {
       </p>
     );
 
+  const shell: ShellActions = {
+    current: appSystem?.embed === "iframe" ? appSystem : undefined,
+    openBeside: (s, pagePath) => {
+      setOpenApps((open) => ({ ...open, [s.id]: pagePath === "/" ? "" : pagePath }));
+      setSide(s.id);
+    },
+    isAdmin: user.isAdmin,
+  };
+
   return (
-    <div className={isDemo ? "app demo" : "app"}>
-      {isDemo && (
-        <div className="demo-banner">
-          <span className="long">
-            Demo: this runs entirely in your browser with sample systems. Nothing is sent anywhere.{" "}
-          </span>
-          <a href="https://github.com/wufferman/atrium">Source on GitHub</a> ·{" "}
-          <button
-            className="link"
-            style={{ color: "#fff", textDecoration: "underline" }}
-            onClick={() =>
-              void import("./demo/backend.js").then((m) => (m.resetDemo(), window.location.reload()))
-            }
+    <ShellContext.Provider value={shell}>
+      <ContextMenuHost />
+      <div className={isDemo ? "app demo" : "app"}>
+        {isDemo && (
+          <div className="demo-banner">
+            <span className="long">
+              Demo: this runs entirely in your browser with sample systems. Nothing is sent anywhere.{" "}
+            </span>
+            <a href="https://github.com/wufferman/atrium">Source on GitHub</a> ·{" "}
+            <button
+              className="link"
+              style={{ color: "#fff", textDecoration: "underline" }}
+              onClick={() =>
+                void import("./demo/backend.js").then((m) => (m.resetDemo(), window.location.reload()))
+              }
+            >
+              Reset the demo
+            </button>
+          </div>
+        )}
+        <div className={`layout${collapsed ? " collapsed" : ""}`}>
+          <aside className="sidebar" aria-label="Navigation">
+            <Brand />
+            <SearchBox />
+            {collapsed && (
+              <NavLink to="/search" active={path === "/search"} icon="search" label="Search (/)" tip />
+            )}
+            <NavLink to="/" active={path === "/"} icon="home" label="Home" tip={collapsed} />
+            {/* Hover shows the newest notifications and every system's state, without leaving the page. */}
+            <HoverCard card={() => <NotificationsPeek onChanged={() => void loadUnread()} />}>
+              <NavLink
+                to="/notifications"
+                active={path === "/notifications"}
+                icon="bell"
+                label="Notifications"
+                count={unread}
+              />
+            </HoverCard>
+            <HoverCard card={() => <StatusPeek />}>
+              <NavLink to="/status" active={path === "/status"} icon="status" label="Status" />
+            </HoverCard>
+            {/* A system without pages (a bridge, say) has nothing to open, so it has no place in the sidebar. */}
+            {systems.some((s) => s.pages.length) && <div className="nav-section">Systems</div>}
+            {systems
+              .filter((s) => s.pages.length)
+              .map((s) => {
+                const here = appSystem?.id === s.id;
+                const current = appMatch?.[2] ?? s.pages[0]?.path ?? "/";
+                // A framed system can be shown beside the one open now.
+                const besideOf =
+                  appSystem && appSystem.id !== s.id && appSystem.embed === "iframe" && s.embed === "iframe"
+                    ? appSystem
+                    : undefined;
+                return (
+                  <div className="nav-system" key={s.id}>
+                    {/* Hover lists the system's pages, so any of them is one click away (or opens beside, or in a new tab). */}
+                    <HoverCard
+                      // The open system already lists its pages below its name.
+                      disabled={here && !collapsed && s.pages.length > 1}
+                      card={() => (
+                        <SystemMenu
+                          system={s}
+                          besideOf={besideOf}
+                          onBeside={(pagePath) => shell.openBeside(s, pagePath)}
+                        />
+                      )}
+                    >
+                      {s.embed === "link" && s.pages[0] ? (
+                        <a
+                          className="nav-link"
+                          href={s.pages[0].url}
+                          target="_blank"
+                          rel="noreferrer"
+                          onContextMenu={contextMenu(() => systemMenu(shell, s), s.name)}
+                        >
+                          <SystemIcon id={s.id} name={s.name} /> <span className="nav-label">{s.name} ↗</span>
+                        </a>
+                      ) : (
+                        <NavLink
+                          to={openPath(s)}
+                          active={here}
+                          lead={<SystemIcon id={s.id} name={s.name} />}
+                          label={s.name}
+                          onContextMenu={contextMenu(() => systemMenu(shell, s), s.name)}
+                        />
+                      )}
+                    </HoverCard>
+                    {here &&
+                      !collapsed &&
+                      s.pages.length > 1 &&
+                      s.pages.map((p) => (
+                        <PageLink
+                          key={p.path}
+                          system={s}
+                          page={p}
+                          className={`nav-sub${p.path === current ? " active" : ""}`}
+                        />
+                      ))}
+                  </div>
+                );
+              })}
+            {user.isAdmin && (
+              <>
+                <div className="nav-section">Administration</div>
+                {(
+                  [
+                    ["/admin/systems", "systems", "Systems", waiting],
+                    ["/admin/people", "people", "People"],
+                    ["/admin/tokens", "key", "Connect tokens"],
+                    ["/admin/events", "events", "Events"],
+                    ["/admin/automations", "automations", "Automations"],
+                    ["/admin/audit", "audit", "Audit timeline"],
+                    ["/admin/branding", "branding", "Branding"],
+                  ] as [string, IconName, string, number?][]
+                ).map(([to, icon, label, count]) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    active={path === to || path.startsWith(`${to}/`)}
+                    icon={icon}
+                    label={label}
+                    count={count}
+                    tip={collapsed}
+                  />
+                ))}
+              </>
+            )}
+            <div className="sidebar-foot">
+              {collapsed ? (
+                <>
+                  <NavLink to="/account" active={path === "/account"} icon="account" label={user.name} tip />
+                  <button className="nav-link" title="Sign out" onClick={() => void logout()}>
+                    <Icon name="signout" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link to="/account" className="who">
+                    {user.name}
+                  </Link>
+                  <div className="faint">{user.email}</div>
+                  <button className="link" onClick={() => void logout()}>
+                    Sign out
+                  </button>
+                </>
+              )}
+              <button
+                className="nav-link collapse-toggle"
+                onClick={toggleSidebar}
+                title={collapsed ? "Expand the sidebar ([)" : "Collapse to icons ([)"}
+                aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+                aria-expanded={!collapsed}
+              >
+                <Icon name={collapsed ? "expand" : "collapse"} />
+                <span className="nav-label">Collapse</span>
+              </button>
+            </div>
+          </aside>
+          <main
+            className={`main${framed ? " framed" : ""}${framed && side && side !== appSystem?.id ? " split" : ""}`}
           >
-            Reset the demo
-          </button>
-        </div>
-      )}
-      <div className={`layout${collapsed ? " collapsed" : ""}`}>
-        <aside className="sidebar" aria-label="Navigation">
-          <Brand />
-          <SearchBox />
-          {collapsed && (
-            <NavLink to="/search" active={path === "/search"} icon="search" label="Search (/)" tip />
-          )}
-          <NavLink to="/" active={path === "/"} icon="home" label="Home" tip={collapsed} />
-          {/* Hover shows the newest notifications and every system's state, without leaving the page. */}
-          <HoverCard card={() => <NotificationsPeek onChanged={() => void loadUnread()} />}>
-            <NavLink
-              to="/notifications"
-              active={path === "/notifications"}
-              icon="bell"
-              label="Notifications"
-              count={unread}
-            />
-          </HoverCard>
-          <HoverCard card={() => <StatusPeek />}>
-            <NavLink to="/status" active={path === "/status"} icon="status" label="Status" />
-          </HoverCard>
-          {/* A system without pages (a bridge, say) has nothing to open, so it has no place in the sidebar. */}
-          {systems.some((s) => s.pages.length) && <div className="nav-section">Systems</div>}
-          {systems
-            .filter((s) => s.pages.length)
-            .map((s) => {
-              const here = appSystem?.id === s.id;
-              const current = appMatch?.[2] ?? s.pages[0]?.path ?? "/";
-              // A framed system can be shown beside the one open now.
-              const besideOf =
-                appSystem && appSystem.id !== s.id && appSystem.embed === "iframe" && s.embed === "iframe"
-                  ? appSystem
-                  : undefined;
+            <Suspense fallback={<p className="muted">Loading…</p>}>{page}</Suspense>
+            {Object.entries(openApps).map(([id, at]) => {
+              const s = systems.find((x) => x.id === id);
+              if (!s) return null;
+              const main = appSystem?.id === id;
+              const beside = !!appSystem && side === id && !main;
+              const others = systems.filter((x) => x.id !== id && x.embed === "iframe" && x.pages.length);
+              const tools = main ? (
+                <select
+                  aria-label="Show another system side by side"
+                  value={side && side !== id ? side : ""}
+                  onChange={(e) => {
+                    const other = e.target.value || null;
+                    if (other) setOpenApps((open) => (other in open ? open : { ...open, [other]: "" }));
+                    setSide(other);
+                  }}
+                >
+                  <option value="">Side by side…</option>
+                  {others.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              ) : beside ? (
+                <button className="small" onClick={() => setSide(null)}>
+                  Close
+                </button>
+              ) : null;
               return (
-                <div className="nav-system" key={s.id}>
-                  {/* Hover lists the system's pages, so any of them is one click away (or opens beside, or in a new tab). */}
-                  <HoverCard
-                    // The open system already lists its pages below its name.
-                    disabled={here && !collapsed && s.pages.length > 1}
-                    card={() => (
-                      <SystemMenu
-                        system={s}
-                        besideOf={besideOf}
-                        onBeside={(pagePath) => {
-                          setOpenApps((open) => ({ ...open, [s.id]: pagePath === "/" ? "" : pagePath }));
-                          setSide(s.id);
-                        }}
-                      />
-                    )}
-                  >
-                    {s.embed === "link" && s.pages[0] ? (
-                      <a className="nav-link" href={s.pages[0].url} target="_blank" rel="noreferrer">
-                        <SystemIcon id={s.id} name={s.name} /> <span className="nav-label">{s.name} ↗</span>
-                      </a>
-                    ) : (
-                      <NavLink
-                        to={openPath(s)}
-                        active={here}
-                        lead={<SystemIcon id={s.id} name={s.name} />}
-                        label={s.name}
-                      />
-                    )}
-                  </HoverCard>
-                  {here &&
-                    !collapsed &&
-                    s.pages.length > 1 &&
-                    s.pages.map((p) => (
-                      <PageLink
-                        key={p.path}
-                        system={s}
-                        page={p}
-                        className={`nav-sub${p.path === current ? " active" : ""}`}
-                      />
-                    ))}
+                <div
+                  key={id}
+                  className="frame-host"
+                  style={{ display: main || beside ? "flex" : "none", order: main ? 0 : 1 }}
+                >
+                  <AppFrame system={s} path={at || "/"} tools={tools} />
                 </div>
               );
             })}
-          {user.isAdmin && (
-            <>
-              <div className="nav-section">Administration</div>
-              {(
-                [
-                  ["/admin/systems", "systems", "Systems", waiting],
-                  ["/admin/people", "people", "People"],
-                  ["/admin/tokens", "key", "Connect tokens"],
-                  ["/admin/events", "events", "Events"],
-                  ["/admin/automations", "automations", "Automations"],
-                  ["/admin/audit", "audit", "Audit timeline"],
-                  ["/admin/branding", "branding", "Branding"],
-                ] as [string, IconName, string, number?][]
-              ).map(([to, icon, label, count]) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  active={path === to || path.startsWith(`${to}/`)}
-                  icon={icon}
-                  label={label}
-                  count={count}
-                  tip={collapsed}
-                />
-              ))}
-            </>
-          )}
-          <div className="sidebar-foot">
-            {collapsed ? (
-              <>
-                <NavLink to="/account" active={path === "/account"} icon="account" label={user.name} tip />
-                <button className="nav-link" title="Sign out" onClick={() => void logout()}>
-                  <Icon name="signout" />
-                </button>
-              </>
-            ) : (
-              <>
-                <Link to="/account" className="who">
-                  {user.name}
-                </Link>
-                <div className="faint">{user.email}</div>
-                <button className="link" onClick={() => void logout()}>
-                  Sign out
-                </button>
-              </>
-            )}
-            <button
-              className="nav-link collapse-toggle"
-              onClick={toggleSidebar}
-              title={collapsed ? "Expand the sidebar ([)" : "Collapse to icons ([)"}
-              aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
-              aria-expanded={!collapsed}
-            >
-              <Icon name={collapsed ? "expand" : "collapse"} />
-              <span className="nav-label">Collapse</span>
-            </button>
-          </div>
-        </aside>
-        <main
-          className={`main${framed ? " framed" : ""}${framed && side && side !== appSystem?.id ? " split" : ""}`}
-        >
-          <Suspense fallback={<p className="muted">Loading…</p>}>{page}</Suspense>
-          {Object.entries(openApps).map(([id, at]) => {
-            const s = systems.find((x) => x.id === id);
-            if (!s) return null;
-            const main = appSystem?.id === id;
-            const beside = !!appSystem && side === id && !main;
-            const others = systems.filter((x) => x.id !== id && x.embed === "iframe" && x.pages.length);
-            const tools = main ? (
-              <select
-                aria-label="Show another system side by side"
-                value={side && side !== id ? side : ""}
-                onChange={(e) => {
-                  const other = e.target.value || null;
-                  if (other) setOpenApps((open) => (other in open ? open : { ...open, [other]: "" }));
-                  setSide(other);
-                }}
-              >
-                <option value="">Side by side…</option>
-                {others.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
-            ) : beside ? (
-              <button className="small" onClick={() => setSide(null)}>
-                Close
-              </button>
-            ) : null;
-            return (
-              <div
-                key={id}
-                className="frame-host"
-                style={{ display: main || beside ? "flex" : "none", order: main ? 0 : 1 }}
-              >
-                <AppFrame system={s} path={at || "/"} tools={tools} />
-              </div>
-            );
-          })}
-        </main>
+          </main>
+        </div>
       </div>
-    </div>
+    </ShellContext.Provider>
   );
 }
