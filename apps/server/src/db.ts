@@ -482,6 +482,20 @@ const migrationsFor = (postgres: boolean): Record<string, Migration> => ({
         .execute();
     },
   },
+  "009-indexes": {
+    async up(db: Kysely<unknown>) {
+      // Who in a system has a role (notification audiences, automations): the key starts with the person instead.
+      await db.schema
+        .createIndex("role_assignments_system")
+        .on("role_assignments")
+        .columns(["system_id", "role"])
+        .execute();
+      // Newest first, and the daily pruning by age.
+      await db.schema.createIndex("notifications_created").on("notifications").column("created_at").execute();
+      // Clearing expired OIDC records.
+      await db.schema.createIndex("oidc_store_expires").on("oidc_store").column("expires_at").execute();
+    },
+  },
 });
 
 export const isPostgres = (target: string) => /^postgres(ql)?:\/\//.test(target);

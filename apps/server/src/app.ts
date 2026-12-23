@@ -170,7 +170,9 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
       reply.type("text/html; charset=utf-8").send(indexHtml);
     app.get("/", page);
     app.setNotFoundHandler((req, reply) => {
-      if (req.method !== "GET" || req.url.startsWith("/api/"))
+      // A missing file under assets/ (from an older or newer build) is a 404, never the app's page: a browser cannot
+      // run HTML as a script, and a cache must not keep it.
+      if (req.method !== "GET" || req.url.startsWith("/api/") || req.url.startsWith("/assets/"))
         return reply.code(404).send({ error: "Not found." });
       return page(req, reply);
     });
@@ -192,20 +194,33 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     checkHealth: () => services.checkHealth(),
     pullAudit: () => services.pullAudit(),
     startBackground() {
+      // A job that is still running when its next turn comes is not started twice (a slow system could otherwise
+      // have its audit pulled twice, or an automation found due twice).
+      const single = (job: () => Promise<unknown>) => {
+        let running: Promise<unknown> | undefined;
+        return () =>
+          void (running ??= job()
+            .catch((err: unknown) => app.log.error({ err }, "a background job failed"))
+            .finally(() => (running = undefined)));
+      };
+      const health = single(() => services.checkHealth());
+      const pull = single(() => services.pullAudit());
+      const due = single(() => automations.runDue());
+      const tidy = single(pruneNow);
+      const refresh = single(() => registry.refreshAll());
       const timers = [
         setInterval(() => void events.deliverDue(), 30_000),
-        setInterval(() => void services.checkHealth(), 60_000),
-        setInterval(() => void services.pullAudit(), 5 * 60_000),
-        setInterval(() => void automations.runDue(), 60_000),
-        setInterval(() => void pruneNow(), 24 * 60 * 60_000),
+        setInterval(health, 60_000),
+        setInterval(pull, 5 * 60_000),
+        setInterval(due, 60_000),
+        setInterval(tidy, 24 * 60 * 60_000),
       ];
-      if (config.refreshMinutes)
-        timers.push(setInterval(() => void registry.refreshAll(), config.refreshMinutes * 60_000));
+      if (config.refreshMinutes) timers.push(setInterval(refresh, config.refreshMinutes * 60_000));
       for (const t of timers) t.unref();
       void events.deliverDue();
-      void services.checkHealth();
-      void services.pullAudit();
-      void pruneNow();
+      health();
+      pull();
+      tidy();
       return () => timers.forEach(clearInterval);
     },
   };

@@ -283,11 +283,14 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config) {
   return { startSession };
 }
 
+/** The answer when the session is missing or over: the web UI takes `signedOut` as its cue to show the sign-in page. */
+export const signedOut = () => new HttpError(401, "Sign in first.", { signedOut: true });
+
 export async function requireUser(req: FastifyRequest) {
-  if (!req.user) throw new HttpError(401, "Sign in first.");
+  if (!req.user) throw signedOut();
 }
 
 export async function requireAdmin(req: FastifyRequest) {
-  if (!req.user) throw new HttpError(401, "Sign in first.");
+  if (!req.user) throw signedOut();
   if (!req.user.isAdmin) throw new HttpError(403, "Only administrators can do this.");
 }

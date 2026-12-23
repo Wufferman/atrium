@@ -73,6 +73,7 @@ describe("branding", () => {
     // The URL changes with the logo, so browsers may keep it (the /api/ no-store default must not win).
     expect(logo.headers.get("cache-control")).toBe("public, max-age=86400");
 
+    expect((await fetch(`${base}/assets/gone-1234.js`)).status).toBe(404);
     for (const path of ["/", "/admin/people"]) {
       const html = await (await fetch(`${base}${path}`)).text();
       expect(html).toContain("<title>Acme &lt;Portal&gt;</title>");
@@ -97,5 +98,7 @@ describe("branding", () => {
       body: "{}",
     });
     expect(anon.status).toBe(401);
+    // The web UI goes back to its sign-in page on this mark.
+    expect(((await anon.json()) as any).details).toEqual({ signedOut: true });
   });
 });

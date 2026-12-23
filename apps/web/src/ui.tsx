@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useState, type ReactNode } from "react";
 import { logoUrl, watchPending } from "./api.js";
 import type { SystemView } from "./types.js";
 import { toast, type ToastOptions } from "./toast.js";
@@ -171,4 +171,41 @@ export function useAction() {
     }
   };
   return { busy, error, run, setError };
+}
+
+/**
+ * Keeps a page that fails from taking the whole of Atrium with it: the sidebar stays, and the page says what went
+ * wrong. The commonest cause is a new version of Atrium: a tab opened before it asks for files that are gone, and a
+ * reload fixes it. Moving to another page clears the error.
+ */
+export class PageBoundary extends Component<{ resetKey: string; children: ReactNode }, { error?: Error }> {
+  override state: { error?: Error } = {};
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  override componentDidUpdate(prev: { resetKey: string }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: undefined });
+  }
+  override render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    const updated =
+      /dynamically imported module|Failed to fetch|Importing a module script failed|ChunkLoadError/i.test(
+        error.message,
+      );
+    return (
+      <div className="panel page-error" role="alert">
+        <h2>{updated ? "Atrium has been updated" : "This page ran into a problem"}</h2>
+        <p className="muted">
+          {updated
+            ? "This tab is from before the update. Reload it to get the new version."
+            : "The rest of Atrium still works. Reloading often helps; if it keeps happening, tell your administrator."}
+        </p>
+        {!updated && <pre className="faint small">{error.message}</pre>}
+        <button className="primary" onClick={() => window.location.reload()}>
+          Reload
+        </button>
+      </div>
+    );
+  }
 }

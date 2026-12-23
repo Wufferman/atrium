@@ -38,13 +38,27 @@ const track = (d: number) => {
   for (const w of watchers) w(pending);
 };
 
+let onSignedOut: () => void = () => {};
+/** Called when the server says the session is over (it expired, or was signed out elsewhere). */
+export const whenSignedOut = (fn: () => void) => {
+  onSignedOut = fn;
+};
+
 async function send<T>(method: string, path: string, body?: unknown, quiet = false): Promise<T> {
-  if (quiet) return request<T>(method, path, body);
-  track(1);
+  if (!quiet) track(1);
   try {
     return await request<T>(method, path, body);
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      err.status === 401 &&
+      err.data.details &&
+      (err.data.details as { signedOut?: boolean }).signedOut
+    )
+      onSignedOut();
+    throw err;
   } finally {
-    track(-1);
+    if (!quiet) track(-1);
   }
 }
 

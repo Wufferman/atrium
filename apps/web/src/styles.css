@@ -2331,3 +2331,10 @@ a.button:active {
     transform: none;
   }
 }
+.page-error {
+  max-width: 560px;
+}
+.page-error pre {
+  white-space: pre-wrap;
+  margin: 0 0 14px;
+}

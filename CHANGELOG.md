@@ -7,6 +7,15 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- When a session ends while Atrium is open (expired, or signed out elsewhere), the page returns to sign-in and says
+  why, instead of failing on every action. The server marks that answer (`details.signedOut`).
+- A page that fails no longer blanks Atrium: the sidebar stays, and the page offers a reload. A tab from before an
+  update, whose page files are gone, is told so.
+- Missing files under `/assets/` answer 404 instead of the app's page.
+- Background jobs never run twice at once, and an error in one is logged instead of being an unhandled rejection.
+- Active manifests are cached for 5 seconds (cleared on every change): they were read and parsed on every page and
+  request from a system.
+- New indexes: roles by system, notifications by date, OIDC records by expiry.
 - Housekeeping: a daily job removes expired OIDC records, and events and notifications older than
   `ATRIUM_RETENTION_DAYS` (90; `0` keeps them; events with a delivery still to try stay). Audit trails are kept.
 - Removing a system also removes its client secret, health history and audit cursor, so re-adding the same id does

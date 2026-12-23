@@ -40,7 +40,34 @@ export class Registry {
     private fetchOptions: FetchOptions,
     /** This Atrium's public URL, part of every connect challenge. */
     private atriumUrl: string,
-  ) {}
+  ) {
+    // Every method that writes to "systems" drops the cache of active manifests when it is done, even if it failed
+    // half way.
+    for (const name of [
+      "register",
+      "registerExternal",
+      "refresh",
+      "approve",
+      "setStatus",
+      "remove",
+    ] as const) {
+      const original = this[name].bind(this) as (...args: unknown[]) => Promise<unknown>;
+      (this as Record<string, unknown>)[name] = async (...args: unknown[]) => {
+        try {
+          return await original(...args);
+        } finally {
+          this.active = undefined;
+        }
+      };
+    }
+  }
+
+  /**
+   * The active manifests, read at most every few seconds: the shell, every page's frame-src and every request from a
+   * system need them. Writes here drop it at once; the time limit covers other Atrium processes on the same database.
+   */
+  private active?: { at: number; manifests: Promise<Manifest[]> };
+  private static readonly ACTIVE_TTL_MS = 5_000;
 
   /**
    * Challenges the system to prove it holds the connect token this Atrium created for it. Tokens are per system: a
@@ -377,6 +404,14 @@ export class Registry {
 
   /** The approved manifests of active systems: what the rest of Atrium works with. */
   async activeManifests(): Promise<Manifest[]> {
+    if (this.active && Date.now() - this.active.at < Registry.ACTIVE_TTL_MS) return this.active.manifests;
+    const manifests = this.readActive();
+    this.active = { at: Date.now(), manifests };
+    manifests.catch(() => (this.active = undefined));
+    return manifests;
+  }
+
+  private async readActive(): Promise<Manifest[]> {
     const rows = await this.db
       .selectFrom("systems")
       .select(["approved_manifest", "current_manifest"])
@@ -390,6 +425,8 @@ export class Registry {
 
   /** The approved manifest of one active system, or null. */
   async activeManifest(id: string): Promise<Manifest | null> {
+    if (this.active && Date.now() - this.active.at < Registry.ACTIVE_TTL_MS)
+      return (await this.active.manifests).find((m) => m.id === id) ?? null;
     const r = await this.db
       .selectFrom("systems")
       .select(["approved_manifest", "current_manifest"])

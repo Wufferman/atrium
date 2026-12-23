@@ -1,16 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { api, isDemo, setCsrf } from "./api.js";
+import { api, isDemo, setCsrf, whenSignedOut } from "./api.js";
 import { AccountPage } from "./pages/Account.js";
 import { NotificationsPage, SearchBox, SearchPage, StatusPage, TimelinePage } from "./pages/Services.js";
 import { ConsentPage, LoginPage, SetupPage } from "./pages/Auth.js";
 import { AppFrame, HomePage, PageLink, appPath } from "./pages/Home.js";
 import { Link, match, navigate, usePath } from "./router.js";
 import type { Session, ShellSystem, SystemView } from "./types.js";
-import { Loading, ProgressBar, SystemIcon } from "./ui.js";
+import { Loading, PageBoundary, SystemIcon } from "./ui.js";
 import { Icon, type IconName } from "./icons.js";
 import { Brand, loadBranding, useBranding } from "./branding.js";
 import { HoverCard } from "./hover.js";
-import { ToastHost, toast } from "./toast.js";
+import { toast } from "./toast.js";
 import type { NotificationView } from "./pages/Services.js";
 import { ContextMenuHost, ShellContext, contextMenu, systemMenu, type ShellActions } from "./contextmenu.js";
 import { NotificationsPeek, StatusPeek, SystemMenu } from "./peeks.js";
@@ -204,6 +204,15 @@ export function App() {
     void loadBranding();
     void loadSession();
   }, [loadSession]);
+  // The session ended while the page was open: back to the sign-in page, saying why.
+  useEffect(() => {
+    let told = false;
+    whenSignedOut(() => {
+      if (!told) toast("Your session has ended", { kind: "info", detail: "Sign in again to go on." });
+      told = true;
+      void loadSession().then(() => (told = false));
+    });
+  }, [loadSession]);
   useEffect(() => {
     if (!session?.user) return;
     void loadUnread();
@@ -319,8 +328,6 @@ export function App() {
   return (
     <ShellContext.Provider value={shell}>
       <ContextMenuHost />
-      <ToastHost />
-      <ProgressBar />
       <div className={isDemo ? "app demo" : "app"}>
         {isDemo && (
           <div className="demo-banner">
@@ -481,7 +488,9 @@ export function App() {
             className={`main${framed ? " framed" : ""}${framed && side && side !== appSystem?.id ? " split" : ""}`}
           >
             <div className="page" ref={pageRef}>
-              <Suspense fallback={<Loading lines={4} />}>{page}</Suspense>
+              <PageBoundary resetKey={path}>
+                <Suspense fallback={<Loading lines={4} />}>{page}</Suspense>
+              </PageBoundary>
             </div>
             {Object.entries(openApps).map(([id, at]) => {
               const s = systems.find((x) => x.id === id);

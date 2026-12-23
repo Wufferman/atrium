@@ -20,7 +20,7 @@ import Provider, {
 import { effective, resolveUrl, SYSTEM_ID_PATTERN, type Manifest } from "@atrium/contract";
 import { z } from "zod";
 import { audit } from "./audit.js";
-import { requireAdmin, requireUser } from "./auth.js";
+import { requireAdmin, requireUser, signedOut } from "./auth.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import type { Registry } from "./registry/service.js";
@@ -372,7 +372,7 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
     req: import("fastify").FastifyRequest,
     reply: import("fastify").FastifyReply,
   ) {
-    if (!req.user) throw new HttpError(401, "Sign in first.");
+    if (!req.user) throw signedOut();
     uidParam.parse(req.params);
     const p = await current();
     let details;
