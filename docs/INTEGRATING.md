@@ -14,18 +14,18 @@ repository instead.
 Atrium is being built in milestones ([ROADMAP.md](ROADMAP.md)). Steps marked with a milestone can be prepared now,
 but Atrium uses them only from that milestone.
 
-| Step                        | Needed for                                    | Available                 |
-| --------------------------- | --------------------------------------------- | ------------------------- |
-| 1. Manifest                 | Being registered at all                       | now                       |
-| 1a. Self-registration       | Joining without an admin typing the URL       | now                       |
-| 2. Health                   | The status page                               | now                       |
-| 3. Pages and framing        | Pages inside the shell                        | now                       |
-| 4. Capabilities you provide | Other systems and Atrium using yours          | now (Atrium tokens in M4) |
-| 5. Capabilities you use     | Using other systems                           | M4                        |
-| 6. Sign-in through Atrium   | Single sign-on and roles                      | now                       |
-| 7. Events                   | Reacting to other systems                     | M5                        |
-| 8. MCP server               | AI clients reaching your tools through Atrium | M7                        |
-| 9. Check                    | Proof that it works                           | now                       |
+| Step                        | Needed for                                    | Available |
+| --------------------------- | --------------------------------------------- | --------- |
+| 1. Manifest                 | Being registered at all                       | now       |
+| 1a. Self-registration       | Joining without an admin typing the URL       | now       |
+| 2. Health                   | The status page                               | now       |
+| 3. Pages and framing        | Pages inside the shell                        | now       |
+| 4. Capabilities you provide | Other systems and Atrium using yours          | now       |
+| 5. Capabilities you use     | Using other systems                           | now       |
+| 6. Sign-in through Atrium   | Single sign-on and roles                      | now       |
+| 7. Events                   | Reacting to other systems                     | M5        |
+| 8. MCP server               | AI clients reaching your tools through Atrium | M7        |
+| 9. Check                    | Proof that it works                           | now       |
 
 ## Checklist
 
@@ -118,15 +118,29 @@ Each entry in `provides` is an endpoint that answers as the registry describes:
 
 - Path placeholders such as `/api/landscapes/{scope}/sbom` must be parameters of the capability. Any other parameter
   arrives as a query parameter.
-- It answers 401 without a valid bearer token. Until M4 use your existing API tokens; from M4 also accept tokens
-  issued by Atrium (`@atrium/sdk` will verify them).
+- It answers 401 without a valid bearer token. Accept tokens issued by Atrium: `verifyAtriumToken(atrium, token,
+{ systemId, scope })` from `@atrium/sdk` checks signature, issuer, audience, expiry and scope, and tells you the
+  calling system and, for calls on someone's behalf, the person and their roles in your system. Keep accepting your
+  existing API tokens for callers outside Atrium.
 - The response follows the registry's JSON Schema. `atrium check --token <token>` validates it.
 
-### 5. Use capabilities (M4)
+### 5. Use capabilities
 
-List what you use under `requires`, always as optional. From M4 you ask Atrium who provides a capability and get a
-token for it, instead of configuring another system's URL and API key. The system must keep working when nobody
-provides it.
+List what you use under `requires`, always as optional. Ask Atrium who provides a capability and get a token for it,
+instead of configuring another system's URL and API key. The system must keep working when nobody provides it.
+
+```ts
+import { atriumClient, atriumSettings } from "@atrium/sdk";
+
+const atrium = atriumClient(atriumSettings(), "fathom"); // reads ATRIUM_URL and ATRIUM_CLIENT_SECRET
+const res = await atrium.call("inventory.sbom@1", { params: { scope: "production" } });
+// On behalf of a signed-in person, with their Atrium access token:
+await atrium.call("search@1", { params: { q }, onBehalfOf: accessToken });
+```
+
+Without the SDK: `POST <ATRIUM_URL>/api/broker/token` with HTTP Basic auth (system id and client secret) and
+`{ "capability": "inventory.sbom@1" }`, then call `provider.baseUrl` + `provider.href` from the answer with the
+`access_token`. Tokens last 5 minutes; reuse them until then.
 
 ### 6. Sign in through Atrium
 

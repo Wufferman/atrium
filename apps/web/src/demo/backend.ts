@@ -346,6 +346,31 @@ export async function handle(method: string, path: string, body?: unknown): Prom
     save();
     return ok({ system: detail(row), created: true }, 201);
   }
+  // ---- What a system uses, and its credentials (before the general system route)
+  if ((m = path.match(/^\/api\/admin\/systems\/([a-z0-9-]+)\/uses$/))) {
+    const sys = state.systems.find((x) => x.id === m![1]);
+    const active = state.systems.filter((x) => x.status === "active" && x.approved && x.id !== m![1]);
+    return ok({
+      uses: (sys?.approved?.requires ?? []).map((r) => ({
+        capability: r.capability,
+        providers: active
+          .filter((x) => x.approved!.provides?.some((p) => p.capability === r.capability))
+          .map((x) => x.id),
+      })),
+    });
+  }
+  if ((m = path.match(/^\/api\/admin\/systems\/([a-z0-9-]+)\/oidc(\/secret)?$/))) {
+    const issuer = "https://atrium.example.com/oidc";
+    if (m[2]) return ok({ clientId: m[1], clientSecret: `atr_cs_${randomText(43)}`, issuer });
+    const own = m[1] === "fathom";
+    return ok({
+      issuer,
+      discovery: `${issuer}/.well-known/openid-configuration`,
+      clientId: m[1],
+      secretCreatedAt: own ? ago(60 * 24 * 6) : null,
+      secretCreatedBy: own ? ADMIN.email : null,
+    });
+  }
   if ((m = path.match(/^\/api\/admin\/systems\/([a-z0-9-]+)(?:\/([a-z]+))?$/))) {
     const row = state.systems.find((s) => s.id === m![1]);
     if (!row) return fail(404, `No system with the id "${m[1]}".`);
@@ -482,19 +507,6 @@ export async function handle(method: string, path: string, body?: unknown): Prom
     return ok({ ok: true });
   }
 
-  // ---- Sign-in settings of a system
-  if ((m = path.match(/^\/api\/admin\/systems\/([a-z0-9-]+)\/oidc(\/secret)?$/))) {
-    const issuer = "https://atrium.example.com/oidc";
-    if (m[2]) return ok({ clientId: m[1], clientSecret: `atr_cs_${randomText(43)}`, issuer });
-    const own = m[1] === "fathom";
-    return ok({
-      issuer,
-      discovery: `${issuer}/.well-known/openid-configuration`,
-      clientId: m[1],
-      secretCreatedAt: own ? ago(60 * 24 * 6) : null,
-      secretCreatedBy: own ? ADMIN.email : null,
-    });
-  }
   if (route === "GET /api/admin/audit") return ok({ events: state.audit.slice(0, 100) });
   return fail(404, "Not found.");
 }

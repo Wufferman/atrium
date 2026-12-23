@@ -27,5 +27,9 @@ Only the latest release receives security fixes while the project is pre-1.0.
 - The shell frames only the origins of active systems (`frame-src`), in a sandboxed iframe; Atrium itself cannot be
   framed (`frame-ancestors 'none'`).
 
+- Capability broker: systems authenticate with their client secret; tokens are RS256 JWTs for one caller, one
+  provider and one scope, valid 5 minutes, issued only for what both approved manifests declare. Calls on behalf of a
+  person need that person's access token issued to the calling system and their access to the provider.
+
 The rest of the host's design ( capability broker with short-lived scoped tokens, signed events, sandboxed frames,
 audited MCP gateway) is described in the design document and arrives with milestones M2 to M7.

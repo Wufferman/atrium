@@ -1,4 +1,6 @@
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import {
+  expandHref,
   manifestUrlFor,
   validateManifest,
   WELL_KNOWN_PATH,
@@ -68,6 +70,8 @@ export interface AtriumSettings {
   origin?: string;
   /** A registration token that lets the system register itself with Atrium at start-up. */
   registrationToken?: string;
+  /** The system's Atrium client secret (ATRIUM_CLIENT_SECRET): for OIDC sign-in and for calling capabilities. */
+  clientSecret?: string;
 }
 
 /**
@@ -91,6 +95,7 @@ export function atriumSettings(env: Record<string, string | undefined> = process
     url,
     origin: url.origin,
     registrationToken: env.ATRIUM_REGISTRATION_TOKEN?.trim() || undefined,
+    clientSecret: env.ATRIUM_CLIENT_SECRET?.trim() || undefined,
   };
 }
 
@@ -166,4 +171,170 @@ export async function registerWithAtrium(
  */
 export function oidcIssuer(settings: AtriumSettings): string | undefined {
   return settings.enabled && settings.url ? new URL("/oidc", settings.url).href : undefined;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Capabilities: providers verify Atrium's tokens; callers get tokens from Atrium's broker.
+
+/** What a provider learns from a valid Atrium token. */
+export interface AtriumToken {
+  /** The calling system, or the person when the call is on someone's behalf. */
+  subject: string;
+  /** The calling system. */
+  caller: string;
+  capability: string;
+  scope: string;
+  /** Set when the call is on behalf of a person: their roles in this (the providing) system. */
+  person?: { id: string; email?: string; roles: string[] };
+}
+
+export class AtriumTokenError extends Error {}
+
+const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+
+/**
+ * Verifies a bearer token issued by Atrium for this system: signature (Atrium's JWKS), issuer, audience (this system's
+ * id), expiry and, when given, scope. Throws AtriumTokenError; answer 401 then.
+ */
+export async function verifyAtriumToken(
+  settings: AtriumSettings,
+  token: string,
+  expected: { systemId: string; scope?: string; jwks?: Parameters<typeof jwtVerify>[1] },
+): Promise<AtriumToken> {
+  const issuer = oidcIssuer(settings);
+  if (!issuer) throw new AtriumTokenError("Atrium is not configured (ATRIUM_URL)");
+  let keys = expected.jwks;
+  if (!keys) {
+    const cached = jwksCache.get(issuer) ?? createRemoteJWKSet(new URL(`${issuer}/jwks`));
+    jwksCache.set(issuer, cached);
+    keys = cached;
+  }
+  try {
+    const { payload } = await jwtVerify(token, keys as Parameters<typeof jwtVerify>[1] & object, {
+      issuer,
+      audience: expected.systemId,
+      typ: "at+jwt",
+      algorithms: ["RS256"],
+    });
+    const scope = String(payload.scope ?? "");
+    if (expected.scope && !scope.split(" ").includes(expected.scope)) {
+      throw new AtriumTokenError(`the token's scope is "${scope}", not "${expected.scope}"`);
+    }
+    const act = payload.act as { sub?: string } | undefined;
+    return {
+      subject: String(payload.sub),
+      caller: String(payload.client_id),
+      capability: String(payload.cap),
+      scope,
+      person: act?.sub
+        ? {
+            id: String(payload.sub),
+            email: payload.email as string | undefined,
+            roles: (payload.roles as string[]) ?? [],
+          }
+        : undefined,
+    };
+  } catch (err) {
+    if (err instanceof AtriumTokenError) throw err;
+    throw new AtriumTokenError((err as Error).message);
+  }
+}
+
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  baseUrl: string;
+  href: string;
+  scope: string;
+}
+
+export interface CapabilityCall {
+  /** Which provider to use when several provide the capability. */
+  provider?: string;
+  /** Parameters: they fill {placeholders} in the provider's href; the rest become query parameters. */
+  params?: Record<string, string | number | boolean | undefined>;
+  /** Call on behalf of a person: their Atrium access token from signing in (RFC 8693 token exchange). */
+  onBehalfOf?: string;
+  init?: RequestInit;
+}
+
+/**
+ * A client for the capabilities this system `requires`. Atrium tells it who provides each and gives it a short-lived
+ * token; the system never stores another system's URL or key.
+ *
+ *   const atrium = atriumClient(atriumSettings(), "fathom");
+ *   const res = await atrium.call("inventory.sbom@1");
+ */
+export function atriumClient(
+  settings: AtriumSettings,
+  systemId: string,
+  options: { fetch?: typeof fetch } = {},
+) {
+  const f = options.fetch ?? fetch;
+  const cache = new Map<string, { token: string; provider: ProviderInfo; until: number }>();
+  const auth = () => {
+    if (!settings.enabled || !settings.url || !settings.clientSecret) {
+      throw new Error("Atrium capabilities need ATRIUM_URL and ATRIUM_CLIENT_SECRET");
+    }
+    return `Basic ${Buffer.from(`${encodeURIComponent(systemId)}:${encodeURIComponent(settings.clientSecret)}`).toString("base64")}`;
+  };
+  const brokerError = async (res: Response) => {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    return new Error(`Atrium broker (${res.status}): ${body.error ?? "no details"}`);
+  };
+
+  return {
+    /** The active systems that provide a capability. */
+    async providers(capability: string): Promise<ProviderInfo[]> {
+      const res = await f(
+        new URL(`/api/broker/providers?capability=${encodeURIComponent(capability)}`, settings.url),
+        {
+          headers: { authorization: auth() },
+        },
+      );
+      if (!res.ok) throw await brokerError(res);
+      return ((await res.json()) as { providers: ProviderInfo[] }).providers;
+    },
+
+    /** A token for a capability (cached until shortly before it expires; never cached for a person). */
+    async token(capability: string, provider?: string, onBehalfOf?: string) {
+      const key = `${capability} ${provider ?? ""}`;
+      const hit = !onBehalfOf && cache.get(key);
+      if (hit && hit.until > Date.now()) return hit;
+      const res = await f(new URL("/api/broker/token", settings.url), {
+        method: "POST",
+        headers: { authorization: auth(), "content-type": "application/json" },
+        body: JSON.stringify({
+          capability,
+          provider,
+          ...(onBehalfOf
+            ? { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: onBehalfOf }
+            : {}),
+        }),
+      });
+      if (!res.ok) throw await brokerError(res);
+      const body = (await res.json()) as { access_token: string; expires_in: number; provider: ProviderInfo };
+      const entry = {
+        token: body.access_token,
+        provider: body.provider,
+        until: Date.now() + (body.expires_in - 30) * 1000,
+      };
+      if (!onBehalfOf) cache.set(key, entry);
+      return entry;
+    },
+
+    /** Calls a capability: finds the provider, gets a token, and sends the request. */
+    async call(capability: string, call: CapabilityCall = {}): Promise<Response> {
+      const { token, provider } = await this.token(capability, call.provider, call.onBehalfOf);
+      const url = expandHref(provider.baseUrl, provider.href, call.params ?? {});
+      return f(url, {
+        ...call.init,
+        headers: {
+          accept: "application/json",
+          ...(call.init?.headers as Record<string, string>),
+          authorization: `Bearer ${token}`,
+        },
+      });
+    },
+  };
 }

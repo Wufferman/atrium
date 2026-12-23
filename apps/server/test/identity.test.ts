@@ -6,57 +6,7 @@ import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
 import { currentStep, totpCode } from "../src/totp.js";
-
-/** A tiny cookie jar, enough for following the sign-in redirects like a browser. */
-class Browser {
-  cookies = new Map<string, string>();
-  constructor(private base: string) {}
-  async go(path: string, init: RequestInit = {}) {
-    const res = await fetch(new URL(path, this.base), {
-      ...init,
-      redirect: "manual",
-      headers: {
-        ...(init.headers as Record<string, string>),
-        cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
-      },
-    });
-    for (const c of res.headers.getSetCookie()) {
-      const [pair] = c.split(";");
-      const [k, ...v] = pair!.split("=");
-      if (/expires=Thu, 01 Jan 1970/i.test(c) || v.join("=") === "") this.cookies.delete(k!);
-      else this.cookies.set(k!, v.join("="));
-    }
-    return res;
-  }
-  async json(path: string, body?: unknown, csrf?: string) {
-    const res = await this.go(path, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { "content-type": "application/json", ...(csrf ? { "x-csrf-token": csrf } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: res.status, body: (await res.json()) as any };
-  }
-  /** Follows redirects inside Atrium; stops at the first one that leaves it. */
-  async follow(path: string): Promise<URL> {
-    let url = new URL(path, this.base);
-    for (let i = 0; i < 10; i++) {
-      const res = await this.go(url.href);
-      const loc = res.headers.get("location");
-      if (!loc) throw new Error(`no redirect from ${url.href} (${res.status}): ${await res.text()}`);
-      url = new URL(loc, url);
-      if (url.origin !== new URL(this.base).origin) return url;
-    }
-    throw new Error("too many redirects");
-  }
-}
-
-async function freePort() {
-  const s = createServer();
-  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
-  const port = (s.address() as AddressInfo).port;
-  await new Promise<void>((r) => s.close(() => r()));
-  return port;
-}
+import { Browser, freePort } from "./helpers.js";
 
 let atrium: Atrium;
 let base: string;

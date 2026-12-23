@@ -48,7 +48,45 @@ function Diff({ diff, showUnchanged }: { diff: CategoryDiff[]; showUnchanged: bo
   );
 }
 
-function SignInPanel({ id }: { id: string }) {
+function UsesPanel({ id }: { id: string }) {
+  const { data } = useLoad(
+    () => api.get<{ uses: { capability: string; providers: string[] }[] }>(`/api/admin/systems/${id}/uses`),
+    [id],
+  );
+  if (!data) return null;
+  return (
+    <div className="panel">
+      <h2>Capabilities it uses</h2>
+      <p className="muted" style={{ marginTop: 0 }}>
+        Atrium's broker connects the system to these providers with short-lived tokens.
+      </p>
+      <table className="table">
+        <tbody>
+          {data.uses.map((u) => (
+            <tr key={u.capability}>
+              <td>
+                <code>{u.capability}</code>
+              </td>
+              <td>
+                {u.providers.length ? (
+                  u.providers.map((p) => (
+                    <Link key={p} to={`/admin/systems/${p}`} className="spaced">
+                      {p}
+                    </Link>
+                  ))
+                ) : (
+                  <span className="badge warn">no active provider</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CredentialsPanel({ id, signIn }: { id: string; signIn: boolean }) {
   const { data } = useLoad(
     () =>
       api.get<{
@@ -65,7 +103,9 @@ function SignInPanel({ id }: { id: string }) {
   const create = () => {
     if (
       data?.secretCreatedAt &&
-      !confirm("Replace the client secret? The system stops signing people in until it has the new one.")
+      !confirm(
+        "Replace the client secret? The system cannot sign people in or call capabilities until it has the new one.",
+      )
     )
       return;
     void act.run(async () =>
@@ -77,16 +117,29 @@ function SignInPanel({ id }: { id: string }) {
   if (!data) return null;
   return (
     <div className="panel">
-      <h2>Sign-in through Atrium</h2>
+      <h2>Credentials</h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        Configure the system's OpenID Connect sign-in with these values. Ask for the scopes{" "}
-        <code>openid email profile roles</code>.
+        The system authenticates to Atrium with its id and client secret (<code>ATRIUM_CLIENT_SECRET</code>),
+        to call other systems' capabilities
+        {signIn ? (
+          <>
+            {" "}
+            and to sign people in. For sign-in, configure OpenID Connect with the issuer below and the scopes{" "}
+            <code>openid email profile roles</code>.
+          </>
+        ) : (
+          "."
+        )}
       </p>
       <dl className="facts">
-        <dt>Issuer</dt>
-        <dd>
-          <code>{data.issuer}</code>
-        </dd>
+        {signIn && (
+          <>
+            <dt>Issuer</dt>
+            <dd>
+              <code>{data.issuer}</code>
+            </dd>
+          </>
+        )}
         <dt>Client id</dt>
         <dd>
           <code>{data.clientId}</code>
@@ -250,7 +303,12 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
         )}
       </div>
 
-      {s.approved?.auth?.oidc && s.status !== "pending" && <SignInPanel id={s.id} />}
+      {s.approved && s.status !== "pending" && (
+        <>
+          {!!s.approved.requires?.length && <UsesPanel id={s.id} />}
+          <CredentialsPanel id={s.id} signIn={!!s.approved.auth?.oidc} />
+        </>
+      )}
 
       <div className="panel">
         <details>

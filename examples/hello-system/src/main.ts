@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { atriumSettings, registerWithAtrium } from "@atrium/sdk";
 import { startHello } from "./app.js";
 
+// Calls through Atrium carry tokens from Atrium's broker. HELLO_TOKEN is for calling hello directly.
 const token = process.env.HELLO_TOKEN || randomBytes(24).toString("base64url");
 const atrium = atriumSettings();
 const hello = await startHello({

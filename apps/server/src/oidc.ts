@@ -282,7 +282,7 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
     return finish({ login: { accountId: req.user.id }, consent: { grantId } });
   });
 
-  // ---- Administrators: client secrets for systems that sign in through Atrium
+  // ---- Administrators: client secrets. A system uses its secret for OIDC sign-in and for the capability broker.
   const idParam = z.object({ id: z.string().regex(SYSTEM_ID_PATTERN) });
 
   app.get("/api/admin/systems/:id/oidc", { preHandler: requireAdmin }, async (req) => {
@@ -304,12 +304,7 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
   app.post("/api/admin/systems/:id/oidc/secret", { preHandler: requireAdmin }, async (req) => {
     const { id } = idParam.parse(req.params);
     const system = await registry.detail(id);
-    if (!system.approved?.auth?.oidc) {
-      throw new HttpError(
-        409,
-        `"${id}" does not sign in through Atrium: its approved manifest has no auth.oidc.`,
-      );
-    }
+    if (!system.approved) throw new HttpError(409, `Approve "${id}" before creating its client secret.`);
     const clientSecret = `atr_cs_${secret(32)}`;
     const values = { secret: clientSecret, created_at: now(), created_by: req.user!.email };
     await db

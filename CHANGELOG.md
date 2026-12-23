@@ -7,6 +7,10 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Capability broker: systems find providers of the capabilities they require and get 5-minute tokens for them,
+  for themselves or on behalf of a signed-in person (token exchange). Every token is audited.
+- `@atrium/sdk`: `atriumClient()` for callers, `verifyAtriumToken()` for providers.
+
 - Identity: Atrium is an OpenID Connect provider for its systems (`/oidc`), with people, per-system roles from the
   approved manifests, one-time passwords for new accounts, and optional TOTP two-step verification.
 - The shell: home page, sidebar with every system a person may use, system pages framed in Atrium.

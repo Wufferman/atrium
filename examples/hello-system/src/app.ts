@@ -4,10 +4,10 @@
  * It uses only `node:http`, so the same steps apply to any stack:
  *   1. serve a manifest at /.well-known/atrium.json (built and checked with defineManifest),
  *   2. answer a health endpoint without a token,
- *   3. protect every capability with a bearer token,
+ *   3. protect every capability: accept tokens Atrium's broker issues for this system and the capability's scope,
  *   4. allow Atrium, and only Atrium, to frame the pages (frame-ancestors).
  *
- * Until Atrium issues tokens (milestone M4), capabilities accept one static token (HELLO_TOKEN).
+ * For calls from outside Atrium, capabilities also accept one static token (HELLO_TOKEN), when it is set.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
@@ -17,6 +17,8 @@ import {
   frameAncestors,
   manifestPath,
   manifestResponse,
+  registry,
+  verifyAtriumToken,
   type AtriumSettings,
   type Manifest,
 } from "@atrium/sdk";
@@ -49,8 +51,8 @@ export function helloManifest(baseUrl: string): Manifest {
 }
 
 export interface HelloOptions {
-  /** The bearer token capabilities accept. */
-  token: string;
+  /** A static bearer token capabilities also accept, for callers outside Atrium. */
+  token?: string;
   /** Atrium's settings; decides which origin may frame the pages. */
   atrium: AtriumSettings;
   /** The public URL. Defaults to http://<host>:<port> after listening. */
@@ -62,12 +64,10 @@ const NAMES = ["Ada", "Grace", "Linus", "Margaret"];
 export async function startHello(options: HelloOptions & { port?: number; host?: string }) {
   const state: { manifest?: Manifest } = {};
   const server = createServer((req, res) => {
-    try {
-      route(req, res, state.manifest!, options);
-    } catch (err) {
+    route(req, res, state.manifest!, options).catch((err: unknown) => {
       send(res, 500, { error: "internal error" });
       console.error(err);
-    }
+    });
   });
   await new Promise<void>((resolve) =>
     server.listen(options.port ?? 0, options.host ?? "127.0.0.1", resolve),
@@ -82,7 +82,7 @@ export async function startHello(options: HelloOptions & { port?: number; host?:
   };
 }
 
-function route(req: IncomingMessage, res: ServerResponse, manifest: Manifest, options: HelloOptions) {
+async function route(req: IncomingMessage, res: ServerResponse, manifest: Manifest, options: HelloOptions) {
   const url = new URL(req.url ?? "/", "http://localhost");
   const get = req.method === "GET" || req.method === "HEAD";
 
@@ -99,10 +99,15 @@ function route(req: IncomingMessage, res: ServerResponse, manifest: Manifest, op
     page(res, options.atrium);
     return;
   }
-  if (url.pathname.startsWith("/api/") && !authorized(req, options.token)) {
-    res.setHeader("www-authenticate", 'Bearer realm="hello"');
-    send(res, 401, { error: "a bearer token is required" });
-    return;
+  const capability = manifest.provides?.find((p) => p.href === url.pathname);
+  if (url.pathname.startsWith("/api/")) {
+    const scope = capability ? (capability.scope ?? registry.get(capability.capability)?.scope) : undefined;
+    const denied = await unauthorized(req, manifest, options, scope);
+    if (denied) {
+      res.setHeader("www-authenticate", `Bearer realm="hello"${scope ? `, scope="${scope}"` : ""}`);
+      send(res, 401, { error: denied });
+      return;
+    }
   }
   if (get && url.pathname === "/api/greeting") {
     const name = (url.searchParams.get("name") ?? "world").slice(0, 100);
@@ -121,12 +126,28 @@ function route(req: IncomingMessage, res: ServerResponse, manifest: Manifest, op
   send(res, 404, { error: "not found" });
 }
 
-function authorized(req: IncomingMessage, token: string): boolean {
+/** Undefined when the request may go on, otherwise why not. */
+async function unauthorized(
+  req: IncomingMessage,
+  manifest: Manifest,
+  options: HelloOptions,
+  scope: string | undefined,
+): Promise<string | undefined> {
   const header = req.headers.authorization ?? "";
-  if (!header.startsWith("Bearer ")) return false;
-  const given = Buffer.from(header.slice(7));
-  const expected = Buffer.from(token);
-  return given.length === expected.length && timingSafeEqual(given, expected);
+  if (!header.startsWith("Bearer ")) return "a bearer token is required";
+  const given = header.slice(7);
+  if (options.token) {
+    const a = Buffer.from(given);
+    const b = Buffer.from(options.token);
+    if (a.length === b.length && timingSafeEqual(a, b)) return undefined;
+  }
+  if (!options.atrium.enabled) return "the token is not valid";
+  try {
+    await verifyAtriumToken(options.atrium, given, { systemId: manifest.id, scope });
+    return undefined;
+  } catch (err) {
+    return `the token is not valid: ${(err as Error).message}`;
+  }
 }
 
 function page(res: ServerResponse, atrium: AtriumSettings) {

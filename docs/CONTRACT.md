@@ -120,14 +120,35 @@ change to Atrium.
 
 ### Calling a capability
 
-From milestone M4 every capability call carries `Authorization: Bearer <token>`, where the token is a short-lived JWT
-issued by Atrium for one caller, one provider and the capability's scope. A provider must:
+Every capability call carries `Authorization: Bearer <token>`, where the token is a short-lived JWT issued by
+Atrium's broker for one caller, one provider and the capability's scope. A provider must:
 
 - answer 401 without a valid token (only `health` and the manifest are public);
-- check the token's signature, issuer, audience (its own id), expiry and scope (helpers arrive in `@atrium/sdk`);
+- check the token's signature, issuer, audience (its own id), expiry and scope (`verifyAtriumToken` in
+  `@atrium/sdk`);
 - answer with the registry's content type and a body that follows the response schema.
 
-Until M4, a system protects capabilities with its own token, and `atrium check --token` uses it.
+The token, signed RS256 with a key from `<ATRIUM_URL>/oidc/jwks`, header `typ: at+jwt`:
+
+| Claim       | Value                                                                  |
+| ----------- | ---------------------------------------------------------------------- |
+| `iss`       | `<ATRIUM_URL>/oidc`                                                    |
+| `aud`       | the provider's id                                                      |
+| `sub`       | the calling system's id, or the person's id for a call on their behalf |
+| `client_id` | the calling system's id                                                |
+| `scope`     | the capability's scope                                                 |
+| `cap`       | the capability, such as `search@1`                                     |
+| `act`       | on behalf of a person only: `{ "sub": "<calling system>" }` (RFC 8693) |
+| `roles`     | on behalf of a person only: their roles in the provider                |
+| `email`     | on behalf of a person only                                             |
+| `exp`       | 5 minutes after issue                                                  |
+
+The broker (`POST <ATRIUM_URL>/api/broker/token`, HTTP Basic with the system id and client secret) issues a token only
+when the caller's approved manifest `requires` the capability, the provider's approved manifest `provides` it, and both
+are active. With `grant_type` `urn:ietf:params:oauth:grant-type:token-exchange` and a person's Atrium access token
+as `subject_token`, the call is on their behalf and needs them to have access to the provider.
+`GET <ATRIUM_URL>/api/broker/providers?capability=<name>` lists the providers. A system may also accept its own tokens
+from callers outside Atrium; `atrium check --token` uses one.
 
 ## Pages in the shell
 
@@ -160,6 +181,7 @@ AI clients as `<id>__<tool>`. The server must require a bearer token; `atrium ch
 | Variable                    | Meaning                                                                                                                                                                           |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ATRIUM_URL`                | Atrium's URL. Unset: everything Atrium-related is off and the system behaves as if Atrium did not exist.                                                                          |
+| `ATRIUM_CLIENT_SECRET`      | The system's client secret, created by an administrator on the system's page: for sign-in and for calling capabilities through the broker.                                        |
 | `ATRIUM_REGISTRATION_TOKEN` | Optional. Lets the system register itself at start-up: `registerWithAtrium()`, or `POST <ATRIUM_URL>/api/register` with `{ "url": "<baseUrl>" }` and the token as a bearer token. |
 
-`atriumSettings()` in `@atrium/sdk` reads both and rejects a malformed or non-https URL at start-up.
+`atriumSettings()` in `@atrium/sdk` reads them and rejects a malformed or non-https URL at start-up.

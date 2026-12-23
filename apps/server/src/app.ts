@@ -15,6 +15,7 @@ import { registerRegistryRoutes } from "./registry/routes.js";
 import { registerOidc } from "./oidc.js";
 import { registerUserRoutes } from "./users.js";
 import { registerShell } from "./shell.js";
+import { registerBroker } from "./broker.js";
 import { HttpError } from "./util.js";
 
 export interface AppOptions {
@@ -81,6 +82,12 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   registerUserRoutes(app, db, registry);
   const oidc = await registerOidc(app, db, registry, config);
   registerShell(app, db, registry, oidc.issuer);
+  const broker = registerBroker(app, db, registry, oidc.issuer, oidc.provider);
+  app.get("/api/admin/systems/:id/uses", { preHandler: requireAdmin }, async (req) => {
+    const { id } = req.params as { id: string };
+    const m = await registry.activeManifest(id);
+    return { uses: m ? await broker.resolution(m) : [] };
+  });
 
   app.get("/api/admin/audit", { preHandler: requireAdmin }, async () => ({ events: await recentAudit(db) }));
 

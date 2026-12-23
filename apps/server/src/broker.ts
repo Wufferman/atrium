@@ -1,0 +1,218 @@
+/**
+ * The capability broker: systems find providers of a capability and get short-lived tokens to call them.
+ * A system never needs another system's URL or credentials, only its own Atrium client secret.
+ */
+import { timingSafeEqual } from "node:crypto";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { importJWK, SignJWT } from "jose";
+import type Provider from "oidc-provider";
+import { z } from "zod";
+import { registry as capabilityRegistry, VERSIONED_NAME_PATTERN, type Manifest } from "@atrium/contract";
+import { audit } from "./audit.js";
+import type { Db } from "./db.js";
+import { signingKeys } from "./oidc.js";
+import type { Registry } from "./registry/service.js";
+import { canUse, effectiveRoles, rolesOf } from "./users.js";
+import { HttpError, secret } from "./util.js";
+
+export const TOKEN_SECONDS = 300;
+const TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange";
+const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
+
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  baseUrl: string;
+  href: string;
+  scope: string;
+}
+
+function providerInfo(m: Manifest, capability: string): ProviderInfo | undefined {
+  const p = m.provides?.find((x) => x.capability === capability);
+  if (!p) return undefined;
+  return {
+    id: m.id,
+    name: m.name,
+    baseUrl: m.baseUrl,
+    href: p.href,
+    scope: p.scope ?? capabilityRegistry.get(capability)?.scope ?? capability,
+  };
+}
+
+const tokenBody = z.object({
+  grant_type: z.enum(["client_credentials", TOKEN_EXCHANGE]).default("client_credentials"),
+  capability: z.string().regex(VERSIONED_NAME_PATTERN, "capability must look like name@1"),
+  provider: z.string().optional(),
+  subject_token: z.string().optional(),
+  subject_token_type: z.string().optional(),
+});
+
+export function registerBroker(
+  app: FastifyInstance,
+  db: Db,
+  registry: Registry,
+  issuer: string,
+  oidcProvider: () => Promise<Provider>,
+) {
+  type Key = Awaited<ReturnType<typeof importJWK>>;
+  let signer: Promise<{ key: Key; kid: string }> | undefined;
+  const signingKey = () =>
+    (signer ??= signingKeys(db).then(async ([jwk]) => ({
+      key: await importJWK(jwk!, "RS256"),
+      kid: jwk!.kid!,
+    })));
+
+  /** The calling system, from HTTP Basic auth with its Atrium client secret. */
+  async function caller(req: FastifyRequest): Promise<Manifest> {
+    const header = req.headers.authorization ?? "";
+    const fail = () => {
+      throw new HttpError(401, "Authenticate with the system id and its Atrium client secret (HTTP Basic).");
+    };
+    if (!header.startsWith("Basic ")) fail();
+    const decoded = Buffer.from(header.slice(6), "base64").toString();
+    const i = decoded.indexOf(":");
+    const [id, given] = [decodeURIComponent(decoded.slice(0, i)), decodeURIComponent(decoded.slice(i + 1))];
+    const row =
+      i > 0
+        ? await db.selectFrom("oidc_clients").select("secret").where("system_id", "=", id).executeTakeFirst()
+        : undefined;
+    const ok =
+      row &&
+      row.secret.length === given.length &&
+      timingSafeEqual(Buffer.from(row.secret), Buffer.from(given));
+    if (!ok) fail();
+    const m = await registry.activeManifest(id);
+    if (!m) throw new HttpError(403, `"${id}" is not an active system in Atrium.`);
+    return m;
+  }
+
+  function requireDeclared(m: Manifest, capability: string) {
+    if (!m.requires?.some((r) => r.capability === capability)) {
+      throw new HttpError(
+        403,
+        `"${m.id}" does not list ${capability} under "requires" in its approved manifest. Add it, and have an administrator approve the change.`,
+      );
+    }
+  }
+
+  async function providersOf(capability: string, except: string): Promise<ProviderInfo[]> {
+    return (await registry.activeManifests())
+      .filter((m) => m.id !== except)
+      .map((m) => providerInfo(m, capability))
+      .filter((p): p is ProviderInfo => !!p);
+  }
+
+  app.get("/api/broker/providers", async (req) => {
+    const m = await caller(req);
+    const { capability } = z
+      .object({ capability: z.string().regex(VERSIONED_NAME_PATTERN) })
+      .parse(req.query);
+    requireDeclared(m, capability);
+    return { capability, providers: await providersOf(capability, m.id) };
+  });
+
+  app.post("/api/broker/token", async (req, reply) => {
+    const m = await caller(req);
+    const body = tokenBody.parse(req.body);
+    requireDeclared(m, body.capability);
+    const all = await providersOf(body.capability, m.id);
+    const chosen = body.provider
+      ? all.find((p) => p.id === body.provider)
+      : all.length === 1
+        ? all[0]
+        : undefined;
+    if (!chosen) {
+      throw new HttpError(
+        all.length ? 409 : 404,
+        all.length
+          ? body.provider
+            ? `"${body.provider}" does not provide ${body.capability}. Providers: ${all.map((p) => p.id).join(", ")}.`
+            : `Several systems provide ${body.capability} (${all.map((p) => p.id).join(", ")}). Name one in "provider".`
+          : `No active system provides ${body.capability}.`,
+        { providers: all.map((p) => p.id) },
+      );
+    }
+
+    // On behalf of a person: their Atrium access token, issued to this same system when they signed in to it.
+    let subject: { sub: string; roles: string[]; email: string } | undefined;
+    if (body.grant_type === TOKEN_EXCHANGE) {
+      if (!body.subject_token || (body.subject_token_type && body.subject_token_type !== ACCESS_TOKEN_TYPE)) {
+        throw new HttpError(
+          400,
+          `Token exchange needs subject_token, an Atrium access token (${ACCESS_TOKEN_TYPE}).`,
+        );
+      }
+      const p = await oidcProvider();
+      const at = await p.AccessToken.find(body.subject_token);
+      if (!at || at.clientId !== m.id || at.isExpired) {
+        throw new HttpError(
+          401,
+          "The subject token is not a valid Atrium access token issued to this system.",
+        );
+      }
+      const user = await db
+        .selectFrom("users")
+        .select(["id", "email", "disabled_at"])
+        .where("id", "=", at.accountId)
+        .executeTakeFirst();
+      if (!user || user.disabled_at)
+        throw new HttpError(401, "The person behind the subject token no longer has access.");
+      const target = (await registry.activeManifest(chosen.id))!;
+      const assigned = (await rolesOf(db, user.id))[target.id];
+      if (!canUse(target, assigned)) {
+        await audit(db, {
+          actor: user.email,
+          action: "broker.token",
+          target: chosen.id,
+          outcome: "failure",
+          details: { via: m.id, capability: body.capability, reason: "no access" },
+        });
+        throw new HttpError(403, `${user.email} has no access to ${target.name}.`);
+      }
+      subject = { sub: user.id, roles: effectiveRoles(target, assigned), email: user.email };
+    }
+
+    const { key, kid } = await signingKey();
+    const jwt = new SignJWT({
+      scope: chosen.scope,
+      cap: body.capability,
+      client_id: m.id,
+      ...(subject ? { act: { sub: m.id }, roles: subject.roles, email: subject.email } : {}),
+    })
+      .setProtectedHeader({ alg: "RS256", kid, typ: "at+jwt" })
+      .setIssuer(issuer)
+      .setAudience(chosen.id)
+      .setSubject(subject?.sub ?? m.id)
+      .setJti(secret(16))
+      .setIssuedAt()
+      .setExpirationTime(`${TOKEN_SECONDS}s`);
+    const accessToken = await jwt.sign(key);
+    await audit(db, {
+      actor: subject ? subject.email : `system:${m.id}`,
+      action: "broker.token",
+      target: chosen.id,
+      details: { capability: body.capability, via: m.id },
+    });
+    reply.header("cache-control", "no-store");
+    return {
+      access_token: accessToken,
+      token_type: "Bearer",
+      expires_in: TOKEN_SECONDS,
+      scope: chosen.scope,
+      ...(subject ? { issued_token_type: ACCESS_TOKEN_TYPE } : {}),
+      provider: chosen,
+    };
+  });
+
+  /** For administrators: who provides what each system uses. */
+  return {
+    async resolution(m: Manifest) {
+      return Promise.all(
+        (m.requires ?? []).map(async (r) => ({
+          capability: r.capability,
+          providers: (await providersOf(r.capability, m.id)).map((p) => p.id),
+        })),
+      );
+    },
+  };
+}

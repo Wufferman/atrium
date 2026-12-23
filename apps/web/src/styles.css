@@ -659,3 +659,6 @@ a.chip:hover {
   flex-direction: column;
   min-height: 0;
 }
+.spaced {
+  margin-right: 10px;
+}
