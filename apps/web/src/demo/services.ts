@@ -312,19 +312,41 @@ const TOOL_OUTPUT: Record<string, unknown> = {
   },
 };
 
-export function simulateRun(steps: { type: string; tool?: string }[], trigger: string) {
+const SAMPLE_EVENTS: Record<string, unknown> = {
+  "fathom.cve.matched@1": {
+    id: "e-81f2",
+    type: "fathom.cve.matched@1",
+    source: "fathom",
+    subject: "openssl",
+    time: ago(4),
+    data: {
+      cve: "CVE-2026-31337",
+      severity: "critical",
+      component: "openssl",
+      version: "3.0.13",
+      score: 9.8,
+    },
+  },
+};
+
+export function simulateRun(steps: { type: string; tool?: string }[], trigger: string, event?: string) {
   return {
     id: `r${Date.now()}`,
     startedAt: new Date().toISOString(),
     status: "succeeded",
     trigger,
-    log: steps.map((s, i) => ({
-      step: i,
-      type: s.type,
-      status: "ok",
-      ms: 20 + ((i * 37) % 90),
-      output: (s.tool && TOOL_OUTPUT[s.tool]) ?? SAMPLE_OUTPUT[s.type],
-    })),
+    log: [
+      ...(event && SAMPLE_EVENTS[event]
+        ? [{ step: -1, type: "trigger", status: "ok", output: SAMPLE_EVENTS[event] }]
+        : []),
+      ...steps.map((s, i) => ({
+        step: i,
+        type: s.type,
+        status: "ok",
+        ms: 20 + ((i * 37) % 90),
+        output: (s.tool && TOOL_OUTPUT[s.tool]) ?? SAMPLE_OUTPUT[s.type],
+      })),
+    ],
   };
 }
 

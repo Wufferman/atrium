@@ -169,8 +169,9 @@ describe("automations", () => {
     });
     const r = await adminJson(`/api/admin/automations/${id}/run`, { event: { data: { x: 7 } } });
     expect(r.status).toBe("failed");
-    expect(r.log[0]).toMatchObject({ status: "ok", output: { result: 7 } });
-    expect(r.log[1]).toMatchObject({ status: "failed" });
+    expect(r.log[0]).toMatchObject({ type: "trigger", output: { data: { x: 7 } } });
+    expect(r.log[1]).toMatchObject({ step: 0, status: "ok", output: { result: 7 } });
+    expect(r.log[2]).toMatchObject({ step: 1, status: "failed" });
   });
 
   it("refuses unknown step types and capabilities, naming the problem", async () => {

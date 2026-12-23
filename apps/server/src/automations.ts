@@ -298,6 +298,8 @@ export function registerAutomations(
     } else {
       times.push(Date.now());
       recent.set(id, times);
+      // The trigger's data, so the editor can show real values and preview placeholders.
+      if (trigger.event) log.push({ step: -1, type: "trigger", status: "ok", output: trigger.event });
       const creator = await db
         .selectFrom("users")
         .select(["id", "email", "name", "disabled_at"])

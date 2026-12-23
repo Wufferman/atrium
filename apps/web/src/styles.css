@@ -1205,3 +1205,195 @@ textarea.code {
   font-size: 12px;
   color: var(--muted);
 }
+
+/* Automation data: chips, hover previews, drop targets */
+.data-out {
+  border-top: 1px dashed var(--line);
+  padding-top: 8px;
+  display: grid;
+  gap: 6px;
+}
+.data-out-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.value-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: flex-start;
+}
+.value-tree .value-tree {
+  flex-basis: 100%;
+  padding-left: 18px;
+  margin-top: 4px;
+}
+.value-tree > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.tree-toggle {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.data-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  cursor: grab;
+  user-select: none;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.data-chip:active {
+  cursor: grabbing;
+}
+.data-chip-kind {
+  color: var(--muted);
+  font-size: 10px;
+}
+.data-pop {
+  display: none;
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  top: calc(100% + 6px);
+  width: max-content;
+  max-width: 380px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #0f1422;
+  color: #e9ecef;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+  cursor: default;
+}
+.data-chip:hover > .data-pop,
+.data-chip:focus-visible > .data-pop {
+  display: grid;
+  gap: 6px;
+}
+body.dragging-data .data-pop {
+  display: none !important;
+}
+.data-pop pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.data-pop-path {
+  color: #9ec5fe;
+}
+.data-pop .faint {
+  color: #adb5bd;
+  font-family: system-ui, sans-serif;
+}
+.drop-field {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.drop-field > input,
+.drop-field > textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+body.dragging-data .flow-card .drop-field > input,
+body.dragging-data .flow-card .drop-field > textarea {
+  outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+.drop-field.over > input,
+.drop-field.over > textarea {
+  outline: 2px solid var(--accent) !important;
+  background: var(--accent-soft);
+}
+.resolved {
+  /* Floats over what is below, so showing it never moves the layout (and drop targets) around. */
+  display: none;
+  position: absolute;
+  z-index: 25;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  padding: 5px 9px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drop-field:hover > .resolved,
+.drop-field:focus-within > .resolved,
+.drop-field.over > .resolved {
+  display: block;
+}
+.resolved code {
+  color: #2b8a3e;
+}
+.resolved.warn code,
+.resolved.warn {
+  color: #c2410c;
+}
+.resolved-arrow {
+  margin-right: 4px;
+}
+.drop-zone {
+  position: relative;
+  border-radius: 8px;
+  padding: 2px;
+}
+/* Covers the "+ Add" row while dragging, so it never moves the layout. */
+.drop-hint {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--panel);
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 12px;
+  color: var(--accent);
+  padding: 6px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 8px;
+}
+body.dragging-data .drop-zone .drop-hint {
+  display: block;
+}
+.drop-zone.over .drop-hint {
+  background: var(--accent-soft);
+  border-style: solid;
+}

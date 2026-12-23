@@ -2,6 +2,15 @@ import { Fragment, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";
 import { ErrorBox, PageHead, useAction, useLoad, when } from "../ui.js";
+import {
+  DataOut,
+  DropZone,
+  nameFor,
+  RunContextProvider,
+  TArea,
+  TInput,
+  type RunContext,
+} from "./automation-data.js";
 
 type Severity = "info" | "low" | "medium" | "high" | "critical";
 type Trigger =
@@ -196,34 +205,43 @@ function KeyValues({
   const set = (i: number, k: string, v: string) =>
     onChange(Object.fromEntries(rows.map((r, j) => (j === i ? [k, v] : r))));
   return (
-    <div className="kv">
-      {rows.map(([k, v], i) => (
-        <div className="kv-row" key={i}>
-          <input
-            value={k}
-            placeholder={keyHint}
-            onChange={(e) => set(i, e.target.value, v)}
-            aria-label="Name"
-          />
-          <input
-            value={v}
-            placeholder="value or {{placeholder}}"
-            onChange={(e) => set(i, k, e.target.value)}
-            aria-label="Value"
-          />
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => onChange(Object.fromEntries(rows.filter((_, j) => j !== i)))}
-          >
-            ✕
-          </button>
-        </div>
-      ))}
-      <button type="button" className="link-button" onClick={() => onChange({ ...value, "": "" })}>
-        + Add
-      </button>
-    </div>
+    <DropZone
+      hint="Drop a value here to add it"
+      onDropPath={(path) => {
+        let key = nameFor(path);
+        while (key in value) key += "_";
+        onChange({ ...value, [key]: `{{${path}}}` });
+      }}
+    >
+      <div className="kv">
+        {rows.map(([k, v], i) => (
+          <div className="kv-row" key={i}>
+            <input
+              value={k}
+              placeholder={keyHint}
+              onChange={(e) => set(i, e.target.value, v)}
+              aria-label="Name"
+            />
+            <TInput
+              value={v}
+              placeholder="value, or drop data here"
+              onChange={(x) => set(i, k, x)}
+              aria-label="Value"
+            />
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => onChange(Object.fromEntries(rows.filter((_, j) => j !== i)))}
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+        <button type="button" className="link-button" onClick={() => onChange({ ...value, "": "" })}>
+          + Add
+        </button>
+      </div>
+    </DropZone>
   );
 }
 
@@ -232,11 +250,7 @@ function StepFields({ step, set, catalog }: { step: Step; set: (s: Step) => void
     case "condition":
       return (
         <div className="row-fields">
-          <input
-            value={step.left}
-            onChange={(e) => set({ ...step, left: e.target.value })}
-            aria-label="Value to check"
-          />
+          <TInput value={step.left} onChange={(left) => set({ ...step, left })} aria-label="Value to check" />
           <select
             value={step.op}
             onChange={(e) => set({ ...step, op: e.target.value })}
@@ -251,9 +265,9 @@ function StepFields({ step, set, catalog }: { step: Step; set: (s: Step) => void
             <option value="missing">is empty</option>
           </select>
           {step.op !== "exists" && step.op !== "missing" && (
-            <input
+            <TInput
               value={step.right ?? ""}
-              onChange={(e) => set({ ...step, right: e.target.value })}
+              onChange={(right) => set({ ...step, right })}
               aria-label="Compare with"
             />
           )}
@@ -264,17 +278,16 @@ function StepFields({ step, set, catalog }: { step: Step; set: (s: Step) => void
       const sys = catalog?.roles.find((r) => r.system === step.audience?.system);
       return (
         <div className="stack tight">
-          <input
-            placeholder="Title, such as Critical CVE in {{event.data.component}}"
+          <TInput
+            placeholder="Title: type, or drop data here"
             value={step.title}
-            onChange={(e) => set({ ...step, title: e.target.value })}
+            onChange={(title) => set({ ...step, title })}
             aria-label="Title"
           />
-          <textarea
-            rows={2}
+          <TArea
             placeholder="Text (optional)"
             value={step.body ?? ""}
-            onChange={(e) => set({ ...step, body: e.target.value })}
+            onChange={(body) => set({ ...step, body })}
             aria-label="Text"
           />
           <div className="row-fields">
@@ -538,6 +551,29 @@ export function AutomationEditor({ id }: { id: string }) {
       navigate("/admin/automations");
     });
   const t = draft.trigger;
+  // What the editor knows of the data: the last "Run now", else the latest run, else the sample event.
+  const known = lastTest?.log ?? data?.runs[0]?.log;
+  let sampleEvent: unknown;
+  try {
+    sampleEvent =
+      t.type === "event"
+        ? { type: t.event, source: t.source ?? "", ...(JSON.parse(sample) as object) }
+        : null;
+  } catch {
+    sampleEvent = undefined;
+  }
+  const outputs = draft.steps.map(
+    (_, i) => known?.find((l) => l.step === i && l.status !== "failed")?.output,
+  );
+  const runContext: RunContext | null =
+    known || sampleEvent
+      ? {
+          event: known?.find((l) => l.type === "trigger")?.output ?? sampleEvent ?? null,
+          steps: outputs,
+          automation: { name: draft.name },
+          now: new Date().toISOString(),
+        }
+      : null;
   const sources = catalog?.events.filter((e) => t.type === "event" && e.type === t.event) ?? [];
 
   return (
@@ -572,220 +608,225 @@ export function AutomationEditor({ id }: { id: string }) {
           </button>
         )}
       </div>
-      <div className="flow-layout">
-        <div className="flow">
-          <div className="flow-card trigger">
-            <div className="flow-head">
-              <span className="step-icon">⚡</span> Trigger
-            </div>
-            <div className="row-fields">
-              <select
-                value={t.type}
-                aria-label="Trigger"
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    trigger:
-                      e.target.value === "event"
-                        ? { type: "event", event: "" }
-                        : e.target.value === "schedule"
-                          ? { type: "schedule", minutes: 60 }
-                          : { type: "manual" },
-                  })
-                }
-              >
-                <option value="event">When an event happens</option>
-                <option value="schedule">On a schedule</option>
-                <option value="manual">Only when run by hand</option>
-              </select>
-              {t.type === "event" && (
-                <>
-                  <select
-                    value={t.event}
-                    onChange={(e) =>
-                      setDraft({ ...draft, trigger: { type: "event", event: e.target.value } })
-                    }
-                    aria-label="Event"
-                  >
-                    <option value="">Choose an event…</option>
-                    {[...new Set(catalog?.events.map((e) => e.type))].map((type) => (
-                      <option key={type}>{type}</option>
-                    ))}
-                  </select>
-                  {sources.length > 1 && (
+      <RunContextProvider value={runContext}>
+        <div className="flow-layout">
+          <div className="flow">
+            <div className="flow-card trigger">
+              <div className="flow-head">
+                <span className="step-icon">⚡</span> Trigger
+              </div>
+              <div className="row-fields">
+                <select
+                  value={t.type}
+                  aria-label="Trigger"
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      trigger:
+                        e.target.value === "event"
+                          ? { type: "event", event: "" }
+                          : e.target.value === "schedule"
+                            ? { type: "schedule", minutes: 60 }
+                            : { type: "manual" },
+                    })
+                  }
+                >
+                  <option value="event">When an event happens</option>
+                  <option value="schedule">On a schedule</option>
+                  <option value="manual">Only when run by hand</option>
+                </select>
+                {t.type === "event" && (
+                  <>
                     <select
-                      value={t.source ?? ""}
+                      value={t.event}
                       onChange={(e) =>
-                        setDraft({ ...draft, trigger: { ...t, source: e.target.value || undefined } })
+                        setDraft({ ...draft, trigger: { type: "event", event: e.target.value } })
                       }
-                      aria-label="From"
+                      aria-label="Event"
                     >
-                      <option value="">from any system</option>
-                      {sources.map((s) => (
-                        <option key={s.source} value={s.source}>
-                          from {s.sourceName}
-                        </option>
+                      <option value="">Choose an event…</option>
+                      {[...new Set(catalog?.events.map((e) => e.type))].map((type) => (
+                        <option key={type}>{type}</option>
                       ))}
                     </select>
-                  )}
-                </>
-              )}
-              {t.type === "schedule" && (
-                <select
-                  value={t.minutes}
-                  onChange={(e) =>
-                    setDraft({ ...draft, trigger: { type: "schedule", minutes: Number(e.target.value) } })
-                  }
-                  aria-label="How often"
-                >
-                  {[5, 15, 30, 60, 360, 720, 1440, 10080].map((m) => (
-                    <option key={m} value={m}>
-                      {m < 60
-                        ? `every ${m} minutes`
-                        : m < 1440
-                          ? `every ${m / 60} hours`
-                          : m === 1440
-                            ? "every day"
-                            : "every week"}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          </div>
-          {draft.steps.map((s, i) => (
-            <Fragment key={i}>
-              <AddStep onAdd={(type) => insert(i, type)} />
-              <div className={`flow-card ${s.type}`}>
-                <div className="flow-head">
-                  <span className="step-icon">{STEP_META[s.type].icon}</span> {STEP_META[s.type].label}
-                  <span className="faint small">step {i}</span>
-                  <span className="flow-actions">
-                    <button
-                      type="button"
-                      className="link-button"
-                      disabled={i === 0}
-                      onClick={() => move(i, -1)}
-                      aria-label="Move up"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className="link-button"
-                      disabled={i === draft.steps.length - 1}
-                      onClick={() => move(i, 1)}
-                      aria-label="Move down"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })}
-                      aria-label="Remove step"
-                    >
-                      ✕
-                    </button>
-                  </span>
-                </div>
-                <StepFields step={s} set={(x) => setStep(i, x)} catalog={catalog ?? undefined} />
-                {lastTest?.log.find((l) => l.step === i) && (
-                  <LogLine entry={lastTest.log.find((l) => l.step === i)!} />
+                    {sources.length > 1 && (
+                      <select
+                        value={t.source ?? ""}
+                        onChange={(e) =>
+                          setDraft({ ...draft, trigger: { ...t, source: e.target.value || undefined } })
+                        }
+                        aria-label="From"
+                      >
+                        <option value="">from any system</option>
+                        {sources.map((s) => (
+                          <option key={s.source} value={s.source}>
+                            from {s.sourceName}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </>
+                )}
+                {t.type === "schedule" && (
+                  <select
+                    value={t.minutes}
+                    onChange={(e) =>
+                      setDraft({ ...draft, trigger: { type: "schedule", minutes: Number(e.target.value) } })
+                    }
+                    aria-label="How often"
+                  >
+                    {[5, 15, 30, 60, 360, 720, 1440, 10080].map((m) => (
+                      <option key={m} value={m}>
+                        {m < 60
+                          ? `every ${m} minutes`
+                          : m < 1440
+                            ? `every ${m / 60} hours`
+                            : m === 1440
+                              ? "every day"
+                              : "every week"}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </div>
-            </Fragment>
-          ))}
-          <AddStep onAdd={(type) => insert(draft.steps.length, type)} />
-        </div>
-        <aside className="flow-side">
-          <div className="panel">
-            <h2>Placeholders</h2>
-            <p className="faint small">
-              Put these in any text field. A field that is only a placeholder keeps the value as it is.
-            </p>
-            <ul className="placeholders">
-              <li>
-                <code>{"{{event.data.…}}"}</code> what the event says
-              </li>
-              <li>
-                <code>{"{{event.source}}"}</code>, <code>{"{{event.type}}"}</code>,{" "}
-                <code>{"{{event.subject}}"}</code>
-              </li>
-              <li>
-                <code>{"{{steps.0.…}}"}</code> output of step 0, and so on
-              </li>
-              <li>
-                <code>{"{{steps.N.result.…}}"}</code> what a code step returned
-              </li>
-              <li>
-                <code>{"{{steps.N.json.…}}"}</code> a tool's answer, as JSON
-              </li>
-              <li>
-                <code>{"{{now}}"}</code>, <code>{"{{automation.name}}"}</code>
-              </li>
-            </ul>
-          </div>
-          {!isNew && (
-            <div className="panel">
-              <h2>Try it</h2>
-              {t.type === "event" && (
-                <>
-                  <p className="faint small">A sample event to run with. Saving happens first.</p>
-                  <textarea
-                    className="code"
-                    rows={5}
-                    value={sample}
-                    onChange={(e) => setSample(e.target.value)}
-                    aria-label="Sample event"
-                  />
-                </>
-              )}
-              <button onClick={() => void test()} disabled={act.busy}>
-                Run now
-              </button>
-              {lastTest && (
-                <p>
-                  <span className={`badge ${RUN_BADGE[lastTest.status]}`}>{lastTest.status}</span>{" "}
-                  <span className="faint small">each step's result is shown under it</span>
-                </p>
+              {t.type === "event" ? (
+                <DataOut
+                  title="Event data"
+                  path="event"
+                  value={runContext?.event ?? undefined}
+                  empty="Run it once, or give a sample event, to see the event's data here."
+                />
+              ) : (
+                <DataOut title="Run data" path="automation" value={{ name: draft.name }} empty="" />
               )}
             </div>
-          )}
-          {!isNew && (
-            <div className="panel flush">
-              <h2 className="pad">Runs</h2>
-              {!data?.runs.length && <p className="muted empty">Not run yet.</p>}
-              {data?.runs.map((r) => (
-                <div key={r.id} className="run">
-                  <button className="run-head" onClick={() => setOpenRun(openRun === r.id ? null : r.id)}>
-                    <span className={`badge ${RUN_BADGE[r.status]}`}>{r.status}</span>
-                    <span className="grow">{r.trigger}</span>
-                    <span className="faint small">{when(r.startedAt)}</span>
-                  </button>
-                  {openRun === r.id && (
-                    <div className="run-log">
-                      {r.log.map((l, i) => (
-                        <LogLine key={i} entry={l} />
-                      ))}
-                    </div>
+            {draft.steps.map((s, i) => (
+              <Fragment key={i}>
+                <AddStep onAdd={(type) => insert(i, type)} />
+                <div className={`flow-card ${s.type}`}>
+                  <div className="flow-head">
+                    <span className="step-icon">{STEP_META[s.type].icon}</span> {STEP_META[s.type].label}
+                    <span className="faint small">step {i}</span>
+                    <span className="flow-actions">
+                      <button
+                        type="button"
+                        className="link-button"
+                        disabled={i === 0}
+                        onClick={() => move(i, -1)}
+                        aria-label="Move up"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="link-button"
+                        disabled={i === draft.steps.length - 1}
+                        onClick={() => move(i, 1)}
+                        aria-label="Move down"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })}
+                        aria-label="Remove step"
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  </div>
+                  <StepFields step={s} set={(x) => setStep(i, x)} catalog={catalog ?? undefined} />
+                  {known?.find((l) => l.step === i) && (
+                    <LogLine entry={known.find((l) => l.step === i)!} brief />
                   )}
+                  <DataOut
+                    title={`Output of step ${i}`}
+                    path={`steps.${i}`}
+                    value={outputs[i]}
+                    empty="Run it to see what this step gives; then drag its values into later steps."
+                  />
                 </div>
-              ))}
+              </Fragment>
+            ))}
+            <AddStep onAdd={(type) => insert(draft.steps.length, type)} />
+          </div>
+          <aside className="flow-side">
+            <div className="panel">
+              <h2>Using data</h2>
+              <p className="faint small">
+                Each card shows the data it gives, from the last run. Hover a value to see it; drag it into
+                any field of a later step, or onto a list of parameters to add it. Under each field you see
+                what it will become.
+              </p>
+              <p className="faint small">
+                Typing works too: <code>{"{{event.data.…}}"}</code>, <code>{"{{steps.0.…}}"}</code>,{" "}
+                <code>{"{{now}}"}</code>. A field that is only one placeholder keeps the value as it is (a
+                list stays a list).
+              </p>
             </div>
-          )}
-        </aside>
-      </div>
+            {!isNew && (
+              <div className="panel">
+                <h2>Try it</h2>
+                {t.type === "event" && (
+                  <>
+                    <p className="faint small">A sample event to run with. Saving happens first.</p>
+                    <textarea
+                      className="code"
+                      rows={5}
+                      value={sample}
+                      onChange={(e) => setSample(e.target.value)}
+                      aria-label="Sample event"
+                    />
+                  </>
+                )}
+                <button onClick={() => void test()} disabled={act.busy}>
+                  Run now
+                </button>
+                {lastTest && (
+                  <p>
+                    <span className={`badge ${RUN_BADGE[lastTest.status]}`}>{lastTest.status}</span>{" "}
+                    <span className="faint small">each step's result is shown under it</span>
+                  </p>
+                )}
+              </div>
+            )}
+            {!isNew && (
+              <div className="panel flush">
+                <h2 className="pad">Runs</h2>
+                {!data?.runs.length && <p className="muted empty">Not run yet.</p>}
+                {data?.runs.map((r) => (
+                  <div key={r.id} className="run">
+                    <button className="run-head" onClick={() => setOpenRun(openRun === r.id ? null : r.id)}>
+                      <span className={`badge ${RUN_BADGE[r.status]}`}>{r.status}</span>
+                      <span className="grow">{r.trigger}</span>
+                      <span className="faint small">{when(r.startedAt)}</span>
+                    </button>
+                    {openRun === r.id && (
+                      <div className="run-log">
+                        {r.log.map((l, i) => (
+                          <LogLine key={i} entry={l} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </aside>
+        </div>
+      </RunContextProvider>
     </>
   );
 }
 
-function LogLine({ entry }: { entry: LogEntry }) {
-  const output = entry.output === undefined ? "" : JSON.stringify(entry.output);
+function LogLine({ entry, brief }: { entry: LogEntry; brief?: boolean }) {
+  const output = brief || entry.output === undefined ? "" : JSON.stringify(entry.output);
   return (
     <div className={`log-line ${entry.status}`}>
       <strong>
-        {entry.step >= 0 ? `Step ${entry.step}` : "Limit"}: {entry.status}
+        {entry.step >= 0 ? `Step ${entry.step}` : entry.type === "trigger" ? "Trigger" : "Limit"}:{" "}
+        {entry.status}
       </strong>
       {entry.ms !== undefined && <span className="faint"> · {entry.ms} ms</span>}
       {entry.error && <div className="log-error">{entry.error}</div>}

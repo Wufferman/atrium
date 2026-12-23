@@ -521,6 +521,7 @@ export async function handle(method: string, path: string, body?: unknown): Prom
                 a.trigger.type === "event"
                   ? `${a.trigger.event} from ${a.trigger.source ?? "a system"}`
                   : "schedule",
+                a.trigger.type === "event" ? a.trigger.event : undefined,
               ),
               startedAt: a.lastRunAt,
             },
@@ -538,7 +539,11 @@ export async function handle(method: string, path: string, body?: unknown): Prom
         return ok({ ok: true });
       }
       if (method === "POST" && one[2]) {
-        const r = services.simulateRun(a.steps, "run by admin@example.com");
+        const r = services.simulateRun(
+          a.steps,
+          "run by admin@example.com",
+          a.trigger.type === "event" ? a.trigger.event : undefined,
+        );
         runs.unshift(r);
         a.lastRunAt = r.startedAt;
         a.lastStatus = r.status;

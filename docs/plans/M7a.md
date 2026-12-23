@@ -21,6 +21,11 @@ Atrium offers, so they work with every system without code for any of them.
   placeholder keeps the value's type.
 - **Runs:** each run logs every step's status, time and output (last 100 runs kept). "Run now" with a sample event
   shows each step's result under it in the editor.
+- **Data you can see and drag:** each run records the event that started it. In the editor, the trigger card and
+  every step card show their data from the last run (or from the sample event) as chips. Hovering a chip shows its
+  value. Dragging a chip into any field inserts its placeholder where it is dropped, and dropping it on a list of
+  parameters adds a named row. Hovering or focusing a field shows what its placeholders turn into, and warns when one
+  is not in the last run.
 - **Editor:** a vertical flow of cards (trigger, then steps) with "+" between them to insert a step, reorder and
   remove; dropdowns come from what is connected (events systems emit, capabilities with providers, the editor's own
   MCP tools, systems' roles).
