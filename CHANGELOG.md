@@ -7,6 +7,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Usability pass: clear keyboard focus rings, hover feedback on buttons (red for dangerous ones), rows and cards;
+  home cards open their system; table rows reachable by keyboard; browser tabs named after their page; checkboxes
+  beside their labels; forms, banner and spacing that fit a phone; link buttons no longer near-invisible on panels.
 - A system without `ui.nav` has no pages: it is left out of the sidebar and of `frame-src`.
 - M12: external systems: products such as Gitea or Grafana that cannot connect themselves, described by an
   administrator, in the sidebar, status page and sign-in (docs/EXTERNAL-SYSTEMS.md).

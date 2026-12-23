@@ -49,13 +49,36 @@ export function HomePage({ user, systems }: { user: User; systems: ShellSystem[]
         <div className="cards">
           {systems.map((s) => (
             <div className="card" key={s.id}>
-              <div className="sys">
-                <SystemIcon id={s.id} name={s.name} />
-                <div>
-                  <div className="sys-name">{s.name}</div>
-                  <div className="faint">{s.roles.length ? s.roles.join(", ") : "open to everyone"}</div>
-                </div>
-              </div>
+              {(() => {
+                const head = (
+                  <>
+                    <SystemIcon id={s.id} name={s.name} />
+                    <div>
+                      <div className="sys-name">
+                        {s.name}
+                        {s.pages[0] && (
+                          <span className="open-hint" aria-hidden>
+                            {s.embed === "link" ? "↗" : "→"}
+                          </span>
+                        )}
+                      </div>
+                      <div className="faint">{s.roles.length ? s.roles.join(", ") : "open to everyone"}</div>
+                    </div>
+                  </>
+                );
+                // The head opens the system's first page, the way its logo and name suggest.
+                const first = s.pages[0];
+                if (!first) return <div className="sys">{head}</div>;
+                return s.embed === "link" ? (
+                  <a className="sys card-open" href={first.url} target="_blank" rel="noreferrer">
+                    {head}
+                  </a>
+                ) : (
+                  <Link className="sys card-open" to={appPath(s, first.path)}>
+                    {head}
+                  </Link>
+                );
+              })()}
               {s.description && <p>{s.description}</p>}
               <div className="chips">
                 {s.pages.map((p) => (

@@ -212,6 +212,7 @@ tr.clickable:hover td {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 18px;
+  align-items: start;
 }
 dl.facts {
   display: grid;
@@ -302,17 +303,22 @@ button,
   padding: 7px 14px;
   cursor: pointer;
 }
-button:hover {
+button:hover:not(:disabled) {
   border-color: #cfd4dd;
-  background: #fafbfc;
+  background: #f3f5f8;
+}
+button.danger:hover:not(:disabled) {
+  background: var(--bad-soft);
+  border-color: color-mix(in srgb, var(--bad) 35%, white);
 }
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
 }
-button.primary:hover {
+button.primary:hover:not(:disabled) {
   background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 button.danger {
   color: var(--bad);
@@ -321,6 +327,13 @@ button.link {
   border: 0;
   background: none;
   padding: 0;
+  color: var(--accent);
+}
+button.link:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+.sidebar button.link {
   color: var(--sidebar-text);
 }
 button:disabled {
@@ -344,9 +357,24 @@ select {
 }
 input:focus,
 select:focus,
-button:focus-visible {
-  outline: 2px solid var(--accent-soft);
+textarea:focus {
+  outline: none;
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+/* Keyboard focus: a clear ring on everything that can be focused (mouse clicks show none). */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+.sidebar :focus-visible {
+  outline-color: var(--sidebar-strong);
+  outline-offset: -2px;
 }
 label {
   display: block;
@@ -360,10 +388,11 @@ label > select {
 }
 .inline-form {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
-.inline-form input {
-  flex: 1;
+.inline-form input:not([type="checkbox"], [type="radio"]) {
+  flex: 1 1 200px;
 }
 .error-box {
   background: var(--bad-soft);
@@ -1603,4 +1632,114 @@ button.nav-link {
 .external-actions {
   display: flex;
   gap: 8px;
+}
+
+/* Usability pass: hover feedback, clickable cards, small screens. */
+button,
+.button,
+.nav-link,
+.nav-sub,
+.chip,
+.card,
+.person-row,
+.notification,
+td {
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease,
+    box-shadow 0.12s ease,
+    transform 0.12s ease;
+}
+tr.clickable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+tr.clickable:focus-visible td,
+tr.clickable:hover td {
+  background: #f5f7ff;
+}
+.notification:hover,
+.person-row:hover:not(.active) {
+  background: #f3f5f8;
+}
+a.chip:hover {
+  background: var(--accent-soft);
+}
+/* A home card opens its system from its head; the whole card responds. */
+.card:has(.card-open:hover) {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  box-shadow:
+    0 4px 12px rgb(16 24 40 / 0.08),
+    0 1px 3px rgb(16 24 40 / 0.06);
+  transform: translateY(-1px);
+}
+a.card-open {
+  color: inherit;
+}
+a.card-open:hover {
+  text-decoration: none;
+}
+a.card-open:hover .sys-name {
+  color: var(--accent);
+}
+.sys-name .open-hint {
+  opacity: 0;
+  margin-left: 4px;
+  transition: opacity 0.12s ease;
+}
+a.card-open:hover .open-hint,
+a.card-open:focus-visible .open-hint {
+  opacity: 1;
+}
+@media (max-width: 760px) {
+  .main:not(.framed) {
+    padding: 18px 16px 40px;
+  }
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .demo-banner {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+  }
+  .demo-banner .long {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+  .card:has(.card-open:hover) {
+    transform: none;
+  }
+}
+a.row-link {
+  display: block;
+  color: var(--text);
+}
+a.row-link:hover {
+  color: var(--accent);
+  text-decoration: none;
+}
+/* Checkboxes and radios keep their own size (inputs are otherwise full width) and sit beside their label. */
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  margin: 0;
+  accent-color: var(--accent);
+}
+label:has(> input[type="checkbox"]),
+label:has(> input[type="radio"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.inline-form label:has(> input[type="checkbox"]) {
+  margin: 0;
 }

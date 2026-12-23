@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, isDemo } from "../api.js";
-import { navigate } from "../router.js";
+import { Link, navigate } from "../router.js";
 import type { SystemDetail, SystemView } from "../types.js";
 import { ExternalForm } from "./External.js";
 import { ErrorBox, PageHead, StatusBadge, SystemIcon, useAction, useLoad, when } from "../ui.js";
@@ -95,12 +95,22 @@ export function SystemsPage({ onChange }: { onChange: () => void }) {
             </thead>
             <tbody>
               {systems.map((s) => (
-                <tr key={s.id} className="clickable" onClick={() => navigate(`/admin/systems/${s.id}`)}>
+                <tr
+                  key={s.id}
+                  className="clickable"
+                  onClick={(e) => {
+                    // The name is a link of its own; the rest of the row opens the same page.
+                    if (!(e.target as HTMLElement).closest("a")) navigate(`/admin/systems/${s.id}`);
+                  }}
+                >
                   <td>
                     <div className="sys">
                       <SystemIcon id={s.id} name={s.name} />
                       <div>
-                        <div className="sys-name">{s.name}</div>
+                        {/* A real link: reachable by keyboard, and it opens in a new tab with a middle click. */}
+                        <Link className="sys-name row-link" to={`/admin/systems/${s.id}`}>
+                          {s.name}
+                        </Link>
                         <div className="faint">{s.baseUrl}</div>
                       </div>
                     </div>

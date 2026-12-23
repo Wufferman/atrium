@@ -51,7 +51,18 @@ export function EventsPage() {
           <tbody>
             {(data?.events ?? []).map((e) => (
               <Fragment key={e.id}>
-                <tr className="clickable" onClick={() => setOpen(open === e.id ? null : e.id)}>
+                <tr
+                  className="clickable"
+                  tabIndex={0}
+                  aria-expanded={open === e.id}
+                  onClick={() => setOpen(open === e.id ? null : e.id)}
+                  onKeyDown={(k) => {
+                    if (k.key === "Enter" || k.key === " ") {
+                      k.preventDefault();
+                      setOpen(open === e.id ? null : e.id);
+                    }
+                  }}
+                >
                   <td className="muted" title={e.time}>
                     {when(e.time)}
                   </td>

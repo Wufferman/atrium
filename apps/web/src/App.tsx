@@ -8,7 +8,7 @@ import { Link, match, navigate, usePath } from "./router.js";
 import type { Session, ShellSystem, SystemView } from "./types.js";
 import { SystemIcon } from "./ui.js";
 import { Icon, type IconName } from "./icons.js";
-import { Brand, loadBranding } from "./branding.js";
+import { Brand, loadBranding, useBranding } from "./branding.js";
 
 // Administration pages load when first opened: most people never see them.
 const EventsPage = lazy(() => import("./pages/Events.js").then((m) => ({ default: m.EventsPage })));
@@ -53,6 +53,19 @@ function NavLink({
 }
 
 const COLLAPSED_KEY = "atrium.sidebar.collapsed";
+
+const PAGE_TITLES: [string, string][] = [
+  ["/notifications", "Notifications"],
+  ["/status", "Status"],
+  ["/account", "Account"],
+  ["/admin/systems", "Systems"],
+  ["/admin/people", "People"],
+  ["/admin/tokens", "Connect tokens"],
+  ["/admin/events", "Events"],
+  ["/admin/automations", "Automations"],
+  ["/admin/audit", "Audit timeline"],
+  ["/admin/branding", "Branding"],
+];
 
 /** Where to go after signing in: back into a system's sign-in, if that is what sent the person here. */
 function nextAfterLogin(): string | null {
@@ -154,6 +167,23 @@ export function App() {
     void loadShell();
     if (session.user.isAdmin) void loadCounts();
   }, [session, loadShell, loadCounts]);
+  // Name each browser tab after what it shows, so several Atrium tabs can be told apart.
+  const brandName = useBranding().name;
+  useEffect(() => {
+    const app = path.match(/^\/apps\/([a-z][a-z0-9-]*)(\/.*)?$/);
+    let label: string | undefined;
+    if (app) {
+      const s = systems.find((x) => x.id === app[1]);
+      const page = s?.pages.find((p) => p.path === (app[2] ?? "/")) ?? s?.pages[0];
+      label = s ? (page && s.pages.length > 1 ? `${page.label} · ${s.name}` : s.name) : undefined;
+    } else if (path === "/search") {
+      const q = new URLSearchParams(window.location.search).get("q");
+      label = q ? `Search: ${q}` : "Search";
+    } else {
+      label = PAGE_TITLES.find(([prefix]) => (prefix === "/" ? path === "/" : path.startsWith(prefix)))?.[1];
+    }
+    document.title = label && path !== "/" ? `${label} · ${brandName}` : brandName;
+  }, [path, systems, brandName]);
 
   if (!session) return null;
   if (session.setupRequired) return <SetupPage onDone={loadSession} />;
@@ -217,7 +247,9 @@ export function App() {
     <div className={isDemo ? "app demo" : "app"}>
       {isDemo && (
         <div className="demo-banner">
-          Demo: this runs entirely in your browser with sample systems. Nothing is sent anywhere.{" "}
+          <span className="long">
+            Demo: this runs entirely in your browser with sample systems. Nothing is sent anywhere.{" "}
+          </span>
           <a href="https://github.com/wufferman/atrium">Source on GitHub</a> ·{" "}
           <button
             className="link"
