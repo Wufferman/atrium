@@ -12,7 +12,8 @@ was delivered.
 | M4        | Capability broker: provider lookup and short-lived scoped tokens; token verification in the SDK                                                     | Done    |
 | M5        | Event hub: signed CloudEvents, outbox, retries, dead letters                                                                                        | Done    |
 | M6        | Shared services: notify, search, audit timeline, status page                                                                                        | Done    |
-| M6a       | System logos from each system's icon or favicon; a clearer way to give people roles when there are many systems                                     | Planned |
+| M6a       | System logos from each system's icon or favicon; a clearer way to give people roles when there are many systems                                     | Done    |
+| M6b       | White label: an organisation's own name, logo, colours and favicon                                                                                  | Planned |
 | M7        | MCP gateway: one MCP server for every system's tools                                                                                                | Planned |
 | M8        | Docker image, compose with PostgreSQL, demo profile, deployment docs                                                                                | Planned |
 | M9        | Integrate Fathom and archlens by following INTEGRATING.md only                                                                                      | Planned |

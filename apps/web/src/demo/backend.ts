@@ -33,7 +33,7 @@ interface SystemRow {
 }
 
 interface State {
-  version: 3;
+  version: 4;
   people: Person[];
   totpEnabled: boolean;
   signedIn: boolean;
@@ -87,7 +87,7 @@ function canonical(v: unknown): string {
 function initial(): State {
   const s = SAMPLE_SYSTEMS;
   return {
-    version: 3,
+    version: 4,
     signedIn: true,
     totpEnabled: false,
     people: [
@@ -102,6 +102,16 @@ function initial(): State {
       ),
       person("p-mads", "Mads Holm", "mads@example.com", false, { fathom: ["auditor"] }, false),
       person("p-sara", "Sara Lind", "sara@example.com", false, { archlens: ["viewer"] }, false, true),
+      person(
+        "p-jonas",
+        "Jonas Kjær",
+        "jonas@example.com",
+        false,
+        { fathom: ["auditor"], archlens: ["viewer"] },
+        true,
+      ),
+      person("p-lea", "Lea Dahl", "lea@example.com", false, { fathom: ["risk-owner", "auditor"] }, true),
+      person("p-omar", "Omar Nasser", "omar@example.com", false, {}, false),
     ],
     systems: [
       {
@@ -211,7 +221,7 @@ function load(): State {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as State;
-      if (s.version === 3) return s;
+      if (s.version === 4) return s;
     }
   } catch {
     // fall through

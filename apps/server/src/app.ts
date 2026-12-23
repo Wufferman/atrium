@@ -18,6 +18,7 @@ import { registerShell } from "./shell.js";
 import { registerBroker } from "./broker.js";
 import { registerEvents } from "./events.js";
 import { registerServices } from "./services.js";
+import { registerLogos } from "./logos.js";
 import { HttpError } from "./util.js";
 
 export interface AppOptions {
@@ -103,6 +104,7 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     requireAdmin,
     fetch,
   });
+  registerLogos(app, registry, fetch);
   const services = registerServices(app, db, registry, {
     sign: broker.sign,
     providersOf: broker.providersOf,

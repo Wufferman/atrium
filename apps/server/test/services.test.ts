@@ -5,6 +5,7 @@ import { atriumSettings, verifyAtriumToken, type Manifest } from "@atrium/sdk";
 import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
+import { linkedIcons } from "../src/logos.js";
 import { answerConfirm, Browser, connect, freePort } from "./helpers.js";
 
 /**
@@ -49,6 +50,20 @@ async function serve(id: string, handle: (url: URL, auth: string) => Promise<[nu
     }
     if (url.pathname === "/.well-known/atrium.json") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(manifests[id]));
+      return;
+    }
+    if (id === "crm" && url.pathname === "/") {
+      res
+        .writeHead(200, { "content-type": "text/html" })
+        .end(
+          `<html><head><link rel="stylesheet" href="/a.css"><link rel=icon href="/static/logo.svg"></head></html>`,
+        );
+      return;
+    }
+    if (id === "crm" && url.pathname === "/static/logo.svg") {
+      res
+        .writeHead(200, { "content-type": "image/svg+xml" })
+        .end(`<svg xmlns="http://www.w3.org/2000/svg"/>`);
       return;
     }
     const [status, body] = await handle(url, req.headers.authorization ?? "");
@@ -107,6 +122,7 @@ beforeAll(async () => {
     ],
     requires: [{ capability: "notify@1" }],
     health: "/health",
+    icon: "https://elsewhere.example/logo.png",
   } as Manifest;
   const vaultUrl = await serve("vault", searchAs("vault"));
   manifests.vault = {
@@ -261,5 +277,27 @@ describe("status page", () => {
     const all = (await admin.json("/api/status")).body.systems;
     expect(all.find((s: any) => s.id === "crm")).toMatchObject({ status: "down", detail: "answered 503" });
     expect(all.find((s: any) => s.id === "vault")).toMatchObject({ monitored: false, status: null });
+  });
+});
+
+describe("logos", () => {
+  it("serves the icon a system's start page links to, from Atrium, and only from the system's own origin", async () => {
+    const res = await rita.go("/api/systems/crm/logo");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/svg+xml");
+    expect(res.headers.get("content-security-policy")).toContain("sandbox");
+    expect(await res.text()).toContain("<svg");
+    expect((await rita.go("/api/systems/vault/logo")).status).toBe(404);
+    expect((await new Browser(base).go("/api/systems/crm/logo")).status).toBe(401);
+  });
+
+  it("prefers SVG icons, then apple-touch-icon", () => {
+    const page = new URL("https://x.example/app/");
+    const html = `<link rel="shortcut icon" href="/favicon.png"><link href='touch.png' rel="apple-touch-icon"><link rel=icon type="image/svg+xml" href=/i.svg>`;
+    expect(linkedIcons(html, page).map((u) => u.href)).toEqual([
+      "https://x.example/i.svg",
+      "https://x.example/app/touch.png",
+      "https://x.example/favicon.png",
+    ]);
   });
 });

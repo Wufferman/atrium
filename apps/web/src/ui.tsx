@@ -1,11 +1,42 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { logoUrl } from "./api.js";
 import type { SystemView } from "./types.js";
 
 const COLORS = ["#3b5bdb", "#0c8599", "#6741d9", "#d9480f", "#2b8a3e", "#c2255c", "#1971c2", "#5f3dc4"];
 
-export function SystemIcon({ id, name, big }: { id: string; name: string; big?: boolean }) {
+/** Systems whose logo did not load in this visit, so they are not asked again. */
+const noLogo = new Set<string>();
+
+/**
+ * A system's logo (its declared icon or favicon, served by Atrium), or its initial on a colour of its own when it has
+ * none. `person` draws the initial only, for people.
+ */
+export function SystemIcon({
+  id,
+  name,
+  big,
+  person,
+}: {
+  id: string;
+  name: string;
+  big?: boolean;
+  person?: boolean;
+}) {
+  const [failed, setFailed] = useState(() => person || noLogo.has(id));
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  if (!failed)
+    return (
+      <img
+        className={`sys-icon logo${big ? " big" : ""}`}
+        src={logoUrl(id)}
+        alt=""
+        onError={() => {
+          noLogo.add(id);
+          setFailed(true);
+        }}
+      />
+    );
   return (
     <span
       className={`sys-icon${big ? " big" : ""}`}

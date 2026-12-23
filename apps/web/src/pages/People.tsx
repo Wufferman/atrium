@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { roleIdOf } from "@atrium/contract";
+import { labelText, roleIdOf } from "@atrium/contract";
 import { api } from "../api.js";
 import type { Person, SystemDetail, SystemView } from "../types.js";
 import { ErrorBox, PageHead, SystemIcon, useAction, useLoad } from "../ui.js";
@@ -7,7 +7,7 @@ import { ErrorBox, PageHead, SystemIcon, useAction, useLoad } from "../ui.js";
 interface SystemRoles {
   id: string;
   name: string;
-  roles: string[];
+  roles: { id: string; label: string }[];
 }
 
 async function loadAll() {
@@ -21,7 +21,14 @@ async function loadAll() {
       .map((s) => api.get<{ system: SystemDetail }>(`/api/admin/systems/${s.id}`)),
   );
   const roles: SystemRoles[] = details
-    .map(({ system: d }) => ({ id: d.id, name: d.name, roles: (d.approved?.roles ?? []).map(roleIdOf) }))
+    .map(({ system: d }) => ({
+      id: d.id,
+      name: d.name,
+      roles: (d.approved?.roles ?? []).map((r) => ({
+        id: roleIdOf(r),
+        label: typeof r === "string" ? r : r.label ? labelText(r.label) : r.id,
+      })),
+    }))
     .filter((s) => s.roles.length);
   return { users, roles };
 }
@@ -29,6 +36,8 @@ async function loadAll() {
 export function PeoplePage({ me }: { me: string }) {
   const { data, error, reload } = useLoad(loadAll);
   const [selected, setSelected] = useState<string>();
+  const [find, setFind] = useState("");
+  const [only, setOnly] = useState("");
   const [form, setForm] = useState({ name: "", email: "", isAdmin: false });
   const [secret, setSecret] = useState<{ who: string; password: string }>();
   const act = useAction();
@@ -58,7 +67,14 @@ export function PeoplePage({ me }: { me: string }) {
     });
   };
 
-  const person = data?.users.find((u) => u.id === selected);
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = (data?.users ?? []).filter(
+    (p) =>
+      words.every((w) => `${p.name} ${p.email}`.toLowerCase().includes(w)) &&
+      (!only ||
+        (only === "-" ? !Object.values(p.roles).some((r) => r.length) : (p.roles[only] ?? []).length > 0)),
+  );
+  const person = data?.users.find((u) => u.id === selected) ?? shown[0];
   return (
     <>
       <PageHead title="People" sub="Accounts, and what each person may do in each system." />
@@ -106,100 +122,136 @@ export function PeoplePage({ me }: { me: string }) {
         <ErrorBox error={act.error} />
       </div>
       <ErrorBox error={error} />
-      <div className="panel flush">
-        <table className="role-grid">
-          <thead>
-            <tr>
-              <th>Person</th>
+      <div className="people-layout">
+        <div className="panel flush people-list">
+          <div className="people-filters">
+            <input
+              type="search"
+              placeholder="Find a person"
+              aria-label="Find a person"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+            />
+            <select value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Filter by system">
+              <option value="">Everyone</option>
               {data?.roles.map((s) => (
-                <th key={s.id}>{s.name}</th>
+                <option key={s.id} value={s.id}>
+                  Has a role in {s.name}
+                </option>
               ))}
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data?.users.map((p) => (
-              <tr
+              <option value="-">No role anywhere</option>
+            </select>
+          </div>
+          {shown.map((p) => {
+            const access = (data?.roles ?? []).filter((s) => (p.roles[s.id] ?? []).length);
+            return (
+              <button
                 key={p.id}
-                className="clickable"
-                onClick={() => setSelected(p.id === selected ? undefined : p.id)}
+                className={`person-row${p.id === person?.id ? " active" : ""}`}
+                onClick={() => setSelected(p.id)}
               >
-                <td>
+                <SystemIcon id={p.id} name={p.name} person />
+                <div className="grow">
                   <div className="sys-name">
                     {p.name} {p.isAdmin && <span className="badge pending">Administrator</span>}{" "}
                     {p.disabled && <span className="badge disabled">Disabled</span>}
                   </div>
-                  <div className="faint">
-                    {p.email}
-                    {p.totpEnabled ? " · two-step on" : ""}
-                    {p.mustChangePassword ? " · has not signed in yet" : ""}
-                  </div>
-                </td>
-                {data.roles.map((s) => (
-                  <td key={s.id} onClick={(e) => e.stopPropagation()}>
-                    <div className="checks">
-                      {s.roles.map((r) => (
-                        <label key={r}>
-                          <input
-                            type="checkbox"
-                            checked={(p.roles[s.id] ?? []).includes(r)}
-                            onChange={() => toggleRole(p, s, r)}
-                            disabled={act.busy}
-                          />
-                          {r}
-                        </label>
-                      ))}
-                    </div>
-                  </td>
-                ))}
-                <td className="faint">{p.id === selected ? "▲" : "▼"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {person && (
-        <div className="panel">
-          <div className="sys" style={{ marginBottom: 12 }}>
-            <SystemIcon id={person.id} name={person.name} />
-            <div>
-              <div className="sys-name">{person.name}</div>
-              <div className="faint">{person.email}</div>
-            </div>
-          </div>
-          <div className="actions">
-            <button
-              onClick={() =>
-                post(`/api/admin/users/${person.id}/reset-password`, {}, (r) =>
-                  setSecret({ who: person.email, password: r.password! }),
-                )
-              }
-            >
-              Reset password
-            </button>
-            {person.totpEnabled && (
-              <button onClick={() => post(`/api/admin/users/${person.id}/reset-totp`)}>
-                Reset two-step verification
+                  <div className="faint">{p.email}</div>
+                </div>
+                <div
+                  className="access"
+                  title={access.map((s) => `${s.name}: ${p.roles[s.id]!.join(", ")}`).join("\n")}
+                >
+                  {access.map((s) => (
+                    <SystemIcon key={s.id} id={s.id} name={s.name} />
+                  ))}
+                  {!access.length && <span className="faint small">no roles</span>}
+                </div>
               </button>
-            )}
-            {person.id !== me && (
-              <button
-                onClick={() => post(`/api/admin/users/${person.id}/admin`, { isAdmin: !person.isAdmin })}
-              >
-                {person.isAdmin ? "Remove administrator" : "Make administrator"}
-              </button>
-            )}
-            {person.id !== me &&
-              (person.disabled ? (
-                <button onClick={() => post(`/api/admin/users/${person.id}/enable`)}>Enable</button>
-              ) : (
-                <button className="danger" onClick={() => post(`/api/admin/users/${person.id}/disable`)}>
-                  Disable
-                </button>
-              ))}
-          </div>
+            );
+          })}
+          {data && !shown.length && <p className="muted empty">Nobody matches.</p>}
         </div>
-      )}
+        {person && (
+          <div className="panel person-detail">
+            <div className="sys" style={{ marginBottom: 12 }}>
+              <SystemIcon id={person.id} name={person.name} person big />
+              <div>
+                <div className="sys-name">{person.name}</div>
+                <div className="faint">
+                  {person.email}
+                  {person.totpEnabled ? " · two-step on" : ""}
+                  {person.mustChangePassword ? " · has not signed in yet" : ""}
+                </div>
+              </div>
+            </div>
+            <div className="actions">
+              <button
+                onClick={() =>
+                  post(`/api/admin/users/${person.id}/reset-password`, {}, (r) =>
+                    setSecret({ who: person.email, password: r.password! }),
+                  )
+                }
+              >
+                Reset password
+              </button>
+              {person.totpEnabled && (
+                <button onClick={() => post(`/api/admin/users/${person.id}/reset-totp`)}>
+                  Reset two-step verification
+                </button>
+              )}
+              {person.id !== me && (
+                <button
+                  onClick={() => post(`/api/admin/users/${person.id}/admin`, { isAdmin: !person.isAdmin })}
+                >
+                  {person.isAdmin ? "Remove administrator" : "Make administrator"}
+                </button>
+              )}
+              {person.id !== me &&
+                (person.disabled ? (
+                  <button onClick={() => post(`/api/admin/users/${person.id}/enable`)}>Enable</button>
+                ) : (
+                  <button className="danger" onClick={() => post(`/api/admin/users/${person.id}/disable`)}>
+                    Disable
+                  </button>
+                ))}
+            </div>
+            <h2 className="access-head">Access</h2>
+            <p className="faint">
+              Click a role to give or take it. Systems without roles are open to everyone.
+            </p>
+            {data?.roles.map((s) => {
+              const has = person.roles[s.id] ?? [];
+              return (
+                <div className="access-system" key={s.id}>
+                  <div className="with-icon">
+                    <SystemIcon id={s.id} name={s.name} />
+                    <div>
+                      <div className="sys-name">{s.name}</div>
+                      <div className="faint small">
+                        {has.length ? `${has.length} of ${s.roles.length} roles` : "No access"}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="role-chips">
+                    {s.roles.map((r) => (
+                      <button
+                        key={r.id}
+                        className={`chip${has.includes(r.id) ? " on" : ""}`}
+                        aria-pressed={has.includes(r.id)}
+                        disabled={act.busy}
+                        onClick={() => toggleRole(person, s, r.id)}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </>
   );
 }

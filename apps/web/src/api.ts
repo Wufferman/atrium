@@ -19,6 +19,12 @@ let demo: Handler | undefined;
 
 export const isDemo = import.meta.env.VITE_DEMO === true;
 
+/** Where a system's logo is served: by Atrium, or in the demo by static files. */
+export const logoUrl = (id: string) =>
+  isDemo
+    ? `${import.meta.env.BASE_URL}demo-systems/logos/${encodeURIComponent(id)}.svg`
+    : `/api/systems/${encodeURIComponent(id)}/logo`;
+
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (isDemo) {
     demo ??= (await import("./demo/backend.js")).handle;

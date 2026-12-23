@@ -777,3 +777,108 @@ h2 .small {
 .uptime .hour.down {
   background: #e03131;
 }
+
+img.sys-icon.logo {
+  object-fit: contain;
+  background: #fff;
+}
+
+/* People: list and detail */
+.people-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.2fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .people-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.people-filters {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.people-filters input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+.people-filters select {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 50%;
+}
+.person-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.person-row:hover {
+  background: #f6f7f9;
+}
+.person-row.active {
+  background: #eef2ff;
+  box-shadow: inset 3px 0 0 #3b5bdb;
+}
+.person-row .grow {
+  flex: 1;
+  min-width: 0;
+}
+.person-row .access {
+  display: flex;
+  gap: 4px;
+}
+.person-row .access .sys-icon {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+.person-detail {
+  position: sticky;
+  top: 20px;
+}
+.access-head {
+  margin-top: 24px;
+}
+.access-system {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.role-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 46px;
+}
+.chip {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.chip.on {
+  background: #3b5bdb;
+  border-color: #3b5bdb;
+  color: #fff;
+}
+.chip.on::before {
+  content: "✓ ";
+}
