@@ -7,6 +7,44 @@ import { Migrator, type Migration } from "kysely/migration";
 export type SystemStatus = "pending" | "active" | "disabled";
 
 export interface Database {
+  notifications: {
+    id: string;
+    system_id: string;
+    title: string;
+    body: string | null;
+    severity: "info" | "low" | "medium" | "high" | "critical";
+    link: string | null;
+    dedupe_key: string | null;
+    created_at: string;
+  };
+  notification_recipients: {
+    notification_id: string;
+    user_id: string;
+    read_at: string | null;
+  };
+  system_audit: {
+    system_id: string;
+    id: string;
+    at: string;
+    action: string;
+    actor: string | null;
+    target: string | null;
+    outcome: string;
+    details: string | null;
+  };
+  audit_cursors: {
+    system_id: string;
+    cursor: string | null;
+    pulled_at: string;
+    last_error: string | null;
+  };
+  health_checks: {
+    system_id: string;
+    at: string;
+    status: "ok" | "degraded" | "down";
+    ms: number | null;
+    detail: string | null;
+  };
   events: {
     id: string;
     source: string;
@@ -255,6 +293,73 @@ const migrations: Record<string, Migration> = {
         .createIndex("deliveries_due")
         .on("deliveries")
         .columns(["status", "next_attempt_at"])
+        .execute();
+    },
+  },
+  "004-services": {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable("notifications")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("system_id", "text", (c) => c.notNull())
+        .addColumn("title", "text", (c) => c.notNull())
+        .addColumn("body", "text")
+        .addColumn("severity", "text", (c) => c.notNull())
+        .addColumn("link", "text")
+        .addColumn("dedupe_key", "text")
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema
+        .createIndex("notifications_dedupe")
+        .on("notifications")
+        .columns(["system_id", "dedupe_key", "created_at"])
+        .execute();
+      await db.schema
+        .createTable("notification_recipients")
+        .addColumn("notification_id", "text", (c) =>
+          c.notNull().references("notifications.id").onDelete("cascade"),
+        )
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("read_at", "text")
+        .addPrimaryKeyConstraint("notification_recipients_pk", ["notification_id", "user_id"])
+        .execute();
+      await db.schema
+        .createIndex("notification_recipients_user")
+        .on("notification_recipients")
+        .columns(["user_id", "read_at"])
+        .execute();
+      await db.schema
+        .createTable("system_audit")
+        .addColumn("system_id", "text", (c) => c.notNull())
+        .addColumn("id", "text", (c) => c.notNull())
+        .addColumn("at", "text", (c) => c.notNull())
+        .addColumn("action", "text", (c) => c.notNull())
+        .addColumn("actor", "text")
+        .addColumn("target", "text")
+        .addColumn("outcome", "text", (c) => c.notNull())
+        .addColumn("details", "text")
+        .addPrimaryKeyConstraint("system_audit_pk", ["system_id", "id"])
+        .execute();
+      await db.schema.createIndex("system_audit_at").on("system_audit").column("at").execute();
+      await db.schema
+        .createTable("audit_cursors")
+        .addColumn("system_id", "text", (c) => c.primaryKey())
+        .addColumn("cursor", "text")
+        .addColumn("pulled_at", "text", (c) => c.notNull())
+        .addColumn("last_error", "text")
+        .execute();
+      await db.schema
+        .createTable("health_checks")
+        .addColumn("system_id", "text", (c) => c.notNull())
+        .addColumn("at", "text", (c) => c.notNull())
+        .addColumn("status", "text", (c) => c.notNull())
+        .addColumn("ms", "integer")
+        .addColumn("detail", "text")
+        .execute();
+      await db.schema
+        .createIndex("health_checks_system_at")
+        .on("health_checks")
+        .columns(["system_id", "at"])
         .execute();
     },
   },

@@ -174,6 +174,22 @@ as `subject_token`, the call is on their behalf and needs them to have access to
 `GET <ATRIUM_URL>/api/broker/providers?capability=<name>` lists the providers. A system may also accept its own tokens
 from callers outside Atrium; `atrium check --token` uses one.
 
+### What Atrium does with the shared capabilities
+
+- **`search@1`**: Atrium's search box asks every system the person may use that provides it, in parallel, with a token
+  on the person's behalf (`client_id` `atrium`, `roles` their roles there), and shows each system's results under its
+  name. A system answers only what that person may see. Result URLs must be http(s); a path or a URL under the system's
+  base URL opens inside Atrium.
+- **`audit@1`**: Atrium reads each provider every 5 minutes with a token for `client_id` `atrium` (no person),
+  following `next` until it is absent, and keeps the last `next` to ask from next time. Event ids must be unique within
+  the system. Administrators see them in one timeline with Atrium's own audit log.
+- **`notify@1`**: a system POSTs to `<ATRIUM_URL>/api/capabilities/notify` with HTTP Basic (its id and client secret),
+  and must list `notify@1` under `requires`. Without `audience`, Atrium's administrators are notified; `roles` are the
+  system's own roles; `users` are Atrium user ids or e-mail addresses. `link` must be a path or a URL under the
+  system's base URL. The answer is `202 {"accepted": true, "id": …}`.
+- **`health`**: Atrium polls every system's health endpoint each minute (5 second timeout) and keeps 7 days for the
+  status page. A non-2xx answer or no answer counts as down; a body with `status` `degraded` and `checks` adds detail.
+
 ## Pages in the shell
 
 With `ui.embed: "iframe"` Atrium shows a system's pages in a sandboxed iframe. The system must then allow exactly the

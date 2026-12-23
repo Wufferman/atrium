@@ -11,11 +11,12 @@ was delivered.
 | M3        | Identity (OpenID Connect provider, local accounts with TOTP, per-system roles) and the shell with framed pages                                      | Done    |
 | M4        | Capability broker: provider lookup and short-lived scoped tokens; token verification in the SDK                                                     | Done    |
 | M5        | Event hub: signed CloudEvents, outbox, retries, dead letters                                                                                        | Done    |
-| M6        | Shared services: notify, search, audit timeline, status page                                                                                        | Planned |
+| M6        | Shared services: notify, search, audit timeline, status page                                                                                        | Done    |
+| M6a       | System logos from each system's icon or favicon; a clearer way to give people roles when there are many systems                                     | Planned |
 | M7        | MCP gateway: one MCP server for every system's tools                                                                                                | Planned |
 | M8        | Docker image, compose with PostgreSQL, demo profile, deployment docs                                                                                | Planned |
 | M9        | Integrate Fathom and archlens by following INTEGRATING.md only                                                                                      | Planned |
 | M10       | Sign-in through an upstream identity provider (Entra ID, Google, Keycloak), moved from M3                                                           | Planned |
-| M11       | UI analysis and optimization, in regards to speed and usability                                                                                     | Planned |
+| M11       | UI analysis and optimization, in regards to speed and usability; a collapsible sidebar that shrinks to icons                                        | Planned |
 
 If a milestone needs Atrium to know about a specific system, the contract is wrong: change the contract instead.

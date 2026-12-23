@@ -7,6 +7,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Shared services (M6): notifications from systems (`notify@1`), search across every system a person uses
+  (`search@1`), one audit timeline (`audit@1`) and a status page from each system's health endpoint.
+
 - Event hub: systems send events (`POST /api/events`), Atrium delivers them as signed CloudEvents to subscribers,
   retries failures, and shows every event and delivery on the new Events page.
 - Connecting: an Atrium uses a system only while the system proves it holds the connect token that Atrium created for

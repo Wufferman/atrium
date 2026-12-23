@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, isDemo, setCsrf } from "./api.js";
 import { AccountPage } from "./pages/Account.js";
-import { AuditPage } from "./pages/Audit.js";
 import { EventsPage } from "./pages/Events.js";
+import { NotificationsPage, SearchBox, SearchPage, StatusPage, TimelinePage } from "./pages/Services.js";
 import { LoginPage, SetupPage } from "./pages/Auth.js";
 import { AppFrame, HomePage, PageLink, appPath } from "./pages/Home.js";
 import { PeoplePage } from "./pages/People.js";
@@ -42,6 +42,7 @@ export function App() {
   const [session, setSession] = useState<Session>();
   const [systems, setSystems] = useState<ShellSystem[]>([]);
   const [waiting, setWaiting] = useState(0);
+  const [unread, setUnread] = useState(0);
   /** Systems opened in this visit, with the page they were opened at. They stay loaded, like tabs. */
   const [openApps, setOpenApps] = useState<Record<string, string>>({});
   /** A second system shown next to the current one, to compare. */
@@ -76,9 +77,20 @@ export function App() {
     await loadShell();
   }, [loadShell]);
 
+  const loadUnread = useCallback(async () => {
+    const r = await api.get<{ unread: number }>("/api/notifications").catch(() => ({ unread: 0 }));
+    setUnread(r.unread);
+  }, []);
+
   useEffect(() => {
     void loadSession();
   }, [loadSession]);
+  useEffect(() => {
+    if (!session?.user) return;
+    void loadUnread();
+    const t = setInterval(() => void loadUnread(), 60_000);
+    return () => clearInterval(t);
+  }, [session, loadUnread]);
   useEffect(() => {
     if (!session?.user) return;
     void loadShell();
@@ -114,7 +126,10 @@ export function App() {
     page = <SystemPage key={params.id} id={params.id!} onChange={loadCounts} />;
   else if (user.isAdmin && path === "/admin/people") page = <PeoplePage me={user.id} />;
   else if (user.isAdmin && path === "/admin/tokens") page = <TokensPage />;
-  else if (user.isAdmin && path === "/admin/audit") page = <AuditPage />;
+  else if (path === "/notifications") page = <NotificationsPage onRead={loadUnread} />;
+  else if (path === "/search") page = <SearchPage />;
+  else if (path === "/status") page = <StatusPage isAdmin={user.isAdmin} />;
+  else if (user.isAdmin && path === "/admin/audit") page = <TimelinePage />;
   else if (user.isAdmin && path === "/admin/events") page = <EventsPage />;
   else
     page = (
@@ -145,8 +160,15 @@ export function App() {
           <div className="brand">
             <Logo /> Atrium
           </div>
+          <SearchBox />
           <NavLink to="/" active={path === "/"}>
             Home
+          </NavLink>
+          <NavLink to="/notifications" active={path === "/notifications"} count={unread}>
+            Notifications
+          </NavLink>
+          <NavLink to="/status" active={path === "/status"}>
+            Status
           </NavLink>
           {systems.length > 0 && <div className="nav-section">Systems</div>}
           {systems.map((s) => {
@@ -192,7 +214,7 @@ export function App() {
                 Events
               </NavLink>
               <NavLink to="/admin/audit" active={path === "/admin/audit"}>
-                Audit log
+                Audit timeline
               </NavLink>
             </>
           )}

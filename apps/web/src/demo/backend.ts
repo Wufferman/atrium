@@ -14,6 +14,7 @@ import type {
   SystemView,
 } from "../types.js";
 import { SAMPLE_SYSTEMS, SAMPLE_URLS } from "./samples.js";
+import * as services from "./services.js";
 
 interface SystemRow {
   id: string;
@@ -472,6 +473,63 @@ export async function handle(method: string, path: string, body?: unknown): Prom
     }
     save();
     return ok({ ok: true, disabled });
+  }
+
+  // ---- Notifications, search, status, timeline
+  if (route === "GET /api/notifications") {
+    return ok({
+      unread: services.notifications.filter((n) => !n.readAt).length,
+      notifications: services.notifications,
+    });
+  }
+  if (route === "POST /api/notifications/read") {
+    const ids = Array.isArray(b.ids) ? (b.ids as string[]) : null;
+    for (const n of services.notifications)
+      if (!n.readAt && (!ids || ids.includes(n.id))) n.readAt = new Date().toISOString();
+    return ok({ ok: true });
+  }
+  if (method === "GET" && path.split("?")[0] === "/api/search") {
+    const q = new URL(path, "https://x").searchParams.get("q") ?? "";
+    return ok({
+      q,
+      groups: services.search(
+        q,
+        shell().map((x) => x.id),
+      ),
+    });
+  }
+  if (route === "GET /api/status") {
+    const visible = new Set(shell().map((x) => x.id));
+    const active = state.systems.filter((r) => r.status === "active" && r.approved && visible.has(r.id));
+    return ok({
+      systems: services.status(
+        active.map((r) => ({ ...r.approved!, name: r_name(r.id) ?? r.approved!.name })),
+      ),
+    });
+  }
+  if (route === "POST /api/admin/status/check") return ok({ ok: true });
+  if (method === "GET" && path.split("?")[0] === "/api/admin/timeline") {
+    const system = new URL(path, "https://x").searchParams.get("system");
+    const own = state.audit.map((e) => ({
+      system: "atrium",
+      id: String(e.id),
+      at: e.at,
+      action: e.action,
+      actor: e.actor,
+      target: e.target,
+      outcome: e.outcome,
+      details: null,
+    }));
+    const all = [...own, ...services.systemAudit]
+      .filter((e) => !system || e.system === system)
+      .sort((a, z) => z.at.localeCompare(a.at));
+    return ok({
+      events: all,
+      sources: [
+        { system: "archlens", pulledAt: new Date(Date.now() - 2 * 60_000).toISOString(), error: null },
+        { system: "fathom", pulledAt: new Date(Date.now() - 2 * 60_000).toISOString(), error: null },
+      ],
+    });
   }
 
   if (route === "GET /api/shell") return ok({ systems: shell(), issuer: "https://atrium.example.com/oidc" });

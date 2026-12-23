@@ -62,6 +62,33 @@ export function registerBroker(
       kid: jwk!.kid!,
     })));
 
+  /**
+   * A capability token: for one caller (a system, or "atrium" itself), one provider and the capability's scope,
+   * optionally on behalf of a person. What `verifyAtriumToken` in the SDK checks.
+   */
+  async function sign(t: {
+    caller: string;
+    provider: { id: string; scope: string };
+    capability: string;
+    person?: { id: string; roles: string[]; email: string };
+  }): Promise<string> {
+    const { key, kid } = await signingKey();
+    return new SignJWT({
+      scope: t.provider.scope,
+      cap: t.capability,
+      client_id: t.caller,
+      ...(t.person ? { act: { sub: t.caller }, roles: t.person.roles, email: t.person.email } : {}),
+    })
+      .setProtectedHeader({ alg: "RS256", kid, typ: "at+jwt" })
+      .setIssuer(issuer)
+      .setAudience(t.provider.id)
+      .setSubject(t.person?.id ?? t.caller)
+      .setJti(secret(16))
+      .setIssuedAt()
+      .setExpirationTime(`${TOKEN_SECONDS}s`)
+      .sign(key);
+  }
+
   /** The calling system, from HTTP Basic auth with its Atrium client secret. */
   async function caller(req: FastifyRequest): Promise<Manifest> {
     const header = req.headers.authorization ?? "";
@@ -172,21 +199,12 @@ export function registerBroker(
       subject = { sub: user.id, roles: effectiveRoles(target, assigned), email: user.email };
     }
 
-    const { key, kid } = await signingKey();
-    const jwt = new SignJWT({
-      scope: chosen.scope,
-      cap: body.capability,
-      client_id: m.id,
-      ...(subject ? { act: { sub: m.id }, roles: subject.roles, email: subject.email } : {}),
-    })
-      .setProtectedHeader({ alg: "RS256", kid, typ: "at+jwt" })
-      .setIssuer(issuer)
-      .setAudience(chosen.id)
-      .setSubject(subject?.sub ?? m.id)
-      .setJti(secret(16))
-      .setIssuedAt()
-      .setExpirationTime(`${TOKEN_SECONDS}s`);
-    const accessToken = await jwt.sign(key);
+    const accessToken = await sign({
+      caller: m.id,
+      provider: chosen,
+      capability: body.capability,
+      person: subject ? { id: subject.sub, roles: subject.roles, email: subject.email } : undefined,
+    });
     await audit(db, {
       actor: subject ? subject.email : `system:${m.id}`,
       action: "broker.token",
@@ -208,6 +226,9 @@ export function registerBroker(
   return {
     caller,
     signingKey,
+    sign,
+    /** Active providers of a capability, as the broker sees them. */
+    providersOf: (capability: string) => providersOf(capability, ""),
     async resolution(m: Manifest) {
       return Promise.all(
         (m.requires ?? []).map(async (r) => ({

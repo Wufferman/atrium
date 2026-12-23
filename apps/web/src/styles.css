@@ -692,3 +692,88 @@ tr.detail td {
 .empty {
   padding: 16px 20px;
 }
+
+.search-box {
+  margin: 0 0 14px;
+}
+.search-box input {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.search-box input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+.notification {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 14px 20px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.notification:hover {
+  background: #f6f7f9;
+}
+.notification.unread {
+  background: #f3f6ff;
+  box-shadow: inset 3px 0 0 #3b5bdb;
+}
+.notification .grow {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+}
+.n-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.small {
+  font-size: 12px;
+}
+h2 .small {
+  margin-left: auto;
+  font-weight: 400;
+}
+.result {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.result .badge {
+  margin-left: 8px;
+}
+.uptime {
+  display: flex;
+  gap: 2px;
+}
+.uptime .hour {
+  width: 7px;
+  height: 22px;
+  border-radius: 2px;
+  background: #e5e7eb;
+}
+.uptime .hour.ok {
+  background: #2f9e44;
+}
+.uptime .hour.degraded {
+  background: #f08c00;
+}
+.uptime .hour.down {
+  background: #e03131;
+}

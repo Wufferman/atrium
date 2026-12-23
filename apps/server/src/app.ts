@@ -17,6 +17,7 @@ import { registerUserRoutes } from "./users.js";
 import { registerShell } from "./shell.js";
 import { registerBroker } from "./broker.js";
 import { registerEvents } from "./events.js";
+import { registerServices } from "./services.js";
 import { HttpError } from "./util.js";
 
 export interface AppOptions {
@@ -33,6 +34,10 @@ export interface Atrium {
   startBackground(): () => void;
   /** Delivers due events now (tests; the background does it every 30 seconds). */
   deliverEvents(): Promise<void>;
+  /** Polls every system's health now (the background does it every minute). */
+  checkHealth(): Promise<void>;
+  /** Pulls systems' audit events now (the background does it every 5 minutes). */
+  pullAudit(): Promise<void>;
 }
 
 export async function buildApp({ config, db, fetch, logger = false }: AppOptions): Promise<Atrium> {
@@ -98,6 +103,12 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     requireAdmin,
     fetch,
   });
+  const services = registerServices(app, db, registry, {
+    sign: broker.sign,
+    providersOf: broker.providersOf,
+    caller: broker.caller,
+    fetch,
+  });
   app.get("/api/admin/systems/:id/uses", { preHandler: requireAdmin }, async (req) => {
     const { id } = req.params as { id: string };
     const m = await registry.activeManifest(id);
@@ -121,12 +132,20 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     app,
     registry,
     deliverEvents: () => events.deliverDue(),
+    checkHealth: () => services.checkHealth(),
+    pullAudit: () => services.pullAudit(),
     startBackground() {
-      const timers = [setInterval(() => void events.deliverDue(), 30_000)];
+      const timers = [
+        setInterval(() => void events.deliverDue(), 30_000),
+        setInterval(() => void services.checkHealth(), 60_000),
+        setInterval(() => void services.pullAudit(), 5 * 60_000),
+      ];
       if (config.refreshMinutes)
         timers.push(setInterval(() => void registry.refreshAll(), config.refreshMinutes * 60_000));
       for (const t of timers) t.unref();
       void events.deliverDue();
+      void services.checkHealth();
+      void services.pullAudit();
       return () => timers.forEach(clearInterval);
     },
   };
