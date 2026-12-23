@@ -4,3 +4,4 @@ coverage
 packages/contract/schema
 packages/contract/src/registry.generated.ts
 dist-demo
+deploy/stack/dex.yaml
