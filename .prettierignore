@@ -3,3 +3,4 @@ dist
 coverage
 packages/contract/schema
 packages/contract/src/registry.generated.ts
+dist-demo

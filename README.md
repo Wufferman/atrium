@@ -8,8 +8,12 @@ the systems knowing about each other and without Atrium knowing about any of the
 capabilities it provides and uses, its events and its MCP server. Atrium reads the manifest; an admin approves what
 it asks for. Adding a system never changes Atrium. See [ADR-002](docs/adr/002-self-describing-systems.md).
 
-> **Status:** early. The contract, the capability registry, the `atrium check` conformance tool and the SDK basics
-> exist (milestones M0 and M1). The host application starts in M2. See the [roadmap](docs/ROADMAP.md).
+> **Status:** early. The contract, the capability registry, `atrium check`, the SDK basics, and the host's registry
+> with admin approval exist (milestones M0 to M2). See the [roadmap](docs/ROADMAP.md).
+
+**Try it:** the [demo](https://wufferman.github.io/atrium/) runs the admin UI in your browser with sample systems.
+It is published from `main` by `.github/workflows/pages.yml` once Pages is set to "GitHub Actions" in the repository
+settings.
 
 ## For system developers
 
@@ -32,7 +36,8 @@ npx @atrium/cli check https://your-system.example.com --atrium-origin https://at
 | `packages/sdk`          | `@atrium/sdk`: helpers for systems (`defineManifest`, `atriumSettings`, `frameAncestors`, ...)             |
 | `packages/cli`          | `@atrium/cli`: `atrium check`                                                                              |
 | `examples/hello-system` | The smallest complete system                                                                               |
-| `apps/`                 | The host (from M2)                                                                                         |
+| `apps/server`           | The host: Fastify, Kysely and SQLite                                                                       |
+| `apps/web`              | The admin UI (React); `--mode demo` builds the GitHub Pages demo                                           |
 | `docs/`                 | Contract, guide, roadmap, ADRs and milestone plans                                                         |
 
 ## Development
@@ -46,6 +51,12 @@ pnpm install
 ```bash
 pnpm test && pnpm typecheck && pnpm lint
 ```
+
+```bash
+pnpm --filter @atrium/web build && ATRIUM_WEB_DIST=apps/web/dist pnpm --filter @atrium/server start
+```
+
+Open http://localhost:4000 and create the first administrator. Then run a system next to it:
 
 ```bash
 pnpm hello

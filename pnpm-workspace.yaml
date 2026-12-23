@@ -3,4 +3,6 @@ packages:
   - "packages/*"
   - "examples/*"
 onlyBuiltDependencies:
+  - "@node-rs/argon2"
+  - better-sqlite3
   - esbuild

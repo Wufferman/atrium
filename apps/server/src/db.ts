@@ -1,0 +1,142 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import SQLite from "better-sqlite3";
+import { Kysely, SqliteDialect, sql, type Generated } from "kysely";
+import { Migrator, type Migration } from "kysely/migration";
+
+export type SystemStatus = "pending" | "active" | "disabled";
+
+export interface Database {
+  users: {
+    id: string;
+    email: string;
+    name: string;
+    password_hash: string | null;
+    is_admin: number;
+    created_at: string;
+    disabled_at: string | null;
+  };
+  sessions: {
+    id_hash: string;
+    user_id: string;
+    csrf: string;
+    created_at: string;
+    expires_at: string;
+  };
+  systems: {
+    id: string;
+    manifest_url: string;
+    status: SystemStatus;
+    /** The latest valid manifest read from the system (JSON). */
+    current_manifest: string;
+    current_hash: string;
+    /** The manifest an admin approved (JSON), null until the first approval. */
+    approved_manifest: string | null;
+    approved_hash: string | null;
+    approved_at: string | null;
+    approved_by: string | null;
+    last_checked_at: string;
+    last_error: string | null;
+    registered_via: "admin" | "token";
+    created_at: string;
+  };
+  registration_tokens: {
+    id: string;
+    label: string;
+    token_hash: string;
+    created_by: string;
+    created_at: string;
+    expires_at: string | null;
+    revoked_at: string | null;
+    system_id: string | null;
+    last_used_at: string | null;
+  };
+  audit_events: {
+    id: Generated<number>;
+    at: string;
+    actor: string;
+    action: string;
+    target: string | null;
+    outcome: "success" | "failure";
+    details: string | null;
+  };
+}
+
+export type Db = Kysely<Database>;
+
+const migrations: Record<string, Migration> = {
+  "001-initial": {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable("users")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("email", "text", (c) => c.notNull().unique())
+        .addColumn("name", "text", (c) => c.notNull())
+        .addColumn("password_hash", "text")
+        .addColumn("is_admin", "integer", (c) => c.notNull().defaultTo(0))
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("disabled_at", "text")
+        .execute();
+      await db.schema
+        .createTable("sessions")
+        .addColumn("id_hash", "text", (c) => c.primaryKey())
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("csrf", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("expires_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema
+        .createTable("systems")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("manifest_url", "text", (c) => c.notNull())
+        .addColumn("status", "text", (c) => c.notNull())
+        .addColumn("current_manifest", "text", (c) => c.notNull())
+        .addColumn("current_hash", "text", (c) => c.notNull())
+        .addColumn("approved_manifest", "text")
+        .addColumn("approved_hash", "text")
+        .addColumn("approved_at", "text")
+        .addColumn("approved_by", "text")
+        .addColumn("last_checked_at", "text", (c) => c.notNull())
+        .addColumn("last_error", "text")
+        .addColumn("registered_via", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .execute();
+      await db.schema
+        .createTable("registration_tokens")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("label", "text", (c) => c.notNull())
+        .addColumn("token_hash", "text", (c) => c.notNull().unique())
+        .addColumn("created_by", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("expires_at", "text")
+        .addColumn("revoked_at", "text")
+        .addColumn("system_id", "text")
+        .addColumn("last_used_at", "text")
+        .execute();
+      await db.schema
+        .createTable("audit_events")
+        .addColumn("id", "integer", (c) => c.primaryKey().autoIncrement())
+        .addColumn("at", "text", (c) => c.notNull())
+        .addColumn("actor", "text", (c) => c.notNull())
+        .addColumn("action", "text", (c) => c.notNull())
+        .addColumn("target", "text")
+        .addColumn("outcome", "text", (c) => c.notNull())
+        .addColumn("details", "text")
+        .execute();
+      await db.schema.createIndex("audit_events_at").on("audit_events").column("at").execute();
+    },
+  },
+};
+
+export async function openDatabase(file: string): Promise<Db> {
+  if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
+  const sqlite = new SQLite(file);
+  sqlite.pragma("journal_mode = WAL");
+  sqlite.pragma("foreign_keys = ON");
+  const db = new Kysely<Database>({ dialect: new SqliteDialect({ database: sqlite }) });
+  const migrator = new Migrator({ db, provider: { getMigrations: async () => migrations } });
+  const { error } = await migrator.migrateToLatest();
+  if (error) throw error;
+  await sql`select 1`.execute(db);
+  return db;
+}

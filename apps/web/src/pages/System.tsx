@@ -1,0 +1,194 @@
+import type { CategoryDiff } from "@atrium/contract";
+import { api } from "../api.js";
+import { Link, navigate } from "../router.js";
+import type { SystemDetail } from "../types.js";
+import { ErrorBox, PageHead, StatusBadge, SystemIcon, useAction, useLoad, when } from "../ui.js";
+
+function Diff({ diff, showUnchanged }: { diff: CategoryDiff[]; showUnchanged: boolean }) {
+  const cats = diff.filter(
+    (d) => d.added.length || d.removed.length || d.changed.length || (showUnchanged && d.unchanged.length),
+  );
+  if (!cats.length) return <p className="muted">This system asks for nothing beyond being listed.</p>;
+  return (
+    <>
+      {cats.map((d) => (
+        <div className="diff-cat" key={d.category}>
+          <h3>{d.label}</h3>
+          {d.added.map((i) => (
+            <div className="diff-item added" key={`a${i.key}`}>
+              <span className="sign">+</span>
+              <span>{i.text}</span>
+            </div>
+          ))}
+          {d.changed.map((c) => (
+            <div className="diff-item changed" key={`c${c.to.key}`}>
+              <span className="sign">~</span>
+              <span>
+                {c.to.text} <span className="faint">(was {c.from.text})</span>
+              </span>
+            </div>
+          ))}
+          {d.removed.map((i) => (
+            <div className="diff-item removed" key={`r${i.key}`}>
+              <span className="sign">−</span>
+              <span>{i.text}</span>
+            </div>
+          ))}
+          {showUnchanged &&
+            d.unchanged.map((i) => (
+              <div className="diff-item same" key={`u${i.key}`}>
+                <span className="sign">·</span>
+                <span>{i.text}</span>
+              </div>
+            ))}
+        </div>
+      ))}
+    </>
+  );
+}
+
+export function SystemPage({ id, onChange }: { id: string; onChange: () => void }) {
+  const { data, error, setData } = useLoad(
+    () => api.get<{ system: SystemDetail }>(`/api/admin/systems/${id}`),
+    [id],
+  );
+  const act = useAction();
+  const s = data?.system;
+
+  const doAction = (path: string, body?: unknown) =>
+    void act.run(async () => {
+      const r = await api.post<{ system: SystemDetail }>(`/api/admin/systems/${id}/${path}`, body);
+      setData(r);
+      onChange();
+    });
+  const remove = () => {
+    if (!confirm(`Remove "${s?.name}" from Atrium? It can be added again later.`)) return;
+    void act.run(async () => {
+      await api.del(`/api/admin/systems/${id}`);
+      onChange();
+      navigate("/systems");
+    });
+  };
+
+  if (error) return <ErrorBox error={error} />;
+  if (!s) return <p className="muted">Loading…</p>;
+  const first = !s.approvedHash;
+
+  return (
+    <>
+      <p style={{ margin: "0 0 10px" }}>
+        <Link to="/systems">← Systems</Link>
+      </p>
+      <PageHead
+        title={
+          <span className="sys">
+            <SystemIcon id={s.id} name={s.name} big />
+            <span>
+              {s.name} <StatusBadge system={s} />
+              <div className="faint" style={{ fontWeight: 400, fontSize: 13 }}>
+                {s.id} · version {s.version}
+              </div>
+            </span>
+          </span>
+        }
+      >
+        <button onClick={() => doAction("refresh")} disabled={act.busy}>
+          Read manifest again
+        </button>
+        {s.status === "active" && (
+          <button onClick={() => doAction("disable")} disabled={act.busy}>
+            Disable
+          </button>
+        )}
+        {s.status === "disabled" && (
+          <button onClick={() => doAction("enable")} disabled={act.busy}>
+            Enable
+          </button>
+        )}
+        <button className="danger" onClick={remove} disabled={act.busy}>
+          Remove
+        </button>
+      </PageHead>
+      <ErrorBox error={act.error} />
+      {s.lastError && (
+        <div className="error-box">
+          <strong>The last read failed ({when(s.lastCheckedAt)}).</strong>{" "}
+          {s.approvedHash ? "Atrium keeps using the approved manifest." : ""}
+          {"\n"}
+          {s.lastError}
+        </div>
+      )}
+
+      {s.needsApproval && (
+        <div className="panel approval">
+          <h2>{first ? "This system asks to join Atrium" : "This system asks for more"}</h2>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {first
+              ? "Review what it asks for. Atrium uses none of it until you approve."
+              : "Until you approve, Atrium keeps using what you approved before. Removals and cosmetic changes have already been applied."}
+          </p>
+          <Diff diff={s.diff} showUnchanged={false} />
+          <div className="actions" style={{ marginTop: 14 }}>
+            <button
+              className="primary"
+              onClick={() => doAction("approve", { hash: s.currentHash })}
+              disabled={act.busy}
+            >
+              {first ? "Approve and activate" : "Approve change"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className={first ? "" : "grid-2"}>
+        <div className="panel">
+          <h2>About</h2>
+          {s.description && <p style={{ marginTop: 0 }}>{s.description}</p>}
+          <dl className="facts">
+            <dt>Address</dt>
+            <dd>
+              <a href={s.baseUrl} target="_blank" rel="noreferrer">
+                {s.baseUrl}
+              </a>
+            </dd>
+            <dt>Manifest</dt>
+            <dd>
+              <code>{s.manifestUrl}</code>
+            </dd>
+            <dt>Registered</dt>
+            <dd>
+              {when(s.createdAt)} by{" "}
+              {s.registeredVia === "token" ? "the system itself (token)" : "an administrator"}
+            </dd>
+            <dt>Approved</dt>
+            <dd>{s.approvedAt ? `${when(s.approvedAt)} by ${s.approvedBy}` : "not yet"}</dd>
+            <dt>Last read</dt>
+            <dd>{when(s.lastCheckedAt)}</dd>
+          </dl>
+        </div>
+        {!first && (
+          <div className="panel">
+            <h2>Approved</h2>
+            <Diff
+              diff={s.diff.map((d) => ({
+                ...d,
+                unchanged: [...d.unchanged, ...d.removed],
+                added: [],
+                removed: [],
+                changed: [],
+              }))}
+              showUnchanged
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <details>
+          <summary>Manifest as read from the system</summary>
+          <pre className="json">{JSON.stringify(s.manifest, null, 2)}</pre>
+        </details>
+      </div>
+    </>
+  );
+}

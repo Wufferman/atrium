@@ -68,6 +68,15 @@ Labels (`ui.nav[].label`, role labels) are a string, or an object of language ta
 Warnings (allowed, but reported): plain http outside localhost, no `health`, a capability marked `optional: false`,
 providing a capability Atrium normally provides, providing a deprecated capability.
 
+## Approval
+
+Atrium uses only what an administrator approved. These parts of a manifest need approval: pages and how they are shown,
+roles, capabilities provided and required, events emitted and received and their endpoint, the MCP server and sign-in
+redirect URIs. When a re-read asks for more (anything added or changed in those parts), Atrium keeps using the
+approved manifest until an administrator approves the change. Removals, and changes to `name`, `version`,
+`description`, `icon`, `docs` and `health`, apply at once. Atrium re-reads every manifest hourly and when an
+administrator asks.
+
 ## Names and versions
 
 Capabilities and events share one name format: dot-separated lower case segments and a major version,
@@ -148,9 +157,9 @@ AI clients as `<id>__<tool>`. The server must require a bearer token; `atrium ch
 
 ## Settings a system reads
 
-| Variable                    | Meaning                                                                                                  |
-| --------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `ATRIUM_URL`                | Atrium's URL. Unset: everything Atrium-related is off and the system behaves as if Atrium did not exist. |
-| `ATRIUM_REGISTRATION_TOKEN` | Optional. Lets the system register itself at start-up (milestone M2).                                    |
+| Variable                    | Meaning                                                                                                                                                                           |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ATRIUM_URL`                | Atrium's URL. Unset: everything Atrium-related is off and the system behaves as if Atrium did not exist.                                                                          |
+| `ATRIUM_REGISTRATION_TOKEN` | Optional. Lets the system register itself at start-up: `registerWithAtrium()`, or `POST <ATRIUM_URL>/api/register` with `{ "url": "<baseUrl>" }` and the token as a bearer token. |
 
 `atriumSettings()` in `@atrium/sdk` reads both and rejects a malformed or non-https URL at start-up.

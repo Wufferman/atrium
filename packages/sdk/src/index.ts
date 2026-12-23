@@ -66,7 +66,7 @@ export interface AtriumSettings {
   url?: URL;
   /** Atrium's origin: the one value a system adds to `frame-ancestors` so its pages can show in the shell. */
   origin?: string;
-  /** A one-time token that lets the system register itself at start-up (used from milestone M2). */
+  /** A registration token that lets the system register itself with Atrium at start-up. */
   registrationToken?: string;
 }
 
@@ -103,3 +103,57 @@ export function frameAncestors(settings: AtriumSettings): string {
 }
 
 export { manifestUrlFor };
+
+export interface RegistrationResult {
+  /** What happened: registered or re-read, skipped (Atrium or the token not configured), or failed. */
+  outcome: "registered" | "skipped" | "failed";
+  status?: "pending" | "active" | "disabled";
+  /** True when an admin must approve what the manifest asks for before Atrium uses it. */
+  needsApproval?: boolean;
+  error?: string;
+}
+
+/**
+ * Asks Atrium to read this system's manifest. Call it at start-up, after the server listens. It never throws, so a
+ * system starts even when Atrium is down: the outcome is logged (pass `log`) and returned. Atrium also re-reads
+ * every registered manifest periodically, so a missed registration heals itself once the system is registered.
+ */
+export async function registerWithAtrium(
+  settings: AtriumSettings,
+  manifest: Pick<Manifest, "baseUrl" | "id">,
+  options: { fetch?: typeof fetch; log?: (message: string) => void; timeoutMs?: number } = {},
+): Promise<RegistrationResult> {
+  const log = options.log ?? ((m: string) => console.log(`[atrium] ${m}`));
+  if (!settings.enabled || !settings.url || !settings.registrationToken) {
+    return { outcome: "skipped" };
+  }
+  try {
+    const res = await (options.fetch ?? fetch)(new URL("/api/register", settings.url), {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+      headers: { authorization: `Bearer ${settings.registrationToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ url: manifest.baseUrl }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      status?: RegistrationResult["status"];
+      needsApproval?: boolean;
+    };
+    if (!res.ok) {
+      const error = `registration of "${manifest.id}" failed (${res.status}): ${body.error ?? "no details"}`;
+      log(error);
+      return { outcome: "failed", error };
+    }
+    log(
+      body.needsApproval
+        ? `registered "${manifest.id}"; an Atrium admin must approve it before it is used`
+        : `registered "${manifest.id}" (${body.status})`,
+    );
+    return { outcome: "registered", status: body.status, needsApproval: body.needsApproval };
+  } catch (err) {
+    const error = `could not reach Atrium at ${settings.url.origin}: ${(err as Error).message}`;
+    log(error);
+    return { outcome: "failed", error };
+  }
+}

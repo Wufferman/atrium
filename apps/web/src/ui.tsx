@@ -1,0 +1,100 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { SystemView } from "./types.js";
+
+const COLORS = ["#3b5bdb", "#0c8599", "#6741d9", "#d9480f", "#2b8a3e", "#c2255c", "#1971c2", "#5f3dc4"];
+
+export function SystemIcon({ id, name, big }: { id: string; name: string; big?: boolean }) {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return (
+    <span
+      className={`sys-icon${big ? " big" : ""}`}
+      style={{ background: COLORS[h % COLORS.length] }}
+      aria-hidden
+    >
+      {name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+export function StatusBadge({ system }: { system: SystemView }) {
+  if (system.status === "pending") return <span className="badge pending">Awaiting approval</span>;
+  if (system.status === "disabled") return <span className="badge disabled">Disabled</span>;
+  if (system.needsApproval) return <span className="badge change">Change to approve</span>;
+  if (system.lastError) return <span className="badge error">Active, last read failed</span>;
+  return <span className="badge active">Active</span>;
+}
+
+export function ErrorBox({ error }: { error: unknown }) {
+  if (!error) return null;
+  return <div className="error-box">{error instanceof Error ? error.message : String(error)}</div>;
+}
+
+export function PageHead({
+  title,
+  sub,
+  children,
+}: {
+  title: ReactNode;
+  sub?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="page-head">
+      <div>
+        <h1>{title}</h1>
+        {sub && <p>{sub}</p>}
+      </div>
+      {children && <div className="actions">{children}</div>}
+    </div>
+  );
+}
+
+export function when(iso: string | null | undefined): string {
+  if (!iso) return "never";
+  const d = new Date(iso);
+  const s = (Date.now() - d.getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+/** Loads data, with reload and error state. */
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T>();
+  const [error, setError] = useState<unknown>();
+  const reload = useCallback(() => load().then(setData, setError), deps);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return { data, error, reload, setData };
+}
+
+/** Runs an action, tracking busy and error state. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const run = async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      return await fn();
+    } catch (e) {
+      setError(e);
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, run, setError };
+}
+
+export function Logo() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden>
+      <rect width="32" height="32" rx="8" fill="#3b5bdb" />
+      <path d="M8 24V13l8-6 8 6v11h-5v-7h-6v7z" fill="#fff" />
+    </svg>
+  );
+}

@@ -17,6 +17,7 @@ but Atrium uses them only from that milestone.
 | Step                        | Needed for                                    | Available                 |
 | --------------------------- | --------------------------------------------- | ------------------------- |
 | 1. Manifest                 | Being registered at all                       | now                       |
+| 1a. Self-registration       | Joining without an admin typing the URL       | now                       |
 | 2. Health                   | The status page                               | now                       |
 | 3. Pages and framing        | Pages inside the shell                        | now (shell in M3)         |
 | 4. Capabilities you provide | Other systems and Atrium using yours          | now (Atrium tokens in M4) |
@@ -67,6 +68,23 @@ Choose names with care:
 - For what you provide, use a [registry capability](CONTRACT.md#capabilities) when one fits. Otherwise name it
   `<id>.<what>@1`.
 - Events you emit are always `<id>.<what>@1`.
+
+### 1a. Register at start-up (optional)
+
+An admin can add a system by its URL. To let the system join by itself, the admin creates a registration token in
+Atrium (Registration tokens), and the system is started with `ATRIUM_URL` and `ATRIUM_REGISTRATION_TOKEN`. After the
+server listens:
+
+```ts
+import { registerWithAtrium } from "@atrium/sdk";
+
+await registerWithAtrium(atrium, manifest); // never throws; logs and returns the outcome
+```
+
+It sends `POST <ATRIUM_URL>/api/register` with `{ "url": "<baseUrl>" }` and the token as a bearer token; any stack can
+do the same. The token is bound to the first system that uses it. Registration does not grant anything: an admin still
+approves what the manifest asks for, and approves again whenever a later version asks for more. Removing things and
+changing the name, version, description, icon, docs or health path apply without approval.
 
 ### 2. Answer a health endpoint
 

@@ -1,0 +1,102 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import Fastify, { type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import fastifyStatic from "@fastify/static";
+import { ZodError } from "zod";
+import { recentAudit } from "./audit.js";
+import { registerAuth, requireAdmin } from "./auth.js";
+import type { Config } from "./config.js";
+import type { Db } from "./db.js";
+import { Registry } from "./registry/service.js";
+import { registerRegistryRoutes } from "./registry/routes.js";
+import { HttpError } from "./util.js";
+
+export interface AppOptions {
+  config: Config;
+  db: Db;
+  fetch?: typeof fetch;
+  logger?: boolean;
+}
+
+export interface Atrium {
+  app: FastifyInstance;
+  registry: Registry;
+  /** Starts periodic work (manifest re-reads). Returns a function that stops it. */
+  startBackground(): () => void;
+}
+
+export async function buildApp({ config, db, fetch, logger = false }: AppOptions): Promise<Atrium> {
+  const app = Fastify({ logger, trustProxy: true, bodyLimit: 1024 * 1024 });
+  const registry = new Registry(db, { allowHttp: config.allowHttp, timeoutMs: config.fetchTimeoutMs, fetch });
+
+  await app.register(cookie);
+  await app.register(rateLimit, { global: false });
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'"],
+        imgSrc: ["'self'", "data:"],
+        connectSrc: ["'self'"],
+        frameAncestors: ["'none'"],
+        formAction: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'none'"],
+        upgradeInsecureRequests: config.publicUrl.protocol === "https:" ? [] : null,
+      },
+    },
+    hsts: config.publicUrl.protocol === "https:",
+    referrerPolicy: { policy: "no-referrer" },
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ZodError) {
+      return reply.code(400).send({
+        error: err.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "),
+      });
+    }
+    if (err instanceof HttpError)
+      return reply.code(err.statusCode).send({ error: err.message, details: err.details });
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) return reply.code(status).send({ error: (err as Error).message });
+    req.log.error(err);
+    return reply.code(500).send({ error: "Something went wrong in Atrium. The details are in its log." });
+  });
+
+  app.addHook("onSend", async (req, reply) => {
+    if (req.url.startsWith("/api/")) reply.header("cache-control", "no-store");
+  });
+
+  app.get("/api/health", async () => ({ status: "ok", version: "0.1.0" }));
+
+  registerAuth(app, db, config);
+  registerRegistryRoutes(app, db, registry);
+
+  app.get("/api/admin/audit", { preHandler: requireAdmin }, async () => ({ events: await recentAudit(db) }));
+
+  if (config.webDist && existsSync(join(config.webDist, "index.html"))) {
+    await app.register(fastifyStatic, { root: config.webDist, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method !== "GET" || req.url.startsWith("/api/"))
+        return reply.code(404).send({ error: "Not found." });
+      return reply.sendFile("index.html");
+    });
+  } else {
+    app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: "Not found." }));
+  }
+
+  return {
+    app,
+    registry,
+    startBackground() {
+      if (!config.refreshMinutes) return () => {};
+      const timer = setInterval(() => void registry.refreshAll(), config.refreshMinutes * 60_000);
+      timer.unref();
+      return () => clearInterval(timer);
+    },
+  };
+}

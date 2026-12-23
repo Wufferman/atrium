@@ -1,0 +1,34 @@
+{
+  "name": "@atrium/server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Atrium host: registry, identity, broker, events, MCP gateway.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@atrium/contract": "workspace:^",
+    "@fastify/cookie": "^11.0.0",
+    "@fastify/helmet": "^13.0.0",
+    "@fastify/rate-limit": "^11.0.0",
+    "@fastify/static": "^9.0.0",
+    "@node-rs/argon2": "^2.0.0",
+    "better-sqlite3": "^12.4.0",
+    "fastify": "^5.6.0",
+    "kysely": "^0.29.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@atrium/example-hello-system": "workspace:*",
+    "@atrium/sdk": "workspace:^",
+    "@types/better-sqlite3": "^7.6.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}

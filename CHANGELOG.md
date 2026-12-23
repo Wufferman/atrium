@@ -7,6 +7,11 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The host (`apps/server`): system registry with admin approval of what each manifest asks for, re-reads with change
+  approval, registration tokens, first-run setup, local administrator accounts, audit log.
+- The admin UI (`apps/web`) and a static demo of it for GitHub Pages.
+- `@atrium/sdk`: `registerWithAtrium()`. `@atrium/contract`: `grantsOf`, `diffGrants`, `needsApproval`.
+
 - `@atrium/contract` 0.1.0: manifest contract version 1 (Zod schema, published JSON Schema, `validateManifest`), and
   the capability registry with `inventory.sbom@1`, `search@1`, `audit@1`, `notify@1` and `health@1`.
 - `@atrium/sdk` 0.1.0: `defineManifest`, `manifestResponse`, `atriumSettings`, `frameAncestors`.
