@@ -390,6 +390,29 @@ export function atriumClient(
       return (await res.json()) as { id: string; deliveries?: string[]; duplicate?: boolean };
     },
 
+    /**
+     * Asks Atrium to notify people (notify@1, which Atrium provides itself; list it under `requires`). Atrium delivers
+     * to its notification centre and its configured channels. Leave `audience` out for the system's admins.
+     */
+    async notify(n: {
+      title: string;
+      severity: "info" | "low" | "medium" | "high" | "critical";
+      body?: string;
+      /** A path in this system, or a URL under its base URL. */
+      link?: string;
+      audience?: { roles?: string[]; users?: string[] };
+      /** Notifications with the same key within 24 hours are sent once. */
+      dedupeKey?: string;
+    }) {
+      const res = await f(new URL("/api/capabilities/notify", settings.url), {
+        method: "POST",
+        headers: { authorization: auth(), "content-type": "application/json" },
+        body: JSON.stringify(n),
+      });
+      if (!res.ok) throw await brokerError(res);
+      return (await res.json()) as { accepted: boolean; id?: string; duplicate?: boolean };
+    },
+
     /** Calls a capability: finds the provider, gets a token, and sends the request. */
     async call(capability: string, call: CapabilityCall = {}): Promise<Response> {
       const { token, provider } = await this.token(capability, call.provider, call.onBehalfOf);

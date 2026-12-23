@@ -7,6 +7,8 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- SDK: `atriumClient(...).notify()` for notify@1.
+
 - Docker image, PostgreSQL support (`ATRIUM_DATABASE=postgres://…`), Docker Compose with a demo profile, and
   docs/DEPLOYING.md (M8).
 

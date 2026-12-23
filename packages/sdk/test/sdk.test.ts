@@ -3,6 +3,7 @@ import {
   confirmProof,
   confirmResponse,
   connectTokenHash,
+  atriumClient,
   atriumSettings,
   defineManifest,
   frameAncestors,
@@ -59,6 +60,7 @@ describe("atriumSettings", () => {
     expect(() => atriumSettings({ ATRIUM_URL: "atrium.example.com" })).toThrow(/not a URL/);
     expect(() => atriumSettings({ ATRIUM_URL: "http://atrium.example.com" })).toThrow(/https/);
     expect(atriumSettings({ ATRIUM_URL: "http://localhost:4000" }).enabled).toBe(true);
+    expect(atriumSettings({ ATRIUM_URL: "http://atrium.localhost:4000" }).enabled).toBe(true);
   });
 });
 
@@ -101,5 +103,34 @@ describe("confirmResponse", () => {
         )
       ).status,
     ).toBe(404);
+  });
+});
+
+describe("atriumClient.notify", () => {
+  it("posts to Atrium's notify@1 with the system's credentials", async () => {
+    const seen: { url: string; auth: string; body: unknown }[] = [];
+    const fake = (async (url: URL, init: RequestInit) => {
+      seen.push({
+        url: String(url),
+        auth: (init.headers as Record<string, string>).authorization!,
+        body: JSON.parse(String(init.body)),
+      });
+      return new Response(JSON.stringify({ accepted: true, id: "n1" }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const settings = atriumSettings({
+      ATRIUM_URL: "https://atrium.example.com",
+      ATRIUM_CLIENT_SECRET: "s3cret",
+    });
+    const r = await atriumClient(settings, "fathom", { fetch: fake }).notify({
+      title: "CVE-1 in openssl",
+      severity: "high",
+      link: "/vulnerabilities",
+    });
+    expect(r).toEqual({ accepted: true, id: "n1" });
+    expect(seen[0]).toEqual({
+      url: "https://atrium.example.com/api/capabilities/notify",
+      auth: `Basic ${Buffer.from("fathom:s3cret").toString("base64")}`,
+      body: { title: "CVE-1 in openssl", severity: "high", link: "/vulnerabilities" },
+    });
   });
 });
