@@ -302,7 +302,7 @@ export function App() {
   else if (user.isAdmin && path === "/admin/tokens") page = <TokensPage />;
   else if (path === "/notifications") page = <NotificationsPage onRead={loadUnread} />;
   else if (path === "/search") page = <SearchPage />;
-  else if (path === "/status") page = <StatusPage isAdmin={user.isAdmin} />;
+  else if (path === "/status") page = <StatusPage isAdmin={user.isAdmin} systems={systems} />;
   else if (user.isAdmin && path === "/admin/audit") page = <TimelinePage />;
   else if (user.isAdmin && path === "/admin/events") page = <EventsPage />;
   else if (user.isAdmin && path === "/admin/branding") page = <BrandingPage />;

@@ -725,14 +725,19 @@ export async function handle(method: string, path: string, body?: unknown): Prom
       ),
     });
   }
-  if (route === "GET /api/status") {
+  if (method === "GET" && (m = path.match(/^\/api\/status(?:\/([a-z0-9-]+))?(?:\?|$)/))) {
+    const range = (new URL(path, "https://x").searchParams.get("range") ?? "24h") as "24h" | "7d";
     const visible = new Set(shell().map((x) => x.id));
-    const active = state.systems.filter((r) => r.status === "active" && r.approved && visible.has(r.id));
-    return ok({
-      systems: services.status(
-        active.map((r) => ({ ...r.approved!, name: r_name(r.id) ?? r.approved!.name })),
-      ),
-    });
+    const active = state.systems
+      .filter((r) => r.status === "active" && r.approved && visible.has(r.id))
+      .map((r) => ({ ...r.approved!, name: r_name(r.id) ?? r.approved!.name }));
+    if (m[1]) {
+      const one = active.find((x) => x.id === m![1]);
+      return one
+        ? ok(services.statusHistory(one, range))
+        : fail(404, `No system "${m[1]}" that you can see.`);
+    }
+    return ok({ systems: services.status(active, range) });
   }
   if (route === "POST /api/admin/status/check") return ok({ ok: true });
   if (method === "GET" && path.split("?")[0] === "/api/admin/timeline") {

@@ -2338,3 +2338,188 @@ a.button:active {
   white-space: pre-wrap;
   margin: 0 0 14px;
 }
+
+/* Status page: filters, sortable columns, bars to click, a row's history */
+.status-tools {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.status-tools input[type="search"] {
+  width: 180px;
+}
+.segmented .dot {
+  display: inline-block;
+  margin: 0 5px 1px 0;
+  vertical-align: middle;
+}
+.dot.degraded {
+  background: #e8890c;
+}
+.dot.down {
+  background: var(--bad);
+}
+th button.sort {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+th button.sort:hover {
+  color: var(--text);
+}
+th button.sort:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.sort-mark {
+  width: 8px;
+  font-size: 10px;
+}
+.status-table tr.srow {
+  cursor: pointer;
+}
+.status-table tr.srow:hover td,
+.status-table tr.srow.open td {
+  background: #f8f9fb;
+}
+.status-table tr.srow.open td {
+  border-bottom-color: transparent;
+}
+.status-table a.sys-name {
+  color: inherit;
+}
+.uptime button.hour {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    opacity 0.12s ease;
+}
+.uptime button.hour:disabled {
+  cursor: default;
+}
+.uptime button.hour:not(:disabled):hover {
+  transform: scaleY(1.18);
+}
+.uptime:has(.picked) button.hour:not(.picked) {
+  opacity: 0.45;
+}
+.uptime button.hour.picked {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.status-table .clamp {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.icon-only {
+  padding: 4px 8px;
+  line-height: 1;
+}
+button.ghost {
+  background: none;
+  border-color: transparent;
+}
+button.ghost:hover {
+  background: #eef0f3;
+}
+.chev {
+  display: inline-block;
+  font-size: 18px;
+  transition: transform 0.15s ease;
+}
+.chev.down {
+  transform: rotate(90deg);
+}
+.srow-detail > td {
+  background: #f8f9fb;
+  padding: 0 16px 16px;
+}
+.status-detail-body {
+  display: grid;
+  gap: 12px;
+  animation: page-in 0.18s ease;
+}
+.status-detail-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.response-chart {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px 6px;
+}
+.response-chart svg {
+  display: block;
+  width: 100%;
+  height: 96px;
+  cursor: crosshair;
+}
+.chart-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.chart-bad.degraded {
+  fill: rgba(232, 137, 12, 0.35);
+}
+.chart-bad.down {
+  fill: rgba(224, 49, 49, 0.4);
+}
+.chart-bucket {
+  fill: rgba(0, 0, 0, 0.05);
+}
+.chart-cursor {
+  stroke: var(--text);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.chart-label {
+  min-height: 18px;
+}
+.status-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 16px;
+}
+.status-columns h3 {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+ul.incidents {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+ul.incidents li {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+table.compact td {
+  padding: 4px 8px;
+  font-size: 12.5px;
+  background: transparent;
+}
+table.compact .dot {
+  display: inline-block;
+  margin: 0 4px 1px 0;
+  vertical-align: middle;
+}
+@media (max-width: 760px) {
+  .status-columns {
+    grid-template-columns: 1fr;
+  }
+}

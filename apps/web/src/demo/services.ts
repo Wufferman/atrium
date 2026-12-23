@@ -125,38 +125,108 @@ export function search(q: string, visible: string[]) {
 }
 
 type Health = "ok" | "degraded" | "down";
-const hours = (pattern: Partial<Record<number, Health>>): (Health | null)[] =>
-  Array.from({ length: 24 }, (_, i) => pattern[i] ?? "ok");
+interface Check {
+  at: string;
+  status: Health;
+  ms: number | null;
+  detail: string | null;
+}
 
-export function status(active: { id: string; name: string; version: string; health?: string }[]) {
-  const sample: Record<string, object> = {
-    fathom: { status: "ok", detail: null, ms: 84, avgMs: 91, uptime: 100, hours: hours({}) },
-    archlens: {
-      status: "degraded",
-      detail: "gitea: degraded (sync 40 minutes behind)",
-      ms: 412,
-      avgMs: 160,
-      uptime: 100,
-      hours: hours({ 21: "degraded", 22: "degraded", 23: "degraded" }),
-    },
-    hello: { status: "ok", detail: null, ms: 12, avgMs: 14, uptime: 97.9, hours: hours({ 9: "down" }) },
-    wiki: { status: "ok", detail: null, ms: 140, avgMs: 133, uptime: 100, hours: hours({}) },
-  };
-  return active.map((m) => ({
-    id: m.id,
-    name: m.name,
-    version: m.version,
-    monitored: !!m.health,
-    checkedAt: ago(0.5),
-    ...(sample[m.id] ?? {
-      status: null,
-      detail: null,
-      ms: null,
-      avgMs: null,
-      uptime: null,
-      hours: hours({}),
-    }),
-  }));
+/** Made-up incidents per system: [status, from hours ago, to hours ago (0: still going), detail]. */
+const INCIDENTS: Record<string, [Health, number, number, string][]> = {
+  archlens: [
+    ["degraded", 2.6, 0, "gitea: degraded (sync 40 minutes behind)"],
+    ["degraded", 70, 68.5, "database: degraded (slow queries)"],
+  ],
+  hello: [["down", 15.2, 14.7, "no answer in 5 s"]],
+  fathom: [["down", 101, 100.6, "answered 502"]],
+};
+const BASE_MS: Record<string, number> = { fathom: 88, archlens: 150, hello: 13, wiki: 135 };
+
+/** Checks every 10 minutes for 7 days, oldest first, the same for every visit within a minute. */
+function checksOf(id: string): Check[] {
+  if (!(id in BASE_MS)) return [];
+  const step = 10 * 60_000;
+  const end = Math.floor(Date.now() / 60_000) * 60_000;
+  const out: Check[] = [];
+  for (let t = end - 7 * 86400_000; t <= end; t += step) {
+    const hAgo = (end - t) / 3600_000;
+    const hit = (INCIDENTS[id] ?? []).find(([, from, to]) => hAgo <= from && hAgo >= to);
+    const wobble = Math.round(BASE_MS[id]! * (0.8 + 0.4 * Math.abs(Math.sin(t / 3_700_000))));
+    out.push({
+      at: new Date(t).toISOString(),
+      status: hit?.[0] ?? "ok",
+      ms: hit?.[0] === "down" ? null : hit ? wobble * 3 : wobble,
+      detail: hit?.[3] ?? null,
+    });
+  }
+  return out;
+}
+
+const RANGES = { "24h": { buckets: 24, hours: 1 }, "7d": { buckets: 28, hours: 6 } } as const;
+type Range = keyof typeof RANGES;
+const rank = { ok: 0, degraded: 1, down: 2 } as const;
+
+export function status(
+  active: { id: string; name: string; version: string; health?: string }[],
+  range: Range,
+) {
+  const r = RANGES[range] ?? RANGES["24h"];
+  const bucketMs = r.hours * 3600_000;
+  const since = Date.now() - r.buckets * bucketMs;
+  return active.map((m) => {
+    const mine = checksOf(m.id).filter((c) => Date.parse(c.at) >= since);
+    const last = mine.at(-1);
+    const timed = mine.filter((c) => c.ms !== null);
+    return {
+      id: m.id,
+      name: m.name,
+      version: m.version,
+      monitored: !!m.health,
+      status: last?.status ?? null,
+      detail: last?.detail ?? null,
+      checkedAt: last?.at ?? null,
+      ms: last?.ms ?? null,
+      avgMs: timed.length ? Math.round(timed.reduce((s, c) => s + c.ms!, 0) / timed.length) : null,
+      uptime: mine.length
+        ? Math.round((mine.filter((c) => c.status !== "down").length / mine.length) * 1000) / 10
+        : null,
+      hours: Array.from({ length: r.buckets }, (_, i) => {
+        const from = since + i * bucketMs;
+        const inIt = mine.filter((c) => Date.parse(c.at) >= from && Date.parse(c.at) < from + bucketMs);
+        return inIt.length
+          ? inIt.reduce<Health>((w, c) => (rank[c.status] > rank[w] ? c.status : w), "ok")
+          : null;
+      }),
+      bucketHours: r.hours,
+    };
+  });
+}
+
+export function statusHistory(m: { id: string; name: string; health?: string }, range: Range) {
+  const r = RANGES[range] ?? RANGES["24h"];
+  const since = Date.now() - r.buckets * r.hours * 3600_000;
+  const checks = checksOf(m.id).filter((c) => Date.parse(c.at) >= since);
+  const incidents: {
+    status: Health;
+    from: string;
+    to: string | null;
+    detail: string | null;
+    checks: number;
+  }[] = [];
+  for (const c of checks) {
+    const open = incidents.at(-1);
+    if (c.status === "ok") {
+      if (open && open.to === null) open.to = c.at;
+      continue;
+    }
+    if (open && open.to === null && open.status === c.status) open.checks++;
+    else {
+      if (open && open.to === null) open.to = c.at;
+      incidents.push({ status: c.status, from: c.at, to: null, detail: c.detail, checks: 1 });
+    }
+  }
+  return { id: m.id, name: m.name, monitored: !!m.health, checks, incidents: incidents.reverse() };
 }
 
 export const systemAudit = [

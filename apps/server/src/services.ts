@@ -438,8 +438,8 @@ export function registerServices(
   });
 
   // ---------------------------------------------------------------------------------------------- health polling
-  async function checkHealth(): Promise<void> {
-    const manifests = (await registry.activeManifests()).filter((m) => m.health);
+  async function checkHealth(only?: string): Promise<void> {
+    const manifests = (await registry.activeManifests()).filter((m) => m.health && (!only || m.id === only));
     await Promise.all(
       manifests.map(async (m) => {
         const started = Date.now();
@@ -487,13 +487,23 @@ export function registerServices(
       .execute();
   }
 
-  app.get("/api/status", { preHandler: requireUser }, async (req) => {
-    const user = req.user!;
+  /** The active systems this person may see on the status page. */
+  async function visibleSystems(user: NonNullable<FastifyRequest["user"]>) {
     const assigned = await rolesOf(db, user.id);
-    const manifests = (await registry.activeManifests()).filter(
-      (m) => user.isAdmin || canUse(m, assigned[m.id]),
-    );
-    const since = new Date(Date.now() - 86400_000);
+    return (await registry.activeManifests()).filter((m) => user.isAdmin || canUse(m, assigned[m.id]));
+  }
+  const RANGES = { "24h": { buckets: 24, hours: 1 }, "7d": { buckets: 28, hours: 6 } } as const;
+  const rangeOf = (q: unknown) => {
+    const r = (q as { range?: string }).range ?? "24h";
+    if (!(r in RANGES)) throw new HttpError(400, `range must be 24h or 7d, not "${r}".`);
+    return RANGES[r as keyof typeof RANGES];
+  };
+
+  app.get("/api/status", { preHandler: requireUser }, async (req) => {
+    const manifests = await visibleSystems(req.user!);
+    const range = rangeOf(req.query);
+    const bucketMs = range.hours * 3600_000;
+    const since = new Date(Date.now() - range.buckets * bucketMs);
     const checks = manifests.length
       ? await db
           .selectFrom("health_checks")
@@ -512,12 +522,12 @@ export function registerServices(
       systems: manifests.map((m) => {
         const mine = checks.filter((c) => c.system_id === m.id);
         const last = mine.at(-1);
-        // 24 hourly buckets, oldest first, each the worst status seen in that hour.
-        const hours = Array.from({ length: 24 }, (_, i) => {
-          const from = since.getTime() + i * 3600_000;
+        // Buckets (an hour, or 6 hours for 7 days), oldest first, each the worst status seen in it.
+        const hours = Array.from({ length: range.buckets }, (_, i) => {
+          const from = since.getTime() + i * bucketMs;
           const inHour = mine.filter((c) => {
             const t = Date.parse(c.at);
-            return t >= from && t < from + 3600_000;
+            return t >= from && t < from + bucketMs;
           });
           return inHour.length
             ? inHour.reduce((w, c) => (rank[c.status] > rank[w] ? c.status : w), "ok" as keyof typeof rank)
@@ -537,14 +547,54 @@ export function registerServices(
           avgMs: timed.length ? Math.round(timed.reduce((s, c) => s + c.ms!, 0) / timed.length) : null,
           uptime: mine.length ? Math.round((up / mine.length) * 1000) / 10 : null,
           hours,
+          bucketHours: range.hours,
         };
       }),
     };
   });
 
+  /** One system's checks over the range, and its incidents: each stretch that was not "ok". */
+  app.get("/api/status/:id", { preHandler: requireUser }, async (req) => {
+    const { id } = req.params as { id: string };
+    const m = (await visibleSystems(req.user!)).find((x) => x.id === id);
+    if (!m) throw new HttpError(404, `No system "${id}" that you can see.`);
+    const range = rangeOf(req.query);
+    const since = new Date(Date.now() - range.buckets * range.hours * 3600_000).toISOString();
+    const checks = await db
+      .selectFrom("health_checks")
+      .select(["at", "status", "ms", "detail"])
+      .where("system_id", "=", id)
+      .where("at", ">=", since)
+      .orderBy("at", "asc")
+      .execute();
+    const incidents: {
+      status: "degraded" | "down";
+      from: string;
+      to: string | null;
+      detail: string | null;
+      checks: number;
+    }[] = [];
+    for (const c of checks) {
+      const open = incidents.at(-1);
+      if (c.status === "ok") {
+        if (open && open.to === null) open.to = c.at;
+        continue;
+      }
+      if (open && open.to === null && open.status === c.status) open.checks++;
+      else {
+        if (open && open.to === null) open.to = c.at;
+        incidents.push({ status: c.status, from: c.at, to: null, detail: c.detail, checks: 1 });
+      }
+    }
+    return { id, name: m.name, monitored: !!m.health, checks, incidents: incidents.reverse() };
+  });
+
   app.post("/api/admin/status/check", { preHandler: requireAdmin }, async (req) => {
-    await checkHealth();
-    await audit(db, { actor: req.user!.email, action: "status.check" });
+    const only = (req.body as { system?: unknown } | undefined)?.system;
+    if (only !== undefined && typeof only !== "string")
+      throw new HttpError(400, "system must be a system id.");
+    await checkHealth(only);
+    await audit(db, { actor: req.user!.email, action: "status.check", ...(only ? { target: only } : {}) });
     return { ok: true };
   });
 

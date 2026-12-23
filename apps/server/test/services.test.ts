@@ -278,6 +278,24 @@ describe("status page", () => {
     expect(all.find((s: any) => s.id === "crm")).toMatchObject({ status: "down", detail: "answered 503" });
     expect(all.find((s: any) => s.id === "vault")).toMatchObject({ monitored: false, status: null });
   });
+
+  it("shows one system's checks and incidents, over 24 hours or 7 days", async () => {
+    health.status = 200;
+    health.body = { status: "ok" };
+    await atrium.checkHealth();
+    const history = (await rita.json("/api/status/crm")).body;
+    expect(history.checks.length).toBeGreaterThanOrEqual(4);
+    // newest first: the outage (503) is closed by the last ok check, the degraded stretch before it by the outage.
+    expect(history.incidents.map((i: any) => [i.status, i.to !== null])).toEqual([
+      ["down", true],
+      ["degraded", true],
+    ]);
+    const week = (await rita.json("/api/status?range=7d")).body.systems[0];
+    expect(week).toMatchObject({ bucketHours: 6 });
+    expect(week.hours).toHaveLength(28);
+    expect((await rita.json("/api/status?range=1y")).status).toBe(400);
+    expect((await rita.json("/api/status/vault")).status).toBe(404);
+  });
 });
 
 describe("logos", () => {
