@@ -53,6 +53,15 @@ export function registerEvents(
     signingKey: SigningKey;
     requireAdmin: typeof requireAdmin;
     fetch?: typeof fetch;
+    /** Called for every accepted event, after it is stored (automations listen here). */
+    onEvent?: (e: {
+      id: string;
+      type: string;
+      source: string;
+      subject: string | null;
+      time: string;
+      data: unknown;
+    }) => unknown;
   },
 ) {
   const f = opts.fetch ?? fetch;
@@ -218,6 +227,18 @@ export function registerEvents(
       }
     });
     void deliverDue();
+    if (opts.onEvent) {
+      void Promise.resolve(
+        opts.onEvent({
+          id,
+          type: body.type,
+          source: m.id,
+          subject: body.subject ?? null,
+          time,
+          data: body.data ?? null,
+        }),
+      ).catch(() => undefined);
+    }
     return reply.code(202).send({ id, deliveries: subscribers });
   });
 

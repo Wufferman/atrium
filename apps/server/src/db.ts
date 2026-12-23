@@ -32,6 +32,25 @@ export interface Database {
     outcome: string;
     details: string | null;
   };
+  automations: {
+    id: string;
+    name: string;
+    enabled: number;
+    definition: string;
+    created_by: string;
+    created_at: string;
+    updated_at: string;
+    last_run_at: string | null;
+  };
+  automation_runs: {
+    id: string;
+    automation_id: string;
+    started_at: string;
+    finished_at: string | null;
+    status: "running" | "succeeded" | "stopped" | "failed";
+    trigger: string;
+    log: string;
+  };
   personal_tokens: {
     id: string;
     user_id: string;
@@ -396,6 +415,38 @@ const migrations: Record<string, Migration> = {
         .addColumn("created_at", "text", (c) => c.notNull())
         .addColumn("last_used_at", "text")
         .addColumn("revoked_at", "text")
+        .execute();
+    },
+  },
+  "007-automations": {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable("automations")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("name", "text", (c) => c.notNull())
+        .addColumn("enabled", "integer", (c) => c.notNull())
+        .addColumn("definition", "text", (c) => c.notNull())
+        .addColumn("created_by", "text", (c) => c.notNull().references("users.id"))
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("updated_at", "text", (c) => c.notNull())
+        .addColumn("last_run_at", "text")
+        .execute();
+      await db.schema
+        .createTable("automation_runs")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("automation_id", "text", (c) =>
+          c.notNull().references("automations.id").onDelete("cascade"),
+        )
+        .addColumn("started_at", "text", (c) => c.notNull())
+        .addColumn("finished_at", "text")
+        .addColumn("status", "text", (c) => c.notNull())
+        .addColumn("trigger", "text", (c) => c.notNull())
+        .addColumn("log", "text", (c) => c.notNull())
+        .execute();
+      await db.schema
+        .createIndex("automation_runs_by")
+        .on("automation_runs")
+        .columns(["automation_id", "started_at"])
         .execute();
     },
   },

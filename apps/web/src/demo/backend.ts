@@ -38,6 +38,7 @@ interface State {
   people: Person[];
   branding?: Branding;
   mcpTokens?: { id: string; label: string; createdAt: string }[];
+  automations?: unknown[];
   totpEnabled: boolean;
   signedIn: boolean;
   systems: SystemRow[];
@@ -486,6 +487,65 @@ export async function handle(method: string, path: string, body?: unknown): Prom
     }
     save();
     return ok({ ok: true, disabled });
+  }
+
+  // ---- Automations (simulated runs)
+  {
+    state.automations ??= services.sampleAutomations();
+    const list = state.automations as (ReturnType<typeof services.sampleAutomations>[number] & {
+      runs?: unknown[];
+    })[];
+    const one = path.match(/^\/api\/admin\/automations\/([^/]+)(\/run)?$/);
+    if (route === "GET /api/admin/automations-catalog") return ok(services.automationCatalog);
+    if (route === "GET /api/admin/automations") return ok({ automations: list });
+    if (route === "POST /api/admin/automations") {
+      const id = `a${Date.now()}`;
+      list.push({
+        ...(b as object),
+        id,
+        lastRunAt: null,
+        lastStatus: null,
+        runs: [],
+      } as unknown as (typeof list)[number]);
+      save();
+      return ok({ id });
+    }
+    if (one) {
+      const a = list.find((x) => x.id === one[1]);
+      if (!a) return fail(404, `There is no automation ${one[1]}.`);
+      const runs = (a.runs ??= a.lastRunAt
+        ? [
+            {
+              ...services.simulateRun(
+                a.steps,
+                a.trigger.type === "event"
+                  ? `${a.trigger.event} from ${a.trigger.source ?? "a system"}`
+                  : "schedule",
+              ),
+              startedAt: a.lastRunAt,
+            },
+          ]
+        : []);
+      if (method === "GET" && !one[2]) return ok({ automation: a, runs });
+      if (method === "PUT") {
+        Object.assign(a, b);
+        save();
+        return ok({ ok: true });
+      }
+      if (method === "DELETE") {
+        state.automations = list.filter((x) => x !== a);
+        save();
+        return ok({ ok: true });
+      }
+      if (method === "POST" && one[2]) {
+        const r = services.simulateRun(a.steps, "run by admin@example.com");
+        runs.unshift(r);
+        a.lastRunAt = r.startedAt;
+        a.lastStatus = r.status;
+        save();
+        return ok(r);
+      }
+    }
   }
 
   // ---- MCP gateway (AI clients)

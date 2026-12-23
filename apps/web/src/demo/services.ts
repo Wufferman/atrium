@@ -231,3 +231,124 @@ export const mcpSystems = [
     ],
   },
 ];
+
+/** Two sample automations, and a simulated run that shows what each step would give. */
+export function sampleAutomations() {
+  return [
+    {
+      id: "a-cve",
+      name: "Critical CVEs: tell security and open a task",
+      enabled: true,
+      trigger: { type: "event", event: "fathom.cve.matched@1", source: "fathom" },
+      steps: [
+        { type: "condition", left: "{{event.data.severity}}", op: "equals", right: "critical" },
+        {
+          type: "tool",
+          tool: "archlens__dependencies",
+          arguments: { component: "{{event.data.component}}" },
+        },
+        {
+          type: "code",
+          code: "// Which services are hit, from archlens's answer.\nconst services = input.steps[1].json.dependents.map((d) => d.name);\nreturn { services, summary: `${input.event.data.cve} affects ${services.join(', ')}` };",
+        },
+        {
+          type: "notify",
+          title: "Critical: {{event.data.cve}} in {{event.data.component}}",
+          body: "{{steps.2.result.summary}}",
+          severity: "critical",
+          audience: { system: "fathom", roles: ["admin", "risk-owner"] },
+        },
+        {
+          type: "tool",
+          tool: "fathom__create_task",
+          arguments: { title: "Patch {{event.data.component}} ({{event.data.cve}})", due: "7d" },
+        },
+      ],
+      lastRunAt: ago(4),
+      lastStatus: "succeeded",
+    },
+    {
+      id: "a-weekly",
+      name: "Weekly landscape summary",
+      enabled: true,
+      trigger: { type: "schedule", minutes: 10080 },
+      steps: [
+        { type: "tool", tool: "archlens__landscape_summary", arguments: { landscape: "production" } },
+        {
+          type: "notify",
+          title: "This week in production",
+          body: "{{steps.0.text}}",
+          severity: "info",
+        },
+      ],
+      lastRunAt: ago(60 * 24 * 2),
+      lastStatus: "succeeded",
+    },
+  ];
+}
+
+const SAMPLE_OUTPUT: Record<string, unknown> = {
+  condition: { passed: true, left: "critical", right: "critical" },
+  tool: {
+    text: '{"dependents":[{"name":"Payments"},{"name":"Web shop"}]}',
+    json: { dependents: [{ name: "Payments" }, { name: "Web shop" }] },
+  },
+  code: {
+    result: { services: ["Payments", "Web shop"], summary: "CVE-2026-31337 affects Payments, Web shop" },
+    logs: [],
+  },
+  notify: { notified: 3 },
+  capability: { results: [] },
+};
+
+const TOOL_OUTPUT: Record<string, unknown> = {
+  fathom__create_task: {
+    text: '{"id":"T-112","url":"/tasks/T-112"}',
+    json: { id: "T-112", url: "/tasks/T-112" },
+  },
+  archlens__landscape_summary: {
+    text: "Production: 14 services, 61 components; 3 new this week (redis, keycloak 24, nginx 1.27).",
+    json: null,
+  },
+};
+
+export function simulateRun(steps: { type: string; tool?: string }[], trigger: string) {
+  return {
+    id: `r${Date.now()}`,
+    startedAt: new Date().toISOString(),
+    status: "succeeded",
+    trigger,
+    log: steps.map((s, i) => ({
+      step: i,
+      type: s.type,
+      status: "ok",
+      ms: 20 + ((i * 37) % 90),
+      output: (s.tool && TOOL_OUTPUT[s.tool]) ?? SAMPLE_OUTPUT[s.type],
+    })),
+  };
+}
+
+export const automationCatalog = {
+  events: [
+    { type: "fathom.cve.matched@1", source: "fathom", sourceName: "Fathom" },
+    { type: "fathom.risk.changed@1", source: "fathom", sourceName: "Fathom" },
+    { type: "archlens.landscape.changed@1", source: "archlens", sourceName: "archlens" },
+  ],
+  capabilities: [
+    {
+      capability: "search@1",
+      title: "Search",
+      method: "GET",
+      providers: [
+        { id: "fathom", name: "Fathom" },
+        { id: "archlens", name: "archlens" },
+      ],
+    },
+  ],
+  tools: [] as { name: string; system: string; description?: string }[],
+  roles: [
+    { system: "fathom", name: "Fathom", roles: ["admin", "risk-owner", "auditor"] },
+    { system: "archlens", name: "archlens", roles: ["admin", "architect", "viewer"] },
+  ],
+};
+automationCatalog.tools = mcpSystems.flatMap((s) => s.tools.map((t) => ({ ...t, system: s.name })));

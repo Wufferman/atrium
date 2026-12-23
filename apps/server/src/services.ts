@@ -62,6 +62,81 @@ export function shellLink(m: Manifest, url: string): { url: string; appPath: str
   };
 }
 
+/**
+ * Stores a notification from `from` (a system id, or "atrium") for its audience: people with one of `roles` in
+ * `roleSystem` (default: the sender), named people (id or e-mail), or else the administrators.
+ */
+export async function sendNotification(
+  db: Db,
+  from: string,
+  n: {
+    title: string;
+    body?: string;
+    severity: "info" | "low" | "medium" | "high" | "critical";
+    link?: string | null;
+    audience?: { roles?: string[]; users?: string[]; roleSystem?: string };
+    dedupeKey?: string;
+  },
+): Promise<{ id: string; recipients: number; duplicate?: boolean }> {
+  if (n.dedupeKey) {
+    const since = new Date(Date.now() - 86400_000).toISOString();
+    const dup = await db
+      .selectFrom("notifications")
+      .select("id")
+      .where("system_id", "=", from)
+      .where("dedupe_key", "=", n.dedupeKey)
+      .where("created_at", ">", since)
+      .executeTakeFirst();
+    if (dup) return { id: dup.id, recipients: 0, duplicate: true };
+  }
+  const people = await db
+    .selectFrom("users")
+    .select(["id", "email", "is_admin"])
+    .where("disabled_at", "is", null)
+    .execute();
+  const recipients = new Set<string>();
+  if (n.audience?.roles?.length) {
+    const rows = await db
+      .selectFrom("role_assignments")
+      .select("user_id")
+      .where("system_id", "=", n.audience.roleSystem ?? from)
+      .where("role", "in", n.audience.roles)
+      .execute();
+    const active = new Set(people.map((p) => p.id));
+    rows.filter((r) => active.has(r.user_id)).forEach((r) => recipients.add(r.user_id));
+  }
+  for (const who of n.audience?.users ?? []) {
+    const p = people.find((x) => x.id === who || x.email.toLowerCase() === who.toLowerCase());
+    if (p) recipients.add(p.id);
+  }
+  if (!n.audience || (!n.audience.roles?.length && !n.audience.users?.length)) {
+    people.filter((p) => p.is_admin === 1).forEach((p) => recipients.add(p.id));
+  }
+  const id = newId();
+  await db.transaction().execute(async (tx) => {
+    await tx
+      .insertInto("notifications")
+      .values({
+        id,
+        system_id: from,
+        title: n.title,
+        body: n.body ?? null,
+        severity: n.severity,
+        link: n.link ?? null,
+        dedupe_key: n.dedupeKey ?? null,
+        created_at: now(),
+      })
+      .execute();
+    for (const user_id of recipients) {
+      await tx
+        .insertInto("notification_recipients")
+        .values({ notification_id: id, user_id, read_at: null })
+        .execute();
+    }
+  });
+  return { id, recipients: recipients.size };
+}
+
 export function registerServices(
   app: FastifyInstance,
   db: Db,
@@ -96,65 +171,10 @@ export function registerServices(
       }
       link = resolved.url;
     }
-    if (n.dedupeKey) {
-      const since = new Date(Date.now() - 86400_000).toISOString();
-      const dup = await db
-        .selectFrom("notifications")
-        .select("id")
-        .where("system_id", "=", m.id)
-        .where("dedupe_key", "=", n.dedupeKey)
-        .where("created_at", ">", since)
-        .executeTakeFirst();
-      if (dup) return { accepted: true, id: dup.id, duplicate: true };
-    }
-
-    // Who: people with one of the roles in this system, named people (id or e-mail), or else the administrators.
-    const people = await db
-      .selectFrom("users")
-      .select(["id", "email", "is_admin"])
-      .where("disabled_at", "is", null)
-      .execute();
-    const recipients = new Set<string>();
-    if (n.audience?.roles?.length) {
-      const rows = await db
-        .selectFrom("role_assignments")
-        .select("user_id")
-        .where("system_id", "=", m.id)
-        .where("role", "in", n.audience.roles)
-        .execute();
-      const active = new Set(people.map((p) => p.id));
-      rows.filter((r) => active.has(r.user_id)).forEach((r) => recipients.add(r.user_id));
-    }
-    for (const who of n.audience?.users ?? []) {
-      const p = people.find((x) => x.id === who || x.email.toLowerCase() === who.toLowerCase());
-      if (p) recipients.add(p.id);
-    }
-    if (!n.audience) people.filter((p) => p.is_admin === 1).forEach((p) => recipients.add(p.id));
-
-    const id = newId();
-    await db.transaction().execute(async (tx) => {
-      await tx
-        .insertInto("notifications")
-        .values({
-          id,
-          system_id: m.id,
-          title: n.title,
-          body: n.body ?? null,
-          severity: n.severity,
-          link,
-          dedupe_key: n.dedupeKey ?? null,
-          created_at: now(),
-        })
-        .execute();
-      for (const user_id of recipients) {
-        await tx
-          .insertInto("notification_recipients")
-          .values({ notification_id: id, user_id, read_at: null })
-          .execute();
-      }
-    });
+    const sent = await sendNotification(db, m.id, { ...n, link });
+    if (sent.duplicate) return { accepted: true, id: sent.id, duplicate: true };
     reply.code(202);
-    return { accepted: true, id, recipients: recipients.size };
+    return { accepted: true, id: sent.id, recipients: sent.recipients };
   });
 
   app.get("/api/notifications", { preHandler: requireUser }, async (req) => {
@@ -183,7 +203,7 @@ export function registerServices(
         return {
           id: r.id,
           system: r.system_id,
-          systemName: m?.name ?? r.system_id,
+          systemName: m?.name ?? (r.system_id === "atrium" ? "Automations" : r.system_id),
           title: r.title,
           body: r.body,
           severity: r.severity,

@@ -204,6 +204,58 @@ export function registerMcp(
     );
   }
 
+  /** Runs `<system>__<tool>` as a person; failures come back as an MCP error result, and every call is audited. */
+  async function callTool(
+    person: Person,
+    name: string,
+    args: unknown,
+    via = "mcp",
+  ): Promise<Record<string, unknown>> {
+    const at = name.indexOf(SEPARATOR);
+    const systemId = at > 0 ? name.slice(0, at) : "";
+    const tool = name.slice(at + SEPARATOR.length);
+    const target = (await systemsFor(person)).find((s) => s.m.id === systemId);
+    if (!target || !tool) {
+      return {
+        content: [{ type: "text", text: `There is no tool "${name}" for ${person.email}.` }],
+        isError: true,
+      };
+    }
+    const started = Date.now();
+    try {
+      const result = await call(
+        target.m,
+        person,
+        target.roles,
+        "tools/call",
+        { name: tool, arguments: args },
+        CALL_TIMEOUT_MS,
+      );
+      await audit(db, {
+        actor: person.email,
+        action: "mcp.call",
+        target: systemId,
+        outcome: result.isError ? "failure" : "success",
+        details: { tool, via, ms: Date.now() - started },
+      });
+      return result;
+    } catch (err) {
+      await audit(db, {
+        actor: person.email,
+        action: "mcp.call",
+        target: systemId,
+        outcome: "failure",
+        details: { tool, via, error: (err as Error).message },
+      });
+      return {
+        content: [
+          { type: "text", text: `${target.m.name} could not run ${tool}: ${(err as Error).message}` },
+        ],
+        isError: true,
+      };
+    }
+  }
+
   /** The person behind a personal MCP token. */
   async function personOf(req: FastifyRequest): Promise<Person | null> {
     const header = req.headers.authorization ?? "";
@@ -299,51 +351,8 @@ export function registerMcp(
           ),
         });
       }
-      case "tools/call": {
-        const name = String(m.params?.name ?? "");
-        const at = name.indexOf(SEPARATOR);
-        const systemId = at > 0 ? name.slice(0, at) : "";
-        const tool = name.slice(at + SEPARATOR.length);
-        const target = (await systemsFor(person)).find((s) => s.m.id === systemId);
-        if (!target || !tool)
-          return answer({
-            content: [{ type: "text", text: `There is no tool "${name}" for you.` }],
-            isError: true,
-          });
-        const started = Date.now();
-        try {
-          const result = await call(
-            target.m,
-            person,
-            target.roles,
-            "tools/call",
-            { name: tool, arguments: m.params?.arguments ?? {} },
-            CALL_TIMEOUT_MS,
-          );
-          await audit(db, {
-            actor: person.email,
-            action: "mcp.call",
-            target: systemId,
-            outcome: result.isError ? "failure" : "success",
-            details: { tool, ms: Date.now() - started },
-          });
-          return answer(result);
-        } catch (err) {
-          await audit(db, {
-            actor: person.email,
-            action: "mcp.call",
-            target: systemId,
-            outcome: "failure",
-            details: { tool, error: (err as Error).message },
-          });
-          return answer({
-            content: [
-              { type: "text", text: `${target.m.name} could not run ${tool}: ${(err as Error).message}` },
-            ],
-            isError: true,
-          });
-        }
-      }
+      case "tools/call":
+        return answer(await callTool(person, String(m.params?.name ?? ""), m.params?.arguments ?? {}));
       default:
         return fail(-32601, `Method not found: ${m.method}`);
     }
@@ -427,4 +436,6 @@ export function registerMcp(
       return { ok: true };
     },
   );
+
+  return { listTools, callTool };
 }

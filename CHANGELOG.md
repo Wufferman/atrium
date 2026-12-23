@@ -7,6 +7,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Automations (M7a): when an event happens, on a schedule or by hand, run steps: conditions, notifications,
+  capability calls, systems' MCP tools and sandboxed JavaScript, built in a visual flow editor, with a log per run.
+
 - MCP gateway (M7): one MCP server at `/mcp` with every system's tools, acting as the person through a personal
   MCP token. `@atrium/sdk` has `mcpServer` for systems without an MCP server; hello-system offers `greet`.
 

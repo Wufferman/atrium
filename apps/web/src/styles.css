@@ -951,3 +951,257 @@ label.button {
   padding: 3px 10px;
   font-size: 12px;
 }
+
+/* Automations */
+.step-pills {
+  display: flex;
+  gap: 4px;
+}
+.step-pill {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+}
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 20px;
+}
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.switch span {
+  position: absolute;
+  inset: 0;
+  background: #ced4da;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.switch span::before {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  left: 2px;
+  top: 2px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+.switch input:checked + span {
+  background: var(--accent);
+}
+.switch input:checked + span::before {
+  transform: translateX(16px);
+}
+.switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.name-input {
+  flex: 1;
+  min-width: 280px;
+  font-size: 15px;
+}
+.flow-layout {
+  display: grid;
+  grid-template-columns: minmax(420px, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .flow-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.flow {
+  display: grid;
+  justify-items: stretch;
+}
+.flow-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+}
+.flow-card.trigger {
+  border-left-color: #f59f00;
+}
+.flow-card.condition {
+  border-left-color: #7048e8;
+}
+.flow-card.notify {
+  border-left-color: #2f9e44;
+}
+.flow-card.code {
+  border-left-color: #495057;
+}
+.flow-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+.flow-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+.step-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  font-size: 12px;
+}
+.connector {
+  display: grid;
+  justify-items: center;
+  position: relative;
+  min-height: 40px;
+  align-content: center;
+}
+.connector .line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 2px solid var(--line);
+}
+.add-dot {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  padding: 0;
+  line-height: 1;
+  font-size: 15px;
+  color: var(--accent);
+}
+.add-menu {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  margin: 6px 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.row-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.row-fields > * {
+  flex: 1 1 160px;
+}
+.stack.tight {
+  gap: 8px;
+}
+.role-chips.flat {
+  padding-left: 0;
+}
+textarea.code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  background: #0f1422;
+  color: #e9ecef;
+  border-radius: 8px;
+  padding: 10px 12px;
+  border: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.kv {
+  display: grid;
+  gap: 6px;
+}
+.kv-row {
+  display: grid;
+  grid-template-columns: 1fr 2fr auto;
+  gap: 6px;
+}
+.link-button {
+  border: 0;
+  background: none;
+  padding: 2px 6px;
+  color: var(--accent);
+  font-weight: 500;
+}
+.flow-side .panel h2 {
+  margin-top: 0;
+}
+.placeholders {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.pad {
+  padding: 16px 20px 0;
+}
+.run-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  padding: 10px 20px;
+  text-align: left;
+  font-weight: 400;
+}
+.run-head .grow {
+  flex: 1;
+}
+.run-log {
+  padding: 4px 20px 12px;
+  display: grid;
+  gap: 6px;
+}
+.log-line {
+  font-size: 13px;
+  border-left: 3px solid var(--ok);
+  padding: 4px 8px;
+  background: #f8f9fa;
+  border-radius: 4px;
+}
+.log-line.failed {
+  border-left-color: var(--bad);
+}
+.log-line.stopped {
+  border-left-color: #7048e8;
+}
+.log-error {
+  color: var(--bad);
+}
+.log-output {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 12px;
+  color: var(--muted);
+}

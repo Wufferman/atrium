@@ -14,6 +14,7 @@ import type { Session, ShellSystem, SystemView } from "./types.js";
 import { SystemIcon } from "./ui.js";
 import { Brand, loadBranding } from "./branding.js";
 import { BrandingPage } from "./pages/Branding.js";
+import { AutomationEditor, AutomationsPage } from "./pages/Automations.js";
 
 function NavLink({
   to,
@@ -135,6 +136,9 @@ export function App() {
   else if (user.isAdmin && path === "/admin/audit") page = <TimelinePage />;
   else if (user.isAdmin && path === "/admin/events") page = <EventsPage />;
   else if (user.isAdmin && path === "/admin/branding") page = <BrandingPage />;
+  else if (user.isAdmin && path === "/admin/automations") page = <AutomationsPage />;
+  else if (user.isAdmin && (params = match("/admin/automations/:id", path)))
+    page = <AutomationEditor key={params.id} id={params.id!} />;
   else
     page = (
       <p>
@@ -214,6 +218,9 @@ export function App() {
               </NavLink>
               <NavLink to="/admin/events" active={path === "/admin/events"}>
                 Events
+              </NavLink>
+              <NavLink to="/admin/automations" active={path.startsWith("/admin/automations")}>
+                Automations
               </NavLink>
               <NavLink to="/admin/audit" active={path === "/admin/audit"}>
                 Audit timeline

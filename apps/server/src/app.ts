@@ -21,6 +21,7 @@ import { registerServices } from "./services.js";
 import { registerLogos } from "./logos.js";
 import { registerBranding } from "./branding.js";
 import { registerMcp } from "./mcp.js";
+import { registerAutomations } from "./automations.js";
 import { HttpError } from "./util.js";
 
 export interface AppOptions {
@@ -98,6 +99,8 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   const oidc = await registerOidc(app, db, registry, config);
   registerShell(app, db, registry, oidc.issuer);
   const broker = registerBroker(app, db, registry, oidc.issuer, oidc.provider);
+  // Automations are registered below, after the MCP gateway they use; events reach them through this.
+  const late: { automations?: ReturnType<typeof registerAutomations> } = {};
   const events = registerEvents(app, db, registry, {
     issuer: oidc.issuer,
     publicUrl: config.publicUrl.href,
@@ -105,14 +108,22 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     signingKey: broker.signingKey,
     requireAdmin,
     fetch,
+    onEvent: (e) => late.automations?.onEvent(e),
   });
   registerLogos(app, registry, fetch);
   registerBranding(app, db);
-  registerMcp(app, db, registry, {
+  const mcp = registerMcp(app, db, registry, {
     sign: broker.sign,
     fetch,
     publicUrl: config.publicUrl.href.replace(/\/$/, ""),
   });
+  const automations = (late.automations = registerAutomations(app, db, registry, {
+    sign: broker.sign,
+    providersOf: broker.providersOf,
+    callTool: mcp.callTool,
+    listTools: mcp.listTools,
+    fetch,
+  }));
   const services = registerServices(app, db, registry, {
     sign: broker.sign,
     providersOf: broker.providersOf,
@@ -154,6 +165,7 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
         setInterval(() => void events.deliverDue(), 30_000),
         setInterval(() => void services.checkHealth(), 60_000),
         setInterval(() => void services.pullAudit(), 5 * 60_000),
+        setInterval(() => void automations.runDue(), 60_000),
       ];
       if (config.refreshMinutes)
         timers.push(setInterval(() => void registry.refreshAll(), config.refreshMinutes * 60_000));

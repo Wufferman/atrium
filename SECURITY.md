@@ -40,3 +40,8 @@ Only the latest release receives security fixes while the project is pre-1.0.
 
 The rest of the host's design ( capability broker with short-lived scoped tokens, signed events, sandboxed frames,
 audited MCP gateway) is described in the design document and arrives with milestones M2 to M7.
+
+- **Automations:** only administrators may create them. Code steps run in a worker thread in an empty V8 context
+  (no Node globals, no network, no eval from strings), stopped after 2 seconds or 64 MB; `node:vm` is not a hard
+  security boundary, which is why it is limited to administrators. MCP tool steps run as the person who last saved the
+  automation, and are audited.
