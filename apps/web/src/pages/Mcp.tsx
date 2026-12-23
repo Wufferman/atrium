@@ -13,9 +13,15 @@ interface McpView {
   }[];
 }
 
+interface AppsView {
+  enabled: boolean;
+  apps: { id: string; name: string; host: string | null; connectedAt: string | null }[];
+}
+
 /** On the account page: personal MCP tokens, how to add Atrium to an AI client, and the tools it will get. */
 export function McpSection() {
   const { data, error, reload } = useLoad(() => api.get<McpView>("/api/account/mcp"));
+  const apps = useLoad(() => api.get<AppsView>("/api/account/apps"));
   const [label, setLabel] = useState("");
   const [fresh, setFresh] = useState<string>();
   const act = useAction();
@@ -33,6 +39,13 @@ export function McpSection() {
       await api.del(`/api/account/mcp/tokens/${id}`);
       await reload();
     });
+  const disconnect = (id: string, name: string) =>
+    window.confirm(`Disconnect ${name}? It loses access at once; connect it again from the app to undo.`) &&
+    void act.run(async () => {
+      await api.del(`/api/account/apps/${id}`);
+      await apps.reload();
+    });
+  const oauth = apps.data?.enabled ?? false;
   const total = data?.systems.reduce((n, s) => n + s.tools.length, 0) ?? 0;
   const command =
     data &&
@@ -46,6 +59,39 @@ export function McpSection() {
         as you: each system lets it do only what you may do.
       </p>
       <ErrorBox error={error ?? act.error} />
+      {!!apps.data?.apps.length && (
+        <>
+          <h3>Connected apps</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>App</th>
+                <th>Returns to</th>
+                <th>Connected</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {apps.data.apps.map((a) => (
+                <tr key={a.id}>
+                  <td>{a.name}</td>
+                  <td className="muted">{a.host}</td>
+                  <td className="muted">{a.connectedAt ? when(a.connectedAt) : ""}</td>
+                  <td>
+                    <button className="danger" onClick={() => disconnect(a.id, a.name)} disabled={act.busy}>
+                      Disconnect
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      <h3>Tokens</h3>
+      <p className="faint small">
+        For clients that send a token instead of signing in{oauth ? " (apps that sign in need none)" : ""}.
+      </p>
       <form className="inline-form" onSubmit={create}>
         <input
           placeholder="What it is for, such as Claude on my laptop"
@@ -64,7 +110,7 @@ export function McpSection() {
           Your new token is shown once. Copy the command now; it already contains the token.
         </div>
       )}
-      {data && <ClientSetup url={data.url} command={command!} hasFresh={!!fresh} />}
+      {data && <ClientSetup url={data.url} command={command!} hasFresh={!!fresh} oauth={oauth} />}
       {!!data?.tokens.length && (
         <table>
           <thead>
@@ -125,8 +171,18 @@ export function McpSection() {
 type Client = "desktop" | "code" | "chatgpt" | "other";
 
 /** How to connect each kind of AI client, stated as it is today. */
-function ClientSetup({ url, command, hasFresh }: { url: string; command: string; hasFresh: boolean }) {
-  const [client, setClient] = useState<Client>("desktop");
+function ClientSetup({
+  url,
+  command,
+  hasFresh,
+  oauth,
+}: {
+  url: string;
+  command: string;
+  hasFresh: boolean;
+  oauth: boolean;
+}) {
+  const [client, setClient] = useState<Client>(oauth ? "chatgpt" : "desktop");
   const tabs: [Client, string][] = [
     ["desktop", "Claude Desktop"],
     ["code", "Claude Code"],
@@ -174,6 +230,12 @@ function ClientSetup({ url, command, hasFresh }: { url: string; command: string;
       )}
       {client === "code" && (
         <>
+          {oauth && (
+            <p className="small">
+              Run <code>claude mcp add --transport http atrium {url}</code>, then <code>/mcp</code> in Claude
+              Code to sign in to Atrium. Or use a token:
+            </p>
+          )}
           <p className="faint small">
             Run this in a terminal{hasFresh ? "; it already holds your new token" : ""}:
           </p>
@@ -185,20 +247,33 @@ function ClientSetup({ url, command, hasFresh }: { url: string; command: string;
           </div>
         </>
       )}
-      {client === "chatgpt" && (
+      {client === "chatgpt" && oauth && (
+        <div className="stack tight">
+          <p className="small">
+            Add <code>{url}</code> as a remote MCP server (in ChatGPT: a connector in developer mode; in
+            Claude on the web: a custom connector) and choose OAuth if asked. The app registers itself and
+            sends you to {"this Atrium"} to allow it; it then shows under Connected apps.
+          </p>
+          <div className="secret">
+            <code>{url}</code>
+            <button className="small-button" onClick={() => void navigator.clipboard?.writeText(url)}>
+              Copy
+            </button>
+          </div>
+          <p className="faint small">
+            Menus in these apps change often; their help pages show the current place.
+          </p>
+        </div>
+      )}
+      {client === "chatgpt" && !oauth && (
         <div className="stack tight">
           <p className="small">
             ChatGPT, and Claude's custom connectors on the web, add remote MCP servers by URL and sign in with
             OAuth. They have no field for a token like the one above.
           </p>
           <p className="small">
-            Atrium does not offer OAuth sign-in for MCP yet; it is planned (roadmap M10). Once it is there,
-            the steps in ChatGPT are: turn on developer mode for connectors in its settings, create a
-            connector, enter <code>{url}</code>, choose OAuth, and sign in to Atrium. ChatGPT's menus change
-            often, so check OpenAI's help pages for the exact place.
-          </p>
-          <p className="faint small">
-            Until then, use Claude Desktop, Claude Code or another client that sends a token.
+            This Atrium has OAuth sign-in for MCP turned off (<code>ATRIUM_MCP_OAUTH=false</code>). Use Claude
+            Desktop, Claude Code or another client that sends a token.
           </p>
         </div>
       )}

@@ -32,6 +32,29 @@ the compose network gives the containers the same names. So one address works fo
 | `ATRIUM_REFRESH_MINUTES` | `60`               | How often systems' manifests are read again (`0`: never).                            |
 | `PORT` / `HOST`          | `4000` / `0.0.0.0` | Where the container listens.                                                         |
 | `COOKIE_SECURE`          | on for https       | Secure cookies; leave it to follow the public URL.                                   |
+| `ATRIUM_MCP_OAUTH`       | `true`             | MCP clients (ChatGPT, Claude's web connectors) may register and sign in with OAuth.  |
+| `ATRIUM_SSO_*`           | off                | Sign-in through your identity provider; see below.                                   |
+
+### Sign-in through your identity provider
+
+Atrium can let people sign in with Entra ID, Google Workspace, Keycloak or any OpenID Connect provider. Register
+Atrium there as a web application with the redirect URI `<ATRIUM_PUBLIC_URL>/api/sso/callback`, then set:
+
+| Variable                     | Meaning                                                                                                              |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `ATRIUM_SSO_ISSUER`          | The issuer URL (Entra ID: `https://login.microsoftonline.com/<tenant>/v2.0`; Google: `https://accounts.google.com`). |
+| `ATRIUM_SSO_CLIENT_ID`       | Atrium's client id there.                                                                                            |
+| `ATRIUM_SSO_CLIENT_SECRET`   | Its client secret.                                                                                                   |
+| `ATRIUM_SSO_NAME`            | The button's label: "Sign in with …".                                                                                |
+| `ATRIUM_SSO_ALLOWED_DOMAINS` | Comma-separated e-mail domains allowed in. Set it with Google, which signs in any Google account.                    |
+| `ATRIUM_SSO_CREATE_USERS`    | `true` creates an account (no roles, not an admin) at first sign-in. Default: only people who already have one.      |
+| `ATRIUM_SSO_EMAIL_CLAIM`     | The claim with the e-mail address (default `email`; Entra ID may need `preferred_username`).                         |
+| `ATRIUM_SSO_TRUST_EMAIL`     | `true` if the provider does not send `email_verified` but its addresses are verified (Entra ID).                     |
+| `ATRIUM_SSO_TOKEN_AUTH`      | `post` (default) or `basic`: how the client secret is sent.                                                          |
+
+A person is linked to their Atrium account by verified e-mail address the first time, and by the provider's subject
+after that. Roles and admin status stay in Atrium; two-step verification is the provider's job. Password sign-in stays
+as a fallback ("Sign in with a password instead").
 
 ## Production checklist
 

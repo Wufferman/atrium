@@ -3,7 +3,7 @@ import { api, isDemo, setCsrf } from "./api.js";
 import { AccountPage } from "./pages/Account.js";
 import { EventsPage } from "./pages/Events.js";
 import { NotificationsPage, SearchBox, SearchPage, StatusPage, TimelinePage } from "./pages/Services.js";
-import { LoginPage, SetupPage } from "./pages/Auth.js";
+import { ConsentPage, LoginPage, SetupPage } from "./pages/Auth.js";
 import { AppFrame, HomePage, PageLink, appPath } from "./pages/Home.js";
 import { PeoplePage } from "./pages/People.js";
 import { SystemPage } from "./pages/System.js";
@@ -107,6 +107,8 @@ export function App() {
   if (session.setupRequired) return <SetupPage onDone={loadSession} />;
   if (!session.user) return <LoginPage onDone={loadSession} />;
   const user = session.user;
+  const consent = match("/authorize/:uid", path);
+  if (consent) return <ConsentPage uid={consent.uid!} email={user.email} />;
 
   const logout = async () => {
     await api.post("/api/logout");

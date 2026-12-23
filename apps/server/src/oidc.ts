@@ -5,10 +5,13 @@
  *   redirect URIs from the approved manifest, secret created by an administrator.
  * - Signing in reuses the Atrium session; there is no consent screen, because an administrator approved the system.
  * - A person can sign in to a system only if they may use it (see canUse). The system's role claim carries their roles.
+ * - MCP clients (M10) register themselves (RFC 7591, client ids "mcp_…") and get access tokens for Atrium's own /mcp
+ *   (RFC 8707 resource indicator, JWT, scope "mcp") after the person consents on Atrium's consent page.
  */
 import type { FastifyInstance } from "fastify";
-import { exportJWK, generateKeyPair } from "jose";
+import { createLocalJWKSet, exportJWK, generateKeyPair, jwtVerify } from "jose";
 import Provider, {
+  errors,
   type Adapter,
   type AdapterPayload,
   type ClientMetadata,
@@ -17,7 +20,7 @@ import Provider, {
 import { effective, resolveUrl, SYSTEM_ID_PATTERN, type Manifest } from "@atrium/contract";
 import { z } from "zod";
 import { audit } from "./audit.js";
-import { requireAdmin } from "./auth.js";
+import { requireAdmin, requireUser } from "./auth.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import type { Registry } from "./registry/service.js";
@@ -26,6 +29,10 @@ import { HttpError, now, secret } from "./util.js";
 
 export const OIDC_PATH = "/oidc";
 const INTERACTION_PATH = "/oidc-interaction";
+/** Client ids of self-registered MCP clients. "_" is not allowed in system ids, so the two never meet. */
+export const MCP_CLIENT_PREFIX = "mcp_";
+const isMcpClient = (id: unknown) => typeof id === "string" && id.startsWith(MCP_CLIENT_PREFIX);
+const MCP_REFRESH_DAYS = 30;
 
 export function issuerOf(config: Config): string {
   return new URL(OIDC_PATH, config.publicUrl).href;
@@ -101,7 +108,7 @@ function adapterFactory(db: Db, registry: Registry) {
     }
 
     async find(id: string): Promise<AdapterPayload | undefined> {
-      if (this.kind === "Client") {
+      if (this.kind === "Client" && !isMcpClient(id)) {
         const [m, c] = await Promise.all([
           registry.activeManifest(id),
           db.selectFrom("oidc_clients").select("secret").where("system_id", "=", id).executeTakeFirst(),
@@ -166,6 +173,14 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
   const keys = await signingKeys(db);
   const cookieKey = await serverSecret(db, "oidc-cookie-key");
   const Adapter = adapterFactory(db, registry);
+  const mcpResource = new URL("/mcp", config.publicUrl).href;
+  // Forms of the resource clients send for /mcp: exactly, with a slash, or Atrium's base URL.
+  const mcpResources = new Set([
+    mcpResource,
+    `${mcpResource}/`,
+    config.publicUrl.href,
+    config.publicUrl.origin,
+  ]);
 
   // The role claim names in use change with approvals, and the provider's claims are fixed at construction: rebuild it
   // when they change.
@@ -190,16 +205,46 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
         profile: ["name"],
         roles: names.length ? names : ["roles"],
       },
-      scopes: ["openid", "email", "profile", "roles"],
-      features: { devInteractions: { enabled: false }, rpInitiatedLogout: { enabled: true } },
-      pkce: { required: () => false },
+      // "mcp" is the scope of tokens for /mcp; MCP clients name it when they register (it is in /mcp's metadata).
+      scopes: ["openid", "email", "profile", "roles", "offline_access", "mcp"],
+      features: {
+        devInteractions: { enabled: false },
+        rpInitiatedLogout: { enabled: true },
+        registration: {
+          enabled: config.mcpOAuth,
+          idFactory: () => `${MCP_CLIENT_PREFIX}${secret(16)}`,
+        },
+        resourceIndicators: {
+          enabled: true,
+          defaultResource: (ctx) => (isMcpClient(ctx.oidc.client?.clientId) ? mcpResource : undefined),
+          useGrantedResource: () => true,
+          getResourceServerInfo(ctx, resource, client) {
+            if (!isMcpClient(client.clientId) || !mcpResources.has(resource))
+              throw new errors.InvalidTarget(`This server issues tokens for ${mcpResource} only.`);
+            return {
+              scope: "mcp",
+              audience: mcpResource,
+              accessTokenFormat: "jwt",
+              jwt: { sign: { alg: "RS256" } },
+            };
+          },
+        },
+      },
+      // The grant behind an MCP token, so /mcp can tell when the person disconnected the app.
+      extraTokenClaims: (_ctx, token) =>
+        isMcpClient(token.clientId) && "grantId" in token ? { grant: token.grantId } : undefined,
+      issueRefreshToken: async (_ctx, client) =>
+        isMcpClient(client.clientId) && client.grantTypeAllowed("refresh_token"),
+      // MCP clients must use PKCE (the MCP authorization spec); systems may.
+      pkce: { required: (_ctx, client) => isMcpClient(client.clientId) },
       ttl: {
         AccessToken: 600,
         AuthorizationCode: 60,
         IdToken: 3600,
         Interaction: 600,
         Session: 12 * 3600,
-        Grant: 12 * 3600,
+        Grant: (_ctx, grant) => (isMcpClient(grant.clientId) ? MCP_REFRESH_DAYS * 86400 : 12 * 3600),
+        RefreshToken: MCP_REFRESH_DAYS * 86400,
       },
       interactions: { url: (_ctx, interaction) => `${INTERACTION_PATH}/${interaction.uid}` },
       async findAccount(ctx, sub) {
@@ -270,6 +315,8 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
       p.callback()(req.raw, reply.raw);
     };
     scope.all(OIDC_PATH, handler);
+    // Anyone may register an MCP client: a few per address and hour.
+    scope.post(`${OIDC_PATH}/reg`, { config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, handler);
     scope.all(`${OIDC_PATH}/*`, handler);
   });
 
@@ -283,6 +330,17 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
       return reply.redirect(to, 303);
     };
     if (!req.user) return reply.redirect(`/?next=${encodeURIComponent(req.url)}`, 303);
+
+    if (isMcpClient(clientId)) {
+      // Consented before (in this provider session): go on. Otherwise ask the person on the consent page.
+      const earlier = details.grantId ? await p.Grant.find(details.grantId) : undefined;
+      if (
+        earlier?.accountId === req.user.id &&
+        earlier.getResourceScopeEncountered(mcpResource).includes("mcp")
+      )
+        return finish({ login: { accountId: req.user.id }, consent: { grantId: details.grantId } });
+      return reply.redirect(`/authorize/${encodeURIComponent((req.params as { uid: string }).uid)}`, 303);
+    }
 
     const m = await registry.activeManifest(clientId);
     if (!m || !canUse(m, (await rolesOf(db, req.user.id))[m.id])) {
@@ -305,6 +363,75 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
     const grantId = await grant!.save();
     await audit(db, { actor: req.user.email, action: "oidc.sign-in", target: clientId });
     return finish({ login: { accountId: req.user.id }, consent: { grantId } });
+  });
+
+  // ---- Consent for MCP clients. The consent page (/authorize/:uid in the web app) reads and answers these; they sit
+  // under the interaction's path, where the provider's interaction cookie is sent.
+  const uidParam = z.object({ uid: z.string().regex(/^[\w-]{8,64}$/) });
+  async function mcpInteraction(
+    req: import("fastify").FastifyRequest,
+    reply: import("fastify").FastifyReply,
+  ) {
+    if (!req.user) throw new HttpError(401, "Sign in first.");
+    uidParam.parse(req.params);
+    const p = await current();
+    let details;
+    try {
+      details = await p.interactionDetails(req.raw, reply.raw);
+    } catch {
+      throw new HttpError(410, "This request expired. Start connecting again from the app.");
+    }
+    const clientId = String(details.params.client_id ?? "");
+    const client = isMcpClient(clientId) ? await p.Client.find(clientId) : undefined;
+    if (!client) throw new HttpError(404, "This is not a request from an MCP client.");
+    return { p, details, client };
+  }
+
+  app.get(`${INTERACTION_PATH}/:uid/details`, async (req, reply) => {
+    const { details, client } = await mcpInteraction(req, reply);
+    const redirect = new URL(String(details.params.redirect_uri ?? client.redirectUris?.[0] ?? ""));
+    return {
+      client: {
+        name: client.clientName ?? "An unnamed app",
+        uri: typeof client.clientUri === "string" ? client.clientUri : null,
+        redirectHost:
+          redirect.protocol === "http:" || redirect.protocol === "https:" ? redirect.host : redirect.protocol,
+      },
+      resource: mcpResource,
+    };
+  });
+
+  app.post(`${INTERACTION_PATH}/:uid/consent`, async (req, reply) => {
+    const { allow } = z.object({ allow: z.boolean() }).parse(req.body);
+    const { p, details, client } = await mcpInteraction(req, reply);
+    const user = req.user!;
+    let result: Record<string, unknown>;
+    if (!allow) {
+      result = { error: "access_denied", error_description: `${user.email} did not allow the connection.` };
+      await audit(db, {
+        actor: user.email,
+        action: "mcp.oauth-consent",
+        target: client.clientId,
+        outcome: "failure",
+        details: { reason: "denied" },
+      });
+    } else {
+      const grant = new p.Grant({ accountId: user.id, clientId: client.clientId });
+      const scope = String(details.params.scope ?? "").split(" ");
+      grant.addResourceScope(mcpResource, "mcp");
+      // What an MCP client may hold: the token for /mcp, refresh tokens, and the person's id (no profile claims).
+      grant.addOIDCScope(["openid", ...scope.filter((x) => x === "offline_access" || x === "mcp")].join(" "));
+      result = { login: { accountId: user.id }, consent: { grantId: await grant.save() } };
+      await audit(db, {
+        actor: user.email,
+        action: "mcp.oauth-consent",
+        target: client.clientId,
+        details: { name: client.clientName ?? null },
+      });
+    }
+    // The provider answers with where the browser goes next; the page follows it.
+    const to = await p.interactionResult(req.raw, reply.raw, result, { mergeWithLastSubmission: false });
+    return { redirect: to };
   });
 
   // ---- Administrators: client secrets. A system uses its secret for OIDC sign-in and for the capability broker.
@@ -341,5 +468,98 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
     return { clientId: id, clientSecret, issuer };
   });
 
-  return { issuer, provider: current };
+  // ---- MCP clients: where they find the authorization server, and the apps a person has connected.
+  // MCP clients look for the metadata at several places (RFC 8414 with and without the issuer's path, OIDC discovery).
+  if (config.mcpOAuth) {
+    const metadata = async (req: import("fastify").FastifyRequest, reply: import("fastify").FastifyReply) => {
+      const res = await app.inject({
+        method: "GET",
+        url: `${OIDC_PATH}/.well-known/openid-configuration`,
+        headers: {
+          host: req.headers.host ?? config.publicUrl.host,
+          "x-forwarded-proto": String(req.headers["x-forwarded-proto"] ?? req.protocol),
+        },
+      });
+      return reply
+        .code(res.statusCode)
+        .header("content-type", "application/json")
+        .header("access-control-allow-origin", "*")
+        .header("cache-control", "public, max-age=300")
+        .send(res.body);
+    };
+    app.get("/.well-known/oauth-authorization-server", metadata);
+    app.get(`/.well-known/oauth-authorization-server${OIDC_PATH}`, metadata);
+    app.get(`/.well-known/openid-configuration${OIDC_PATH}`, metadata);
+  }
+
+  const publicKeys = createLocalJWKSet({
+    keys: keys.map(({ kty, n, e, kid, alg }) => ({ kty, n, e, kid, alg, use: "sig" })),
+  });
+  const grantOwner = async (grantId: string) => {
+    const row = await db
+      .selectFrom("oidc_store")
+      .select(["payload", "expires_at"])
+      .where("kind", "=", "Grant")
+      .where("id", "=", grantId)
+      .executeTakeFirst();
+    if (!row || (row.expires_at && row.expires_at < Date.now())) return undefined;
+    return JSON.parse(row.payload) as { accountId: string; clientId: string; iat?: number };
+  };
+
+  /** The person and app behind an OAuth access token for /mcp, or null when it is not one (or no longer valid). */
+  async function verifyMcpToken(token: string): Promise<{ userId: string; clientId: string } | null> {
+    if (!config.mcpOAuth) return null;
+    try {
+      const { payload } = await jwtVerify(token, publicKeys, {
+        issuer,
+        audience: mcpResource,
+        typ: "at+jwt",
+        algorithms: ["RS256"],
+      });
+      const scopes = String(payload.scope ?? "").split(" ");
+      const clientId = String(payload.client_id ?? "");
+      if (!scopes.includes("mcp") || !isMcpClient(clientId) || typeof payload.sub !== "string") return null;
+      // Disconnecting the app removes its grant; its tokens stop working at once.
+      const grant = typeof payload.grant === "string" ? await grantOwner(payload.grant) : undefined;
+      if (!grant || grant.accountId !== payload.sub || grant.clientId !== clientId) return null;
+      return { userId: payload.sub, clientId };
+    } catch {
+      return null;
+    }
+  }
+
+  app.get("/api/account/apps", { preHandler: requireUser }, async (req) => {
+    const rows = await db
+      .selectFrom("oidc_store")
+      .select(["id", "payload", "expires_at"])
+      .where("kind", "=", "Grant")
+      .execute();
+    const apps = [];
+    for (const r of rows) {
+      if (r.expires_at && r.expires_at < Date.now()) continue;
+      const g = JSON.parse(r.payload) as { accountId: string; clientId: string; iat?: number };
+      if (g.accountId !== req.user!.id || !isMcpClient(g.clientId)) continue;
+      const c = await new Adapter("Client").find(g.clientId);
+      const uri = (c?.redirect_uris as string[] | undefined)?.[0];
+      apps.push({
+        id: r.id,
+        name: (c?.client_name as string | undefined) ?? "An unnamed app",
+        host: uri ? new URL(uri).host || new URL(uri).protocol : null,
+        connectedAt: g.iat ? new Date(g.iat * 1000).toISOString() : null,
+      });
+    }
+    return { apps, enabled: config.mcpOAuth };
+  });
+
+  app.delete("/api/account/apps/:id", { preHandler: requireUser }, async (req) => {
+    const { id } = z.object({ id: z.string().min(8).max(128) }).parse(req.params);
+    const g = await grantOwner(id);
+    if (!g || g.accountId !== req.user!.id) throw new HttpError(404, "No such connected app.");
+    await new Adapter("Grant").revokeByGrantId(id);
+    await new Adapter("Grant").destroy(id);
+    await audit(db, { actor: req.user!.email, action: "mcp.oauth-disconnect", target: g.clientId });
+    return { ok: true };
+  });
+
+  return { issuer, provider: current, verifyMcpToken, mcpResource };
 }

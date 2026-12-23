@@ -21,6 +21,7 @@ import { registerServices } from "./services.js";
 import { registerLogos } from "./logos.js";
 import { registerBranding } from "./branding.js";
 import { registerMcp } from "./mcp.js";
+import { registerSso } from "./sso.js";
 import { registerAutomations } from "./automations.js";
 import { HttpError } from "./util.js";
 
@@ -93,7 +94,8 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
 
   app.get("/api/health", async () => ({ status: "ok", version: "0.1.0" }));
 
-  registerAuth(app, db, config);
+  const auth = registerAuth(app, db, config);
+  registerSso(app, db, config, { startSession: auth.startSession, fetch });
   registerRegistryRoutes(app, db, registry);
   registerUserRoutes(app, db, registry);
   const oidc = await registerOidc(app, db, registry, config);
@@ -116,6 +118,7 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     sign: broker.sign,
     fetch,
     publicUrl: config.publicUrl.href.replace(/\/$/, ""),
+    oauth: config.mcpOAuth ? { issuer: oidc.issuer, verify: oidc.verifyMcpToken } : undefined,
   });
   const automations = (late.automations = registerAutomations(app, db, registry, {
     sign: broker.sign,

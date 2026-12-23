@@ -3,7 +3,8 @@
  * may use, as `<system id>__<tool>`. Atrium is an MCP client of each system's `mcp.url` and calls it with a 5-minute
  * token on the person's behalf (scope "mcp"), so each system still decides what that person may do.
  *
- * AI clients authenticate with a personal MCP token (atr_mcp_…) that a person creates on their account page.
+ * AI clients authenticate with a personal MCP token (atr_mcp_…) that a person creates on their account page, or (M10)
+ * with an OAuth access token from Atrium's authorization server, after the person consented there.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -71,7 +72,16 @@ export function registerMcp(
   app: FastifyInstance,
   db: Db,
   registry: Registry,
-  opts: { sign: Sign; fetch?: typeof fetch; publicUrl: string },
+  opts: {
+    sign: Sign;
+    fetch?: typeof fetch;
+    publicUrl: string;
+    /** OAuth (M10): Atrium's issuer, and the check of an access token for /mcp. Absent when OAuth is off. */
+    oauth?: {
+      issuer: string;
+      verify: (token: string) => Promise<{ userId: string; clientId: string } | null>;
+    };
+  },
 ) {
   const f = opts.fetch ?? fetch;
   /** One MCP session per system and person, reused for 5 minutes. */
@@ -257,9 +267,19 @@ export function registerMcp(
     }
   }
 
-  /** The person behind a personal MCP token. */
+  /** The person behind a personal MCP token or an OAuth access token. */
   async function personOf(req: FastifyRequest): Promise<Person | null> {
     const header = req.headers.authorization ?? "";
+    if (opts.oauth && header.startsWith("Bearer ey")) {
+      const found = await opts.oauth.verify(header.slice(7).trim());
+      if (!found) return null;
+      const user = await db
+        .selectFrom("users")
+        .select(["id", "email", "name", "disabled_at"])
+        .where("id", "=", found.userId)
+        .executeTakeFirst();
+      return user && !user.disabled_at ? { id: user.id, email: user.email, name: user.name } : null;
+    }
     if (!header.startsWith("Bearer atr_mcp_")) return null;
     const row = await db
       .selectFrom("personal_tokens as t")
@@ -285,16 +305,22 @@ export function registerMcp(
         `Bearer realm="atrium", resource_metadata="${opts.publicUrl}/.well-known/oauth-protected-resource"`,
       )
       .send({
-        error:
-          "Send a personal MCP token as Authorization: Bearer atr_mcp_…. Create one on your account page.",
+        error: opts.oauth
+          ? "Sign in with OAuth (your MCP client does this when you add Atrium's /mcp URL), or send a personal MCP token as Authorization: Bearer atr_mcp_…, created on your account page."
+          : "Send a personal MCP token as Authorization: Bearer atr_mcp_…. Create one on your account page.",
       });
 
-  // Where an MCP client learns how to authenticate (RFC 9728). Atrium takes personal tokens, not OAuth, for now.
-  app.get("/.well-known/oauth-protected-resource", async () => ({
-    resource: `${opts.publicUrl}/mcp`,
-    bearer_methods_supported: ["header"],
-    resource_documentation: `${opts.publicUrl}/account`,
-  }));
+  // Where an MCP client learns how to authenticate (RFC 9728), also at the path-suffixed form some clients use.
+  const resourceMetadata = async (_req: FastifyRequest, reply: FastifyReply) =>
+    reply.header("access-control-allow-origin", "*").send({
+      resource: `${opts.publicUrl}/mcp`,
+      ...(opts.oauth ? { authorization_servers: [opts.oauth.issuer], scopes_supported: ["mcp"] } : {}),
+      bearer_methods_supported: ["header"],
+      resource_name: "Atrium",
+      resource_documentation: `${opts.publicUrl}/account`,
+    });
+  app.get("/.well-known/oauth-protected-resource", resourceMetadata);
+  app.get("/.well-known/oauth-protected-resource/mcp", resourceMetadata);
 
   app.get("/mcp", async (_req, reply) =>
     reply

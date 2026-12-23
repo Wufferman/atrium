@@ -24,6 +24,15 @@ Only the latest release receives security fixes while the project is pre-1.0.
 - OpenID Connect: authorization code flow (PKCE supported), clients only for approved, active systems, redirect URIs
   only from the approved manifest, sign-in only with a role in the system. Signing keys and client secrets are kept
   in the database: protect it like a credentials store.
+- Upstream sign-in (`ATRIUM_SSO_*`): authorization code flow with PKCE, `state` (in an httpOnly cookie) and `nonce`;
+  the ID token's signature (the provider's published keys), issuer, audience, expiry and nonce are checked. Accounts
+  are linked by verified e-mail address once, then by subject; new accounts only when allowed, never as admins; e-mail
+  domains can be restricted; disabled accounts are refused. After sign-in Atrium only returns to its own pages.
+- OAuth for MCP clients: anyone may register a client (rate limited, ids `mcp_…`), but a client gets nothing until the
+  person allows it on Atrium's consent page, which shows the host it returns to. PKCE is required. Access tokens are
+  RS256 JWTs for `<ATRIUM>/mcp` only (scope `mcp`, 10 minutes), carry their grant, and stop working when the person
+  disconnects the app; refresh tokens rotate and last 30 days. These clients cannot sign in to systems or reach the
+  broker.
 - The shell frames only the origins of active systems (`frame-src`), in a sandboxed iframe; Atrium itself cannot be
   framed (`frame-ancestors 'none'`). The one exception is its OpenID Connect sign-in pages (`/oidc/auth`,
   `/oidc/session/end`, `/oidc-interaction/…`), which active framed systems that sign in through Atrium may frame, so

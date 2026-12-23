@@ -7,6 +7,8 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- M10: sign-in through an upstream identity provider (`ATRIUM_SSO_*`); OAuth for MCP clients (dynamic client
+  registration, consent page, connected apps with Disconnect), so ChatGPT and web connectors add Atrium by URL.
 - M9: Fathom and archlens join Atrium, in their own repositories (docs/plans/M9.md).
 - SDK: `atriumClient(...).notify()` for notify@1; `mcpServer` tools take `annotations`.
 - Sign-in through Atrium works inside the shell's frame: active systems with `auth.oidc` may frame Atrium's sign-in

@@ -55,6 +55,15 @@ export interface Database {
     trigger: string;
     log: string;
   };
+  /** People's accounts at the upstream identity provider (M10), linked to Atrium accounts. */
+  user_identities: {
+    issuer: string;
+    subject: string;
+    user_id: string;
+    email: string;
+    created_at: string;
+    last_used_at: string | null;
+  };
   personal_tokens: {
     id: string;
     user_id: string;
@@ -455,6 +464,20 @@ const migrationsFor = (postgres: boolean): Record<string, Migration> => ({
         .createIndex("automation_runs_by")
         .on("automation_runs")
         .columns(["automation_id", "started_at"])
+        .execute();
+    },
+  },
+  "008-user-identities": {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable("user_identities")
+        .addColumn("issuer", "text", (c) => c.notNull())
+        .addColumn("subject", "text", (c) => c.notNull())
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("email", "text", (c) => c.notNull())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("last_used_at", "text")
+        .addPrimaryKeyConstraint("user_identities_pk", ["issuer", "subject"])
         .execute();
     },
   },

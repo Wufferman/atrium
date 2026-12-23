@@ -1444,3 +1444,33 @@ a.button.primary {
 a.button.primary:hover {
   background: var(--accent-hover);
 }
+
+/* Sign-in through the organisation's identity provider, and the consent page for MCP clients (M10). */
+.auth a.button.sso {
+  display: block;
+  text-align: center;
+  margin: 12px 0 4px;
+}
+.auth .link-button {
+  display: block;
+  margin: 8px auto 0;
+}
+.auth .consent-app {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.auth .consent-app strong {
+  display: block;
+  font-size: 16px;
+}
+.auth .consent-list {
+  margin: 8px 0 16px;
+  padding-left: 20px;
+}
+.auth .consent-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

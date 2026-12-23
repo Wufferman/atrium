@@ -41,6 +41,7 @@ interface State {
   automations?: unknown[];
   totpEnabled: boolean;
   signedIn: boolean;
+  appDisconnected?: boolean;
   systems: SystemRow[];
   tokens: RegistrationToken[];
   audit: AuditEvent[];
@@ -554,6 +555,27 @@ export async function handle(method: string, path: string, body?: unknown): Prom
   }
 
   // ---- MCP gateway (AI clients)
+  // M10: the demo has no identity provider; one AI app is shown as connected.
+  if (route === "GET /api/sso") return ok({ name: null });
+  if (route === "GET /api/account/apps")
+    return ok({
+      enabled: true,
+      apps: state.appDisconnected
+        ? []
+        : [
+            {
+              id: "demo-grant",
+              name: "ChatGPT",
+              host: "chatgpt.com",
+              connectedAt: "2026-12-20T09:12:00.000Z",
+            },
+          ],
+    });
+  if (method === "DELETE" && path.startsWith("/api/account/apps/")) {
+    state.appDisconnected = true;
+    save();
+    return ok({ ok: true });
+  }
   if (route === "GET /api/account/mcp") {
     return ok({
       url: "https://atrium.example.com/mcp",
