@@ -5,7 +5,7 @@ import { atriumClient, atriumSettings, verifyAtriumEvent, type Manifest } from "
 import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
-import { freePort } from "./helpers.js";
+import { answerConfirm, connect, freePort } from "./helpers.js";
 
 /** "tickets" emits tickets.opened@1; "chat" subscribes to it and verifies each delivery with the SDK. */
 const servers: Server[] = [];
@@ -22,6 +22,11 @@ async function serve(handler: (path: string, auth: string, body: string) => Prom
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", async () => {
+      if (req.method === "POST" && req.url === "/.well-known/atrium-confirm") {
+        const r = await answerConfirm(base, body);
+        res.writeHead(r.status, r.headers).end(r.body);
+        return;
+      }
       const [status, out] = await handler(
         new URL(req.url!, "http://x").pathname,
         req.headers.authorization ?? "",
@@ -64,7 +69,6 @@ beforeAll(async () => {
     name: "Tickets",
     version: "1",
     baseUrl: ticketsUrl,
-    atriumUrls: [base],
     events: { emits: ["tickets.opened@1"] },
   } as Manifest;
   const chatUrl = await serve(async (path, auth, body) => {
@@ -85,7 +89,6 @@ beforeAll(async () => {
     name: "Chat",
     version: "1",
     baseUrl: chatUrl,
-    atriumUrls: [base],
     events: { subscribes: ["tickets.opened@1"], endpoint: "/hooks/atrium" },
   } as Manifest;
 
@@ -97,6 +100,7 @@ beforeAll(async () => {
   await admin("/api/setup", { email: "admin@example.com", name: "Admin", password: "correct horse battery" });
   csrf = (await admin("/api/session")).csrf;
   for (const m of [manifests.tickets, manifests.chat]) {
+    await connect(admin, m!.id);
     const added = await admin("/api/admin/systems", { url: m!.baseUrl });
     await admin(`/api/admin/systems/${m!.id}/approve`, { hash: added.system.currentHash });
   }

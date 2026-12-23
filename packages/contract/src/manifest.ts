@@ -97,11 +97,6 @@ export const manifestSchema = z.looseObject({
   version: z.string().min(1).max(64),
   description: z.string().max(500).optional(),
   baseUrl: httpUrl,
-  /**
-   * The Atrium instances this system belongs to. An Atrium registers and uses a system only when it is named here, so
-   * nobody can attach a system to their Atrium without its operator's consent. Usually the system's ATRIUM_URL.
-   */
-  atriumUrls: z.array(httpUrl).max(10).optional(),
   icon: icon.optional(),
   docs: httpUrl.optional(),
   auth: z

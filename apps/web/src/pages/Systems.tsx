@@ -51,7 +51,8 @@ export function SystemsPage({ onChange }: { onChange: () => void }) {
         </form>
         <p className="faint" style={{ margin: "8px 0 0" }}>
           Atrium reads <code>/.well-known/atrium.json</code> and shows you what the system asks for. Nothing
-          is used before you approve it. Systems can also register themselves with a registration token.
+          is used before you approve it. A system needs a connect token from this Atrium first (Connect
+          tokens).
         </p>
         <ErrorBox error={add.error} />
       </div>

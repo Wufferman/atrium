@@ -34,7 +34,6 @@ when it is ready.
 | `version`           | string             | The system's version, shown on Atrium's status page.                                                                                                                                                                                    |
 | `description`       | string             | One or two sentences, up to 500 characters.                                                                                                                                                                                             |
 | `baseUrl`           | URL                | Where the system is served. https, except `localhost` during development. No query, fragment or credentials.                                                                                                                            |
-| `atriumUrls`        | array of URLs      | The Atrium instances this system belongs to, usually its `ATRIUM_URL`. An Atrium registers and uses the system only when named here.                                                                                                    |
 | `icon`              | string             | A path, an https URL or an icon name.                                                                                                                                                                                                   |
 | `docs`              | URL                | The system's documentation.                                                                                                                                                                                                             |
 | `auth.oidc`         | object             | Sign-in through Atrium (from milestone M3): `redirectUris` (paths), optional `postLogoutRedirectUris` and `roleClaim` (default `roles`).                                                                                                |
@@ -69,17 +68,29 @@ Labels (`ui.nav[].label`, role labels) are a string, or an object of language ta
 Warnings (allowed, but reported): plain http outside localhost, no `health`, a capability marked `optional: false`,
 providing a capability Atrium normally provides, providing a deprecated capability.
 
-## Consent: the system names its Atrium
+## Connecting: the system proves its consent
 
-A manifest is public, so anyone can point an Atrium at any system. To keep one company's Atrium from taking over
-another's systems, an Atrium registers a system only when its manifest lists that Atrium's URL in `atriumUrls`, and
-only the system's operator controls what the system serves. If a later read no longer names it, Atrium disables the
-system at once and refuses to enable it until it does again. URLs compare by origin and path, ignoring case and a
-trailing `/`.
+A manifest is public and an Atrium's own URL is just a setting, so neither proves anything. An Atrium registers and
+keeps using a system only while the system proves it holds a **connect token** that this Atrium issued for it:
+
+1. An Atrium administrator creates a token for one system id (`atr_con_…`, shown once, stored as its SHA-256). The
+   system's operator sets it as `ATRIUM_CONNECT_TOKEN`, next to `ATRIUM_URL`.
+2. Whenever Atrium adds, approves, enables or re-reads the system, it POSTs a challenge to
+   `<baseUrl>/.well-known/atrium-confirm`: `{ "atrium": "<ATRIUM_URL>", "system": "<id>", "nonce": "<random>" }`.
+3. The system answers `200 { "proof": "<base64url HMAC-SHA256>" }`, keyed with the SHA-256 (hex) of its token, over
+   `atrium-confirm/1`, the Atrium URL (origin and path, lower case, no trailing `/`), the system id and the nonce, one
+   per line. It answers only the Atrium in its own `ATRIUM_URL` and only for its own id; 404 without a token.
+   `confirmResponse` in `@atrium/sdk` does all of this; `confirmProof` in `@atrium/contract` is the reference.
+
+The token never travels after the operator copies it, and an answer is useless for any other challenge. A token
+confirms only the system it was created for, so a leaked token exposes that one system's connection and nothing else;
+it grants no access to capabilities, events or sign-in, which use the system's client secret. When the proof fails
+(the operator removed or changed the token, or an administrator revoked it), Atrium disables the system at once and
+cannot enable it until the proof succeeds again. When the system cannot be reached, nothing changes.
 
 This is the first of two locks. The second is that a system trusts only the Atrium in its own `ATRIUM_URL`: it lets only
 that origin frame its pages, and accepts sign-ins, capability tokens and events only when signed by that Atrium's
-keys. An Atrium that a system does not name can read its public manifest and health, and nothing more.
+keys.
 
 ## Approval
 
@@ -206,10 +217,10 @@ AI clients as `<id>__<tool>`. The server must require a bearer token; `atrium ch
 
 ## Settings a system reads
 
-| Variable                    | Meaning                                                                                                                                                                           |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ATRIUM_URL`                | Atrium's URL. Unset: everything Atrium-related is off and the system behaves as if Atrium did not exist.                                                                          |
-| `ATRIUM_CLIENT_SECRET`      | The system's client secret, created by an administrator on the system's page: for sign-in and for calling capabilities through the broker.                                        |
-| `ATRIUM_REGISTRATION_TOKEN` | Optional. Lets the system register itself at start-up: `registerWithAtrium()`, or `POST <ATRIUM_URL>/api/register` with `{ "url": "<baseUrl>" }` and the token as a bearer token. |
+| Variable               | Meaning                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ATRIUM_URL`           | Atrium's URL. Unset: everything Atrium-related is off and the system behaves as if Atrium did not exist.                                                                                                                                                                                                          |
+| `ATRIUM_CLIENT_SECRET` | The system's client secret, created by an administrator on the system's page: for sign-in and for calling capabilities through the broker.                                                                                                                                                                        |
+| `ATRIUM_CONNECT_TOKEN` | The connect token an administrator created for this system. The system proves it holds it (`confirmResponse`) and may register itself with it (`registerWithAtrium`, or `POST <ATRIUM_URL>/api/register` with `{ "url": "<baseUrl>" }` and the token as a bearer token). Never sent in the clear after it is set. |
 
 `atriumSettings()` in `@atrium/sdk` reads them and rejects a malformed or non-https URL at start-up.

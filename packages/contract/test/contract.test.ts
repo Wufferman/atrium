@@ -3,7 +3,8 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { readFileSync } from "node:fs";
 import {
-  namesAtrium,
+  confirmProof,
+  connectTokenHash,
   expandHref,
   isOwnedBy,
   labelText,
@@ -23,7 +24,6 @@ const base: Manifest = {
   name: "archlens",
   version: "0.4.0",
   baseUrl: "https://archlens.example.com",
-  atriumUrls: ["https://atrium.example.com"],
   health: "/api/health",
   roles: ["admin", { id: "viewer", label: { en: "Viewer", da: "Læser" } }],
   ui: {
@@ -44,13 +44,21 @@ const base: Manifest = {
 const messages = (input: unknown, opts = {}) =>
   validateManifest(input, opts).issues.map((i) => `${i.severity} ${i.path}: ${i.message}`);
 
-describe("namesAtrium", () => {
-  it("compares origin and path, ignoring case and a trailing /", () => {
-    const m = { atriumUrls: ["https://Atrium.example.com/"] };
-    expect(namesAtrium(m, "https://atrium.example.com")).toBe(true);
-    expect(namesAtrium(m, "https://atrium.example.com/other")).toBe(false);
-    expect(namesAtrium(m, "https://atrium.evil.example")).toBe(false);
-    expect(namesAtrium({}, "https://atrium.example.com")).toBe(false);
+describe("connect proof", () => {
+  const challenge = { atrium: "https://atrium.example.com/", system: "wiki", nonce: "n0nce-n0nce-n0nce" };
+  it("is the same from the token and from its stored hash, and depends on every part of the challenge", async () => {
+    const hash = await connectTokenHash("atr_con_secret");
+    const proof = await confirmProof(hash, challenge);
+    expect(proof).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await confirmProof(hash, { ...challenge, atrium: "https://ATRIUM.example.com" })).toBe(proof);
+    for (const other of [
+      { ...challenge, atrium: "https://atrium.evil.example" },
+      { ...challenge, system: "tickets" },
+      { ...challenge, nonce: "another-nonce-123" },
+    ]) {
+      expect(await confirmProof(hash, other)).not.toBe(proof);
+    }
+    expect(await confirmProof(await connectTokenHash("atr_con_other"), challenge)).not.toBe(proof);
   });
 });
 
@@ -107,10 +115,9 @@ describe("validateManifest", () => {
     expect(result.manifest?.id).toBe("archlens");
   });
 
-  it("accepts the smallest manifest, with warnings about the Atrium it belongs to and health", () => {
+  it("accepts the smallest manifest, with a warning about health", () => {
     const minimal = { atrium: 1, id: "tiny", name: "Tiny", version: "1", baseUrl: "https://tiny.example" };
     expect(messages(minimal)).toEqual([
-      "warning atriumUrls: name the Atrium this system belongs to (its ATRIUM_URL); until then no Atrium registers it",
       "warning health: declare a health endpoint so Atrium can show whether the system is up",
     ]);
   });

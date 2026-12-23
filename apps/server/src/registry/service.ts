@@ -2,8 +2,8 @@ import type { Issue, Manifest } from "@atrium/contract";
 import { audit } from "../audit.js";
 import type { Database, Db } from "../db.js";
 import { HttpError, hashManifest, now } from "../util.js";
-import { fetchManifest, type FetchOptions } from "./fetch.js";
-import { diffGrants, namesAtrium, needsApproval, type CategoryDiff } from "@atrium/contract";
+import { challengeSystem, fetchManifest, type ConfirmResult, type FetchOptions } from "./fetch.js";
+import { diffGrants, needsApproval, type CategoryDiff } from "@atrium/contract";
 
 type Row = Database["systems"];
 
@@ -38,14 +38,44 @@ export class Registry {
   constructor(
     private db: Db,
     private fetchOptions: FetchOptions,
-    /** This Atrium's public URL: a system must name it in `atriumUrls` to be registered and used. */
+    /** This Atrium's public URL, part of every connect challenge. */
     private atriumUrl: string,
   ) {}
 
-  /** Why a manifest may not be used by this Atrium, or undefined when its system names this Atrium. */
-  private unconfirmed(m: Manifest): string | undefined {
-    if (namesAtrium(m, this.atriumUrl)) return undefined;
-    return `The system "${m.id}" does not name this Atrium (${this.atriumUrl}) in "atriumUrls". Only the system's operator can add it there (usually by setting ATRIUM_URL=${this.atriumUrl}), so nobody can attach a system to their Atrium without its owner's consent.`;
+  /**
+   * Challenges the system to prove it holds the connect token this Atrium created for it. Tokens are per system: a
+   * token confirms only the system id it was created for, so a leaked token exposes nothing else.
+   */
+  async confirm(m: Manifest, onlyToken?: string): Promise<ConfirmResult> {
+    let q = this.db
+      .selectFrom("registration_tokens")
+      .select(["id", "token_hash"])
+      .where("system_id", "=", m.id)
+      .where("revoked_at", "is", null)
+      .where((eb) => eb.or([eb("expires_at", "is", null), eb("expires_at", ">", now())]));
+    if (onlyToken) q = q.where("id", "=", onlyToken);
+    const tokens = await q.execute();
+    if (!tokens.length) {
+      return {
+        ok: false,
+        refused: true,
+        error: `There is no valid connect token for "${m.id}". Create one under Connect tokens, set it in the system as ATRIUM_CONNECT_TOKEN with ATRIUM_URL=${this.atriumUrl}, and restart it. Only the system's operator can do this, so nobody can attach a system without its owner's consent.`,
+      };
+    }
+    const r = await challengeSystem(m, this.atriumUrl, tokens, this.fetchOptions);
+    if (r.ok) {
+      await this.db
+        .updateTable("registration_tokens")
+        .set({ last_used_at: now() })
+        .where("id", "=", r.tokenId)
+        .execute();
+    }
+    return r;
+  }
+
+  private async mustConfirm(m: Manifest, onlyToken?: string) {
+    const r = await this.confirm(m, onlyToken);
+    if (!r.ok) throw new HttpError(403, r.error);
   }
 
   /** Adds a system by URL, or re-reads it if it is already registered from that URL. */
@@ -54,6 +84,8 @@ export class Registry {
     via: Row["registered_via"],
     actor: string,
     expectedId?: string,
+    /** When the system registers itself: the token it used, which must also be the one it proves. */
+    onlyToken?: string,
   ): Promise<{ system: SystemDetail; created: boolean; warnings: Issue[] }> {
     const got = await fetchManifest(url, this.fetchOptions);
     if (!got.ok) {
@@ -66,8 +98,11 @@ export class Registry {
       throw new HttpError(422, got.error, got.issues);
     }
     const m = got.manifest;
-    const refusal = this.unconfirmed(m);
-    if (refusal) {
+    if (expectedId && m.id !== expectedId) {
+      throw new HttpError(403, `This connect token belongs to the system "${expectedId}", not "${m.id}".`);
+    }
+    const confirmed = await this.confirm(m, onlyToken);
+    if (!confirmed.ok) {
       await audit(this.db, {
         actor,
         action: "system.register",
@@ -75,13 +110,7 @@ export class Registry {
         outcome: "failure",
         details: { url, error: "not confirmed by the system" },
       });
-      throw new HttpError(403, refusal);
-    }
-    if (expectedId && m.id !== expectedId) {
-      throw new HttpError(
-        403,
-        `This registration token belongs to the system "${expectedId}", not "${m.id}".`,
-      );
+      throw new HttpError(403, confirmed.error);
     }
     const existing = await this.row(m.id);
     if (existing) {
@@ -126,6 +155,7 @@ export class Registry {
   async refresh(id: string, actor = "atrium"): Promise<SystemDetail> {
     const row = await this.mustRow(id);
     const got = await fetchManifest(row.manifest_url, this.fetchOptions);
+    let confirmed: ConfirmResult | undefined;
     if (!got.ok) {
       await this.db
         .updateTable("systems")
@@ -139,9 +169,16 @@ export class Registry {
         .set({ last_checked_at: now(), last_error: error })
         .where("id", "=", id)
         .execute();
-    } else if (this.unconfirmed(got.manifest)) {
-      // The system withdrew its consent: stop using it at once. It comes back only once it names this Atrium again.
-      const error = this.unconfirmed(got.manifest)!;
+    } else if ((confirmed = await this.confirm(got.manifest)) && !confirmed.ok && !confirmed.refused) {
+      // Unreachable: nothing is known, so nothing changes but the error shown.
+      await this.db
+        .updateTable("systems")
+        .set({ last_checked_at: now(), last_error: confirmed.error })
+        .where("id", "=", id)
+        .execute();
+    } else if (!confirmed.ok) {
+      // The system no longer proves its consent (token removed, changed or revoked): stop using it at once.
+      const error = confirmed.error;
       await this.db
         .updateTable("systems")
         .set({
@@ -158,7 +195,7 @@ export class Registry {
           actor,
           action: "system.withdrawn",
           target: id,
-          details: { reason: "atriumUrls no longer names this Atrium" },
+          details: { reason: "the connect proof failed" },
         });
       }
     } else {
@@ -187,8 +224,7 @@ export class Registry {
         "The manifest changed after you opened it. Review the current request and approve again.",
       );
     }
-    const refusal = this.unconfirmed(JSON.parse(row.current_manifest) as Manifest);
-    if (refusal) throw new HttpError(403, refusal);
+    await this.mustConfirm(JSON.parse(row.current_manifest) as Manifest);
     const t = now();
     await this.db
       .updateTable("systems")
@@ -217,8 +253,7 @@ export class Registry {
       throw new HttpError(409, `"${id}" has never been approved. Approve it to make it active.`);
     }
     if (status === "active") {
-      const refusal = this.unconfirmed(JSON.parse(row.current_manifest) as Manifest);
-      if (refusal) throw new HttpError(403, refusal);
+      await this.mustConfirm(JSON.parse(row.current_manifest) as Manifest);
     }
     await this.db.updateTable("systems").set({ status }).where("id", "=", id).execute();
     await audit(this.db, {
@@ -232,11 +267,6 @@ export class Registry {
   async remove(id: string, actor: string): Promise<void> {
     await this.mustRow(id);
     await this.db.deleteFrom("systems").where("id", "=", id).execute();
-    await this.db
-      .updateTable("registration_tokens")
-      .set({ system_id: null })
-      .where("system_id", "=", id)
-      .execute();
     await audit(this.db, { actor, action: "system.remove", target: id });
   }
 

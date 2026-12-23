@@ -9,8 +9,10 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 - Event hub: systems send events (`POST /api/events`), Atrium delivers them as signed CloudEvents to subscribers,
   retries failures, and shows every event and delivery on the new Events page.
-- Consent: a system names the Atrium instances it belongs to in `atriumUrls`; Atrium refuses systems that do not name
-  it and stops using a system that withdraws. **Existing systems must add `atriumUrls` to be registered.**
+- Connecting: an Atrium uses a system only while the system proves it holds the connect token that Atrium created for
+  it (challenge and response at `/.well-known/atrium-confirm`; the token is never sent). One token per system;
+  revoking it stops the system at once. **Registration tokens are now connect tokens: set `ATRIUM_CONNECT_TOKEN`
+  instead of `ATRIUM_REGISTRATION_TOKEN`, and serve `confirmResponse`.**
 - `@atrium/sdk`: `emit()` and `verifyAtriumEvent()`.
 
 - Capability broker: systems find providers of the capabilities they require and get 5-minute tokens for them,

@@ -1,4 +1,14 @@
-import { isLocalUrl, manifestUrlFor, validateManifest, type Issue, type Manifest } from "@atrium/contract";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  CONFIRM_PATH,
+  confirmProof,
+  isLocalUrl,
+  manifestUrlFor,
+  resolveUrl,
+  validateManifest,
+  type Issue,
+  type Manifest,
+} from "@atrium/contract";
 
 const MAX_BYTES = 256 * 1024;
 
@@ -110,4 +120,59 @@ async function readLimited(res: Response, max: number): Promise<string | null> {
     chunks.push(value);
   }
   return Buffer.concat(chunks).toString("utf8");
+}
+
+export type ConfirmResult =
+  /** The system proved it holds this token. */
+  | { ok: true; tokenId: string }
+  /** The system answered, without a valid proof: it does not consent (any more). */
+  | { ok: false; refused: true; error: string }
+  /** The system could not be reached: nothing is known. */
+  | { ok: false; refused: false; error: string };
+
+/**
+ * Challenges a system to prove it holds one of the given connect tokens (by their stored SHA-256). See CONFIRM_PATH
+ * in the contract. The token itself never leaves the system.
+ */
+export async function challengeSystem(
+  m: Manifest,
+  atriumUrl: string,
+  tokens: { id: string; token_hash: string }[],
+  options: FetchOptions,
+): Promise<ConfirmResult> {
+  const url = resolveUrl(m.baseUrl, CONFIRM_PATH);
+  const challenge = { atrium: atriumUrl, system: m.id, nonce: randomBytes(24).toString("base64url") };
+  let res: Response;
+  try {
+    res = await (options.fetch ?? fetch)(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(challenge),
+      redirect: "manual",
+      signal: AbortSignal.timeout(options.timeoutMs),
+    });
+  } catch (err) {
+    return { ok: false, refused: false, error: `Could not reach ${url.href}: ${(err as Error).message}` };
+  }
+  if (res.status >= 500) {
+    await res.body?.cancel();
+    return { ok: false, refused: false, error: `${url.href} answered ${res.status}` };
+  }
+  const body = (await res.json().catch(() => ({}))) as { proof?: unknown };
+  if (res.ok && typeof body.proof === "string") {
+    for (const t of tokens) {
+      const expected = await confirmProof(t.token_hash, challenge);
+      if (
+        expected.length === body.proof.length &&
+        timingSafeEqual(Buffer.from(expected), Buffer.from(body.proof))
+      ) {
+        return { ok: true, tokenId: t.id };
+      }
+    }
+  }
+  return {
+    ok: false,
+    refused: true,
+    error: `"${m.id}" did not prove it holds a connect token from this Atrium (${url.href} answered ${res.status}). Create a connect token for "${m.id}" under Connect tokens, set it in the system as ATRIUM_CONNECT_TOKEN with ATRIUM_URL=${atriumUrl}, and restart it. Only the system's operator can do this, so nobody can attach a system without its owner's consent.`,
+  };
 }

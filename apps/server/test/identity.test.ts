@@ -6,7 +6,7 @@ import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
 import { currentStep, totpCode } from "../src/totp.js";
-import { Browser, freePort } from "./helpers.js";
+import { answerConfirm, Browser, connect, freePort } from "./helpers.js";
 
 let atrium: Atrium;
 let base: string;
@@ -16,8 +16,13 @@ let admin: Browser;
 let csrf: string;
 
 beforeAll(async () => {
-  system = createServer((req, res) => {
-    if (req.url === "/.well-known/atrium.json") {
+  system = createServer(async (req, res) => {
+    if (req.method === "POST" && req.url === "/.well-known/atrium-confirm") {
+      let raw = "";
+      for await (const c of req) raw += c;
+      const r = await answerConfirm(base, raw);
+      res.writeHead(r.status, r.headers).end(r.body);
+    } else if (req.url === "/.well-known/atrium.json") {
       res.writeHead(200, { "content-type": "application/json" }).end(
         JSON.stringify({
           atrium: 1,
@@ -25,7 +30,6 @@ beforeAll(async () => {
           name: "Wiki",
           version: "1",
           baseUrl: systemUrl,
-          atriumUrls: [base],
           roles: ["editor", "reader"],
           auth: { oidc: { redirectUris: ["/callback"], roleClaim: "wiki_roles" } },
           ui: {
@@ -58,6 +62,7 @@ beforeAll(async () => {
     password: "correct horse battery",
   });
   csrf = (await admin.json("/api/session")).body.csrf;
+  await connect(async (path, body) => (await admin.json(path, body, csrf)).body, "wiki");
   const added = await admin.json("/api/admin/systems", { url: systemUrl }, csrf);
   await admin.json("/api/admin/systems/wiki/approve", { hash: added.body.system.currentHash }, csrf);
 });

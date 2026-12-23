@@ -136,11 +136,6 @@ export function validateManifest(input: unknown, options: ValidateOptions = {}):
   duplicates(m.events?.emits ?? []).forEach((e) => error("events.emits", `${e} is listed twice`));
   duplicates(m.events?.subscribes ?? []).forEach((e) => error("events.subscribes", `${e} is listed twice`));
 
-  if (!m.atriumUrls?.length)
-    warning(
-      "atriumUrls",
-      "name the Atrium this system belongs to (its ATRIUM_URL); until then no Atrium registers it",
-    );
   if (!m.health) warning("health", "declare a health endpoint so Atrium can show whether the system is up");
 
   const errors = issues.some((i) => i.severity === "error");

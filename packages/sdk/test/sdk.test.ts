@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  confirmProof,
+  confirmResponse,
+  connectTokenHash,
   atriumSettings,
   defineManifest,
   frameAncestors,
@@ -46,9 +49,9 @@ describe("atriumSettings", () => {
     expect(frameAncestors(atriumSettings({}))).toBe("'self'");
   });
 
-  it("reads the URL and registration token", () => {
-    const s = atriumSettings({ ATRIUM_URL: "https://atrium.example.com/", ATRIUM_REGISTRATION_TOKEN: " t " });
-    expect(s).toMatchObject({ enabled: true, origin: "https://atrium.example.com", registrationToken: "t" });
+  it("reads the URL and connect token", () => {
+    const s = atriumSettings({ ATRIUM_URL: "https://atrium.example.com/", ATRIUM_CONNECT_TOKEN: " t " });
+    expect(s).toMatchObject({ enabled: true, origin: "https://atrium.example.com", connectToken: "t" });
     expect(frameAncestors(s)).toBe("'self' https://atrium.example.com");
   });
 
@@ -56,5 +59,47 @@ describe("atriumSettings", () => {
     expect(() => atriumSettings({ ATRIUM_URL: "atrium.example.com" })).toThrow(/not a URL/);
     expect(() => atriumSettings({ ATRIUM_URL: "http://atrium.example.com" })).toThrow(/https/);
     expect(atriumSettings({ ATRIUM_URL: "http://localhost:4000" }).enabled).toBe(true);
+  });
+});
+
+describe("confirmResponse", () => {
+  const settings = atriumSettings({
+    ATRIUM_URL: "https://atrium.example.com",
+    ATRIUM_CONNECT_TOKEN: "atr_con_x",
+  });
+  const challenge = { atrium: "https://atrium.example.com/", system: "wiki", nonce: "0123456789abcdef" };
+
+  it("proves the token to its own Atrium only", async () => {
+    const ok = await confirmResponse(settings, { id: "wiki" }, challenge);
+    expect(ok.status).toBe(200);
+    expect(JSON.parse(ok.body).proof).toBe(
+      await confirmProof(await connectTokenHash("atr_con_x"), challenge),
+    );
+    expect(ok.body).not.toContain("atr_con_x");
+
+    expect(
+      (
+        await confirmResponse(
+          settings,
+          { id: "wiki" },
+          { ...challenge, atrium: "https://atrium.evil.example" },
+        )
+      ).status,
+    ).toBe(403);
+    expect((await confirmResponse(settings, { id: "wiki" }, { ...challenge, system: "other" })).status).toBe(
+      400,
+    );
+    expect((await confirmResponse(settings, { id: "wiki" }, { ...challenge, nonce: "short" })).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await confirmResponse(
+          atriumSettings({ ATRIUM_URL: "https://atrium.example.com" }),
+          { id: "wiki" },
+          challenge,
+        )
+      ).status,
+    ).toBe(404);
   });
 });

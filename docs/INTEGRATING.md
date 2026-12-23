@@ -45,7 +45,6 @@ const manifest = defineManifest({
   name: "archlens",
   version: process.env.APP_VERSION ?? "dev",
   baseUrl: process.env.PUBLIC_URL!, // the URL users reach the system at
-  atriumUrls: atrium.enabled ? [atrium.url!.href] : undefined, // your consent: only this Atrium may use the system
   roles: ["admin", "architect", "viewer"],
   ui: { nav: [{ label: "Architecture", path: "/" }] },
   provides: [{ capability: "inventory.sbom@1", href: "/api/sbom" }],
@@ -70,22 +69,34 @@ Choose names with care:
   `<id>.<what>@1`.
 - Events you emit are always `<id>.<what>@1`.
 
-### 1a. Register at start-up (optional)
+### 1a. Connect: prove your consent
 
-An admin can add a system by its URL. To let the system join by itself, the admin creates a registration token in
-Atrium (Registration tokens), and the system is started with `ATRIUM_URL` and `ATRIUM_REGISTRATION_TOKEN`. After the
-server listens:
+An Atrium uses your system only while it proves it holds the connect token that Atrium created for it, so nobody can
+attach your system to their Atrium. An Atrium administrator creates the token for your system id under Connect tokens;
+you set it with `ATRIUM_URL`:
 
-```ts
-import { registerWithAtrium } from "@atrium/sdk";
-
-await registerWithAtrium(atrium, manifest); // never throws; logs and returns the outcome
+```sh
+ATRIUM_URL=https://atrium.example.com
+ATRIUM_CONNECT_TOKEN=atr_con_…   # keep it like a password; it is never sent anywhere
 ```
 
-It sends `POST <ATRIUM_URL>/api/register` with `{ "url": "<baseUrl>" }` and the token as a bearer token; any stack can
-do the same. The token is bound to the first system that uses it. Registration does not grant anything: an admin still
-approves what the manifest asks for, and approves again whenever a later version asks for more. Removing things and
-changing the name, version, description, icon, docs or health path apply without approval.
+Answer Atrium's challenge, and optionally register at start-up:
+
+```ts
+import { confirmPath, confirmResponse, registerWithAtrium } from "@atrium/sdk";
+
+app.post(confirmPath, async (req, res) => {
+  const r = await confirmResponse(atrium, manifest, req.body); // parsed JSON body
+  res.status(r.status).set(r.headers).send(r.body);
+});
+
+await registerWithAtrium(atrium, manifest); // after listening; never throws, logs the outcome
+```
+
+Without registering, the administrator adds the system by its URL. Either way an administrator still approves what the
+manifest asks for, and approves again whenever a later version asks for more. Removing things and changing the name,
+version, description, icon, docs or health path apply without approval. To disconnect, remove the token: Atrium stops
+using the system at its next read.
 
 ### 2. Answer a health endpoint
 
@@ -209,8 +220,8 @@ Integrate this repository with Atrium, the parent application (https://github.co
 2. Write a short plan before coding: which pages go in the shell, which capabilities this system provides (reuse
    registry names before inventing "<id>.<what>@1"), which it uses (always optional), which events it emits and
    subscribes to, which roles it defines, and whether it has an MCP server.
-3. Implement with @atrium/sdk: the manifest at /.well-known/atrium.json (with atriumUrls naming ATRIUM_URL, the
-   system's consent), health, frame-ancestors for the Atrium origin only, protected capability endpoints, and the later steps the guide marks as available.
+3. Implement with @atrium/sdk: the manifest at /.well-known/atrium.json, the connect challenge at
+   /.well-known/atrium-confirm (confirmResponse with ATRIUM_CONNECT_TOKEN), health, frame-ancestors for the Atrium origin only, protected capability endpoints, and the later steps the guide marks as available.
 4. Everything stays off unless ATRIUM_URL is set. With it unset the system must behave exactly as before; prove it
    with the existing test suite.
 5. Add tests, document the new settings in this repository's deployment docs, and run

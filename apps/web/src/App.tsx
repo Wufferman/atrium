@@ -186,7 +186,7 @@ export function App() {
                 People
               </NavLink>
               <NavLink to="/admin/tokens" active={path === "/admin/tokens"}>
-                Registration tokens
+                Connect tokens
               </NavLink>
               <NavLink to="/admin/events" active={path === "/admin/events"}>
                 Events

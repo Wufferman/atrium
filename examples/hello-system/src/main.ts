@@ -17,5 +17,5 @@ console.log(`hello-system on ${hello.url}`);
 console.log(`  manifest: ${hello.url}/.well-known/atrium.json`);
 if (!process.env.HELLO_TOKEN) console.log(`  capability token (set HELLO_TOKEN to choose one): ${token}`);
 
-// Registers with Atrium when ATRIUM_URL and ATRIUM_REGISTRATION_TOKEN are set; does nothing otherwise.
+// Registers with Atrium when ATRIUM_URL and ATRIUM_CONNECT_TOKEN are set; does nothing otherwise.
 await registerWithAtrium(atrium, hello.manifest);

@@ -31,14 +31,6 @@
       "type": "string",
       "maxLength": 512
     },
-    "atriumUrls": {
-      "maxItems": 10,
-      "type": "array",
-      "items": {
-        "type": "string",
-        "maxLength": 512
-      }
-    },
     "icon": {
       "type": "string",
       "maxLength": 512,

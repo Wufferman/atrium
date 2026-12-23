@@ -6,12 +6,20 @@ import { startHello } from "@atrium/example-hello-system";
 import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase, type Db } from "../src/db.js";
+import { answerConfirm, connectTokens } from "./helpers.js";
+
+const ATRIUM = "http://localhost:4000";
 
 /** A system whose manifest the test can change. */
 async function fakeSystem() {
   let manifest: Record<string, unknown> = {};
-  const server: Server = createServer((req, res) => {
-    if (req.url === "/.well-known/atrium.json") {
+  const server: Server = createServer(async (req, res) => {
+    if (req.method === "POST" && req.url === "/.well-known/atrium-confirm") {
+      let raw = "";
+      for await (const c of req) raw += c;
+      const r = await answerConfirm(ATRIUM, raw);
+      res.writeHead(r.status, r.headers).end(r.body);
+    } else if (req.url === "/.well-known/atrium.json") {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(manifest));
     } else res.writeHead(404).end();
   });
@@ -26,7 +34,6 @@ async function fakeSystem() {
         name: "Fake",
         version: "1.0.0",
         baseUrl: url,
-        atriumUrls: ["http://localhost:4000"],
         health: "/health",
         ...m,
       };
@@ -102,9 +109,21 @@ describe("setup and sign-in", () => {
 describe("registry", () => {
   let hello: Awaited<ReturnType<typeof startHello>>;
   let fake: Awaited<ReturnType<typeof fakeSystem>>;
+  /** hello's settings: the test hands it the connect token an administrator creates. */
+  const helloSettings = atriumSettings({ ATRIUM_URL: ATRIUM });
+  const tokenIds: Record<string, string> = {};
   beforeAll(async () => {
-    hello = await startHello({ token: "t", atrium: atriumSettings({ ATRIUM_URL: "http://localhost:4000" }) });
+    hello = await startHello({ token: "t", atrium: helloSettings });
     fake = await fakeSystem();
+  });
+  beforeEach(async () => {
+    // An administrator creates a connect token per system, and each operator sets it in their system.
+    for (const id of ["hello", "fake"]) {
+      const created = await call("POST", "/api/admin/registration-tokens", { systemId: id });
+      connectTokens[id] = created.body.token;
+      tokenIds[id] = created.body.id;
+    }
+    helloSettings.connectToken = connectTokens.hello;
   });
   afterAll(async () => {
     await hello.close();
@@ -133,36 +152,56 @@ describe("registry", () => {
     expect((await atrium.registry.activeManifests()).map((m) => m.id)).toEqual(["hello"]);
   });
 
-  it("refuses a system that does not name this Atrium, so nobody can take over another's system", async () => {
-    fake.set({ atriumUrls: undefined });
-    const unnamed = await call("POST", "/api/admin/systems", { url: fake.url });
-    expect(unnamed.status).toBe(403);
-    expect(unnamed.body.error).toMatch(
-      /does not name this Atrium \(http:\/\/localhost:4000\/\) in "atriumUrls"/,
-    );
-
-    fake.set({ atriumUrls: ["https://atrium.other-company.example"] });
-    expect((await call("POST", "/api/admin/systems", { url: fake.url })).status).toBe(403);
+  it("refuses a system that cannot prove it holds its own connect token", async () => {
+    fake.set({});
+    const own = connectTokens.fake!;
+    for (const held of [
+      undefined,
+      "atr_con_from-another-atrium-aaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      connectTokens.hello,
+    ]) {
+      if (held) connectTokens.fake = held;
+      else delete connectTokens.fake;
+      const r = await call("POST", "/api/admin/systems", { url: fake.url });
+      expect(r.status).toBe(403);
+      expect(r.body.error).toMatch(/"fake" did not prove it holds a connect token from this Atrium/);
+    }
     expect((await call("GET", "/api/admin/systems")).body.systems).toEqual([]);
+    connectTokens.fake = own;
+    expect((await call("POST", "/api/admin/systems", { url: fake.url })).status).toBe(201);
   });
 
-  it("stops using a system once it no longer names this Atrium, until it does again", async () => {
+  it("refuses a system without a connect token created for it", async () => {
+    fake.set({});
+    await call("POST", `/api/admin/registration-tokens/${tokenIds.fake}/revoke`);
+    const r = await call("POST", "/api/admin/systems", { url: fake.url });
+    expect(r.status).toBe(403);
+    expect(r.body.error).toMatch(/There is no valid connect token for "fake"/);
+  });
+
+  it("stops using a system once it no longer proves its consent, until it does again", async () => {
     fake.set({});
     const added = await call("POST", "/api/admin/systems", { url: fake.url });
     await call("POST", "/api/admin/systems/fake/approve", { hash: added.body.system.currentHash });
     expect((await atrium.registry.activeManifests()).map((m) => m.id)).toEqual(["fake"]);
 
-    fake.set({ atriumUrls: ["https://atrium.other-company.example"] });
+    const own = connectTokens.fake!;
+    delete connectTokens.fake; // the operator removed the token from the system
     const withdrawn = (await call("POST", "/api/admin/systems/fake/refresh")).body.system;
     expect(withdrawn.status).toBe("disabled");
-    expect(withdrawn.lastError).toMatch(/does not name this Atrium/);
+    expect(withdrawn.lastError).toMatch(/did not prove it holds a connect token/);
     expect(await atrium.registry.activeManifests()).toEqual([]);
     expect((await call("POST", "/api/admin/systems/fake/enable")).status).toBe(403);
 
-    fake.set({});
+    connectTokens.fake = own;
     await call("POST", "/api/admin/systems/fake/refresh");
     expect((await call("POST", "/api/admin/systems/fake/enable")).status).toBe(200);
     expect((await atrium.registry.activeManifests()).map((m) => m.id)).toEqual(["fake"]);
+
+    // Revoking the token in Atrium stops the system at once.
+    const revoked = await call("POST", `/api/admin/registration-tokens/${tokenIds.fake}/revoke`);
+    expect(revoked.body.disabled).toBe("fake");
+    expect(await atrium.registry.activeManifests()).toEqual([]);
   });
 
   it("refuses an approval for a manifest the admin did not see", async () => {
@@ -241,13 +280,15 @@ describe("registry", () => {
     expect((await call("GET", "/api/admin/systems/fake")).status).toBe(404);
   });
 
-  it("lets a system register itself with a registration token, bound to that system", async () => {
+  it("lets a system register itself with its connect token, which works for that system only", async () => {
     const created = await call("POST", "/api/admin/registration-tokens", {
+      systemId: "hello",
       label: "hello in staging",
-      expiresInDays: 30,
     });
     expect(created.status).toBe(201);
     const token = created.body.token as string;
+    expect(token).toMatch(/^atr_con_/);
+    helloSettings.connectToken = token;
 
     // The SDK, talking to Atrium through inject.
     const viaInject: typeof fetch = async (input, init) => {
@@ -262,15 +303,12 @@ describe("registry", () => {
         headers: { "content-type": "application/json" },
       });
     };
-    const settings = atriumSettings({
-      ATRIUM_URL: "http://localhost:4000",
-      ATRIUM_REGISTRATION_TOKEN: token,
-    });
+    const settings = atriumSettings({ ATRIUM_URL: ATRIUM, ATRIUM_CONNECT_TOKEN: token });
     const result = await registerWithAtrium(settings, hello.manifest, { fetch: viaInject, log: () => {} });
     expect(result).toEqual({ outcome: "registered", status: "pending", needsApproval: true });
     expect((await call("GET", "/api/admin/systems/hello")).body.system.registeredVia).toBe("token");
 
-    // The token is now bound to "hello"; it cannot register another system.
+    // The token was created for "hello"; it cannot register another system.
     fake.set({});
     const other = await registerWithAtrium(
       settings,
@@ -290,7 +328,10 @@ describe("registry", () => {
     expect(await registerWithAtrium(atriumSettings({}), hello.manifest)).toEqual({ outcome: "skipped" });
 
     const tokens = (await call("GET", "/api/admin/registration-tokens")).body.tokens;
-    expect(tokens[0]).toMatchObject({ label: "hello in staging", system_id: "hello" });
+    expect(tokens.find((t: any) => t.id === created.body.id)).toMatchObject({
+      label: "hello in staging",
+      system_id: "hello",
+    });
     expect(JSON.stringify(tokens)).not.toContain(token);
   });
 
@@ -298,6 +339,11 @@ describe("registry", () => {
     fake.set({});
     await call("POST", "/api/admin/systems", { url: fake.url });
     const events = (await call("GET", "/api/admin/audit")).body.events.map((e: any) => e.action);
-    expect(events).toEqual(["system.register", "setup.first-admin"]);
+    expect(events).toEqual([
+      "system.register",
+      "connect-token.create",
+      "connect-token.create",
+      "setup.first-admin",
+    ]);
   });
 });

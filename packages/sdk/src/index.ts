@@ -1,5 +1,9 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import {
+  CONFIRM_PATH,
+  confirmProof,
+  connectTokenHash,
+  normalizeAtriumUrl,
   expandHref,
   manifestUrlFor,
   validateManifest,
@@ -68,14 +72,61 @@ export interface AtriumSettings {
   url?: URL;
   /** Atrium's origin: the one value a system adds to `frame-ancestors` so its pages can show in the shell. */
   origin?: string;
-  /** A registration token that lets the system register itself with Atrium at start-up. */
-  registrationToken?: string;
+  /**
+   * The connect token an Atrium administrator created for this system (ATRIUM_CONNECT_TOKEN). The system proves with
+   * it that it consents to this Atrium (confirmResponse), and may register itself with it (registerWithAtrium). It is
+   * never sent anywhere; keep it like a password.
+   */
+  connectToken?: string;
   /** The system's Atrium client secret (ATRIUM_CLIENT_SECRET): for OIDC sign-in and for calling capabilities. */
   clientSecret?: string;
 }
 
+/** Where the system answers Atrium's challenge: POST `<baseUrl>/.well-known/atrium-confirm`. */
+export const confirmPath = CONFIRM_PATH;
+
 /**
- * Reads the standard settings from the environment: `ATRIUM_URL` and `ATRIUM_REGISTRATION_TOKEN`.
+ * Answers Atrium's challenge, proving that this system holds the connect token Atrium issued (see `CONFIRM_PATH`).
+ * Serve it for POST requests to `confirmPath`, passing the parsed JSON body. It answers only the Atrium in ATRIUM_URL,
+ * only for this system's id, and 404 when the system has no connect token, so it reveals nothing to anyone else.
+ */
+export async function confirmResponse(
+  settings: AtriumSettings,
+  manifest: Pick<Manifest, "id">,
+  body: unknown,
+): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+  const answer = (status: number, value: object) => ({
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+    body: JSON.stringify(value),
+  });
+  if (!settings.enabled || !settings.url || !settings.connectToken) {
+    return answer(404, { error: "this system is not connected to an Atrium" });
+  }
+  const c = body as { atrium?: unknown; system?: unknown; nonce?: unknown } | null;
+  if (!c || typeof c.atrium !== "string" || typeof c.system !== "string" || typeof c.nonce !== "string") {
+    return answer(400, { error: "expected { atrium, system, nonce }" });
+  }
+  if (c.nonce.length < 16 || c.nonce.length > 200)
+    return answer(400, { error: "nonce must be 16 to 200 characters" });
+  let sameAtrium = false;
+  try {
+    sameAtrium = normalizeAtriumUrl(c.atrium) === normalizeAtriumUrl(settings.url);
+  } catch {
+    /* not a URL */
+  }
+  if (!sameAtrium) return answer(403, { error: "this system belongs to another Atrium" });
+  if (c.system !== manifest.id) return answer(400, { error: `this is "${manifest.id}", not "${c.system}"` });
+  const proof = await confirmProof(await connectTokenHash(settings.connectToken), {
+    atrium: c.atrium,
+    system: c.system,
+    nonce: c.nonce,
+  });
+  return answer(200, { proof });
+}
+
+/**
+ * Reads the standard settings from the environment: `ATRIUM_URL`, `ATRIUM_CONNECT_TOKEN` and `ATRIUM_CLIENT_SECRET`.
  * An invalid ATRIUM_URL throws, so a typo is found at start-up rather than as a silent "off".
  */
 export function atriumSettings(env: Record<string, string | undefined> = process.env): AtriumSettings {
@@ -94,7 +145,7 @@ export function atriumSettings(env: Record<string, string | undefined> = process
     enabled: true,
     url,
     origin: url.origin,
-    registrationToken: env.ATRIUM_REGISTRATION_TOKEN?.trim() || undefined,
+    connectToken: env.ATRIUM_CONNECT_TOKEN?.trim() || undefined,
     clientSecret: env.ATRIUM_CLIENT_SECRET?.trim() || undefined,
   };
 }
@@ -129,7 +180,7 @@ export async function registerWithAtrium(
   options: { fetch?: typeof fetch; log?: (message: string) => void; timeoutMs?: number } = {},
 ): Promise<RegistrationResult> {
   const log = options.log ?? ((m: string) => console.log(`[atrium] ${m}`));
-  if (!settings.enabled || !settings.url || !settings.registrationToken) {
+  if (!settings.enabled || !settings.url || !settings.connectToken) {
     return { outcome: "skipped" };
   }
   try {
@@ -137,7 +188,7 @@ export async function registerWithAtrium(
       method: "POST",
       redirect: "error",
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
-      headers: { authorization: `Bearer ${settings.registrationToken}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${settings.connectToken}`, "content-type": "application/json" },
       body: JSON.stringify({ url: manifest.baseUrl }),
     });
     const body = (await res.json().catch(() => ({}))) as {

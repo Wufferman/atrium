@@ -5,7 +5,8 @@
  *   1. serve a manifest at /.well-known/atrium.json (built and checked with defineManifest),
  *   2. answer a health endpoint without a token,
  *   3. protect every capability: accept tokens Atrium's broker issues for this system and the capability's scope,
- *   4. allow Atrium, and only Atrium, to frame the pages (frame-ancestors).
+ *   4. allow Atrium, and only Atrium, to frame the pages (frame-ancestors),
+ *   5. answer Atrium's connect challenge with ATRIUM_CONNECT_TOKEN, so only the Atrium it was connected to can use it.
  *
  * For calls from outside Atrium, capabilities also accept one static token (HELLO_TOKEN), when it is set.
  */
@@ -18,6 +19,8 @@ import {
   manifestPath,
   manifestResponse,
   atriumClient,
+  confirmPath,
+  confirmResponse,
   registry,
   verifyAtriumToken,
   type AtriumSettings,
@@ -26,7 +29,7 @@ import {
 
 export const VERSION = "0.1.0";
 
-export function helloManifest(baseUrl: string, atrium?: AtriumSettings): Manifest {
+export function helloManifest(baseUrl: string): Manifest {
   return defineManifest({
     atrium: 1,
     id: "hello",
@@ -34,8 +37,6 @@ export function helloManifest(baseUrl: string, atrium?: AtriumSettings): Manifes
     version: VERSION,
     description: "An example system that greets people.",
     baseUrl,
-    // The Atrium hello belongs to: only that Atrium can register and use it.
-    atriumUrls: atrium?.enabled && atrium.url ? [atrium.url.href] : undefined,
     icon: "hand",
     roles: [{ id: "viewer", label: { en: "Viewer", da: "Læser" } }],
     ui: { embed: "iframe", nav: [{ label: { en: "Hello", da: "Hej" }, path: "/", icon: "hand" }] },
@@ -84,7 +85,7 @@ export async function startHello(options: HelloOptions & { port?: number; host?:
   );
   const { port } = server.address() as AddressInfo;
   const url = options.baseUrl ?? `http://${options.host ?? "127.0.0.1"}:${port}`;
-  const manifest = (state.manifest = helloManifest(url, options.atrium));
+  const manifest = (state.manifest = helloManifest(url));
   return {
     url,
     manifest,
@@ -104,6 +105,12 @@ async function route(
 
   if (get && url.pathname === manifestPath) {
     const r = manifestResponse(manifest);
+    res.writeHead(r.status, r.headers).end(r.body);
+    return;
+  }
+  // Atrium's challenge: proves this system holds the connect token, without sending it.
+  if (req.method === "POST" && url.pathname === confirmPath) {
+    const r = await confirmResponse(options.atrium, manifest, await readJson(req));
     res.writeHead(r.status, r.headers).end(r.body);
     return;
   }
@@ -141,6 +148,19 @@ async function route(
     return;
   }
   send(res, 404, { error: "not found" });
+}
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  let body = "";
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 4096) return null;
+  }
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
 }
 
 /** Undefined when the request may go on, otherwise why not. */

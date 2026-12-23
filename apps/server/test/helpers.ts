@@ -88,3 +88,31 @@ export async function oidcTokens(
   });
   return (await res.json()) as { access_token: string; id_token: string };
 }
+
+/** Connect tokens the test systems hold, by system id (what each system has in ATRIUM_CONNECT_TOKEN). */
+export const connectTokens: Record<string, string> = {};
+
+/** Answers Atrium's connect challenge the way a system using the SDK does. */
+export async function answerConfirm(atriumUrl: string, body: string) {
+  const { atriumSettings, confirmResponse } = await import("@atrium/sdk");
+  let c: { system?: string } = {};
+  try {
+    c = JSON.parse(body);
+  } catch {
+    /* answered as invalid below */
+  }
+  const token = c.system ? connectTokens[c.system] : undefined;
+  return confirmResponse(
+    atriumSettings({ ATRIUM_URL: atriumUrl, ...(token ? { ATRIUM_CONNECT_TOKEN: token } : {}) }),
+    { id: c.system ?? "" },
+    c,
+  );
+}
+
+/** Creates a connect token for a system through the admin API and gives it to the test system. */
+export async function connect(admin: (path: string, body?: unknown) => Promise<any>, systemId: string) {
+  const r = await admin("/api/admin/registration-tokens", { systemId });
+  if (!r.token) throw new Error(`no token: ${JSON.stringify(r)}`);
+  connectTokens[systemId] = r.token;
+  return r as { id: string; token: string };
+}

@@ -3,7 +3,7 @@
  * It keeps its state in localStorage and applies the same contract code (validation and approval diff) as the server.
  */
 import { diffGrants, manifestUrlFor, needsApproval, validateManifest, type Manifest } from "@atrium/contract";
-import { effective, labelText, namesAtrium, roleIdOf } from "@atrium/contract";
+import { effective, labelText, roleIdOf, SYSTEM_ID_PATTERN } from "@atrium/contract";
 import type {
   AuditEvent,
   EventView,
@@ -13,7 +13,7 @@ import type {
   SystemDetail,
   SystemView,
 } from "../types.js";
-import { DEMO_ATRIUM, SAMPLE_SYSTEMS, SAMPLE_URLS } from "./samples.js";
+import { SAMPLE_SYSTEMS, SAMPLE_URLS } from "./samples.js";
 
 interface SystemRow {
   id: string;
@@ -32,7 +32,7 @@ interface SystemRow {
 }
 
 interface State {
-  version: 2;
+  version: 3;
   people: Person[];
   totpEnabled: boolean;
   signedIn: boolean;
@@ -86,7 +86,7 @@ function canonical(v: unknown): string {
 function initial(): State {
   const s = SAMPLE_SYSTEMS;
   return {
-    version: 2,
+    version: 3,
     signedIn: true,
     totpEnabled: false,
     people: [
@@ -145,8 +145,18 @@ function initial(): State {
     ],
     tokens: [
       {
+        id: "1b3e0c1e-0000-4000-8000-000000000003",
+        label: "archlens",
+        created_by: ADMIN.email,
+        created_at: ago(60 * 24 * 3 + 5),
+        expires_at: null,
+        revoked_at: null,
+        system_id: "archlens",
+        last_used_at: ago(7),
+      },
+      {
         id: "1b3e0c1e-0000-4000-8000-000000000001",
-        label: "fathom in production",
+        label: "production",
         created_by: ADMIN.email,
         created_at: ago(60 * 24 * 6 + 5),
         expires_at: null,
@@ -156,10 +166,10 @@ function initial(): State {
       },
       {
         id: "1b3e0c1e-0000-4000-8000-000000000002",
-        label: "hello-system on the test server",
+        label: "test server",
         created_by: ADMIN.email,
         created_at: ago(30),
-        expires_at: new Date(Date.now() + 7 * 86400_000).toISOString(),
+        expires_at: null,
         revoked_at: null,
         system_id: "hello",
         last_used_at: ago(2),
@@ -200,7 +210,7 @@ function load(): State {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as State;
-      if (s.version === 2) return s;
+      if (s.version === 3) return s;
     }
   } catch {
     // fall through
@@ -325,13 +335,20 @@ export async function handle(method: string, path: string, body?: unknown): Prom
   if (route === "POST /api/admin/systems") {
     const got = await readManifest(String(b.url ?? ""));
     if (!got.manifest) return fail(422, got.error!);
-    if (!namesAtrium(got.manifest, DEMO_ATRIUM)) {
+    // The demo plays each sample system's operator: a system "holds" the token once you create one for it. Payroll
+    // belongs to another company, whose operator never sets a token from this Atrium.
+    const holds =
+      got.manifest.id !== "payroll" &&
+      state.tokens.some((t) => t.system_id === got.manifest!.id && !t.revoked_at);
+    if (!holds) {
       audit("system.register", got.manifest.id);
       state.audit[0]!.outcome = "failure";
       save();
       return fail(
         403,
-        `The system "${got.manifest.id}" does not name this Atrium (${DEMO_ATRIUM}) in "atriumUrls". Only the system's operator can add it there (usually by setting ATRIUM_URL=${DEMO_ATRIUM}), so nobody can attach a system to their Atrium without its owner's consent.`,
+        state.tokens.some((t) => t.system_id === got.manifest!.id && !t.revoked_at)
+          ? `"${got.manifest.id}" did not prove it holds a connect token from this Atrium. It belongs to another organization: only its operator can connect it, by setting a token you create, so nobody can attach a system without its owner's consent.`
+          : `There is no valid connect token for "${got.manifest.id}". Create one under Connect tokens and give it to the system's operator (in the demo, creating it is enough), then add the system again.`,
       );
     }
     const existing = state.systems.find((s) => s.id === got.manifest!.id);
@@ -418,31 +435,43 @@ export async function handle(method: string, path: string, body?: unknown): Prom
 
   if (route === "GET /api/admin/registration-tokens") return ok({ tokens: state.tokens });
   if (route === "POST /api/admin/registration-tokens") {
+    const systemId = String(b.systemId ?? "");
+    if (!SYSTEM_ID_PATTERN.test(systemId))
+      return fail(400, "systemId: must be the system's id, as in its manifest");
     const id = crypto.randomUUID();
-    const days = typeof b.expiresInDays === "number" ? b.expiresInDays : null;
-    const token = `atr_reg_${Array.from(crypto.getRandomValues(new Uint8Array(24)), (x) => x.toString(16).padStart(2, "0")).join("")}`;
+    const token = `atr_con_${Array.from(crypto.getRandomValues(new Uint8Array(24)), (x) => x.toString(16).padStart(2, "0")).join("")}`;
     const t: RegistrationToken = {
       id,
-      label: String(b.label ?? ""),
+      label: String(b.label || systemId),
       created_by: ADMIN.email,
       created_at: new Date().toISOString(),
-      expires_at: days ? new Date(Date.now() + days * 86400_000).toISOString() : null,
+      expires_at: null,
       revoked_at: null,
-      system_id: null,
+      system_id: systemId,
       last_used_at: null,
     };
     state.tokens.unshift(t);
-    audit("registration-token.create", id);
+    audit("connect-token.create", systemId);
     save();
-    return ok({ id, token, expiresAt: t.expires_at }, 201);
+    return ok({ id, token, expiresAt: null }, 201);
   }
   if ((m = path.match(/^\/api\/admin\/registration-tokens\/([0-9a-f-]+)\/revoke$/))) {
     const t = state.tokens.find((x) => x.id === m![1]);
     if (!t) return fail(404, "No active token with that id.");
     t.revoked_at = new Date().toISOString();
-    audit("registration-token.revoke", t.id);
+    audit("connect-token.revoke", t.system_id);
+    // Without a valid token the system can no longer prove its consent: it stops being used at once.
+    const sys = state.systems.find((x) => x.id === t.system_id);
+    const others = state.tokens.some((x) => x.system_id === t.system_id && !x.revoked_at);
+    let disabled: string | null = null;
+    if (sys && !others && sys.status === "active") {
+      sys.status = "disabled";
+      sys.lastError = `There is no valid connect token for "${sys.id}" any more.`;
+      audit("system.disable", sys.id);
+      disabled = sys.id;
+    }
     save();
-    return ok({ ok: true });
+    return ok({ ok: true, disabled });
   }
 
   if (route === "GET /api/shell") return ok({ systems: shell(), issuer: "https://atrium.example.com/oidc" });

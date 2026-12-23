@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api } from "../api.js";
+import { api, isDemo } from "../api.js";
 import { Link } from "../router.js";
 import type { RegistrationToken } from "../types.js";
 import { ErrorBox, PageHead, useAction, useLoad, when } from "../ui.js";
@@ -8,70 +8,88 @@ export function TokensPage() {
   const { data, error, reload } = useLoad(() =>
     api.get<{ tokens: RegistrationToken[] }>("/api/admin/registration-tokens"),
   );
+  const [systemId, setSystemId] = useState("");
   const [label, setLabel] = useState("");
-  const [days, setDays] = useState("90");
-  const [created, setCreated] = useState<{ token: string; label: string }>();
+  const [created, setCreated] = useState<{ token: string; systemId: string }>();
   const act = useAction();
+  const atriumUrl = isDemo ? "https://atrium.example.com" : window.location.origin;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void act.run(async () => {
       const r = await api.post<{ token: string }>("/api/admin/registration-tokens", {
-        label,
-        expiresInDays: days ? Number(days) : undefined,
+        systemId,
+        label: label || undefined,
       });
-      setCreated({ token: r.token, label });
+      setCreated({ token: r.token, systemId });
+      setSystemId("");
       setLabel("");
       await reload();
     });
   };
-  const revoke = (t: RegistrationToken) =>
+  const revoke = (t: RegistrationToken) => {
+    if (!confirm(`Revoke this token? ${t.system_id} stops being used at once if it has no other token.`))
+      return;
     void act.run(async () => {
       await api.post(`/api/admin/registration-tokens/${t.id}/revoke`);
       await reload();
     });
+  };
 
   return (
     <>
       <PageHead
-        title="Registration tokens"
-        sub="A system started with ATRIUM_URL and ATRIUM_REGISTRATION_TOKEN registers itself. It still waits for your approval."
+        title="Connect tokens"
+        sub="A system joins this Atrium only with its owner's consent: its operator sets the token you create here, and the system proves it holds it each time Atrium reads it. The token itself is never sent, and each one connects exactly one system."
       />
       <div className="panel">
-        <h2>New token</h2>
+        <h2>Connect a system</h2>
         <form onSubmit={submit} className="inline-form">
           <input
-            placeholder="What it is for, e.g. archlens in production"
+            placeholder="System id, as in its manifest (e.g. archlens)"
+            value={systemId}
+            onChange={(e) => setSystemId(e.target.value.trim().toLowerCase())}
+            pattern="[a-z][a-z0-9-]{1,31}"
+            required
+            aria-label="System id"
+          />
+          <input
+            placeholder="Note (optional), e.g. production"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
-            required
-            aria-label="Label"
+            aria-label="Note"
           />
-          <select
-            value={days}
-            onChange={(e) => setDays(e.target.value)}
-            style={{ width: 170 }}
-            aria-label="Expiry"
-          >
-            <option value="7">Expires in 7 days</option>
-            <option value="90">Expires in 90 days</option>
-            <option value="365">Expires in a year</option>
-            <option value="">Never expires</option>
-          </select>
           <button className="primary" disabled={act.busy}>
-            Create
+            Create token
           </button>
         </form>
         {created && (
           <>
             <div className="note">
-              Copy the token for <strong>{created.label}</strong> now; it is not shown again. Set it on the
-              system as <code>ATRIUM_REGISTRATION_TOKEN</code>.
+              Give this to the operator of <strong>{created.systemId}</strong>, to set in the system's
+              environment and restart it. It is shown only now. Treat it like a password: it works for{" "}
+              <strong>{created.systemId}</strong> only.
             </div>
             <div className="secret">
-              <code>{created.token}</code>
-              <button onClick={() => void navigator.clipboard?.writeText(created.token)}>Copy</button>
+              <code>
+                ATRIUM_URL={atriumUrl}
+                <br />
+                ATRIUM_CONNECT_TOKEN={created.token}
+              </code>
+              <button
+                onClick={() =>
+                  void navigator.clipboard?.writeText(
+                    `ATRIUM_URL=${atriumUrl}\nATRIUM_CONNECT_TOKEN=${created.token}\n`,
+                  )
+                }
+              >
+                Copy
+              </button>
             </div>
+            <p className="muted">
+              Then add the system under <Link to="/admin/systems">Systems</Link>, or let it register itself at
+              start-up.
+            </p>
           </>
         )}
         <ErrorBox error={act.error} />
@@ -79,52 +97,45 @@ export function TokensPage() {
       <ErrorBox error={error} />
       <div className="panel flush">
         {!data?.tokens.length ? (
-          <div className="empty">{data ? "No registration tokens yet." : "Loading…"}</div>
+          <div className="empty">{data ? "No connect tokens yet." : "Loading…"}</div>
         ) : (
           <table>
             <thead>
               <tr>
-                <th>Label</th>
-                <th>Used by</th>
+                <th>System</th>
+                <th>Note</th>
                 <th>Created</th>
-                <th>Expires</th>
+                <th>Last proved</th>
                 <th />
               </tr>
             </thead>
             <tbody>
-              {data.tokens.map((t) => {
-                const expired = t.expires_at && t.expires_at < new Date().toISOString();
-                return (
-                  <tr key={t.id}>
-                    <td>
-                      <div className="sys-name">{t.label}</div>
-                      <div className="faint">by {t.created_by}</div>
-                    </td>
-                    <td>
-                      {t.system_id ? (
-                        <Link to={`/admin/systems/${t.system_id}`}>{t.system_id}</Link>
-                      ) : (
-                        <span className="faint">not used yet</span>
-                      )}
-                    </td>
-                    <td className="muted">{when(t.created_at)}</td>
-                    <td className="muted">
-                      {t.expires_at ? new Date(t.expires_at).toLocaleDateString() : "never"}
-                    </td>
-                    <td style={{ textAlign: "right" }}>
-                      {t.revoked_at ? (
-                        <span className="badge disabled">Revoked</span>
-                      ) : expired ? (
-                        <span className="badge disabled">Expired</span>
-                      ) : (
-                        <button className="danger" onClick={() => revoke(t)} disabled={act.busy}>
-                          Revoke
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
+              {data.tokens.map((t) => (
+                <tr key={t.id}>
+                  <td>
+                    {t.system_id ? (
+                      <Link to={`/admin/systems/${t.system_id}`}>{t.system_id}</Link>
+                    ) : (
+                      <span className="faint">none</span>
+                    )}
+                  </td>
+                  <td>
+                    {t.label !== t.system_id && <div>{t.label}</div>}
+                    <div className="faint">by {t.created_by}</div>
+                  </td>
+                  <td className="muted">{when(t.created_at)}</td>
+                  <td className="muted">{t.last_used_at ? when(t.last_used_at) : "not yet"}</td>
+                  <td style={{ textAlign: "right" }}>
+                    {t.revoked_at ? (
+                      <span className="badge disabled">Revoked</span>
+                    ) : (
+                      <button className="danger" onClick={() => revoke(t)} disabled={act.busy}>
+                        Revoke
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}

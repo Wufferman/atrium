@@ -10,8 +10,9 @@ import type { Registry } from "./service.js";
 const urlBody = z.object({ url: z.string().trim().min(1).max(2048) });
 const idParam = z.object({ id: z.string().regex(SYSTEM_ID_PATTERN) });
 const tokenBody = z.object({
-  label: z.string().trim().min(1).max(100),
-  expiresInDays: z.number().int().min(1).max(3650).optional(),
+  /** Each token connects exactly one system: a leaked token exposes that system's connection and nothing else. */
+  systemId: z.string().trim().regex(SYSTEM_ID_PATTERN, "must be the system's id, as in its manifest"),
+  label: z.string().trim().max(100).optional(),
 });
 
 export function registerRegistryRoutes(app: FastifyInstance, db: Db, registry: Registry) {
@@ -55,7 +56,7 @@ export function registerRegistryRoutes(app: FastifyInstance, db: Db, registry: R
     return { ok: true };
   });
 
-  // ---- Admin: registration tokens
+  // ---- Admin: connect tokens (stored as registration_tokens), one system each
   app.get("/api/admin/registration-tokens", { preHandler: requireAdmin }, async () => ({
     tokens: await db
       .selectFrom("registration_tokens")
@@ -75,30 +76,28 @@ export function registerRegistryRoutes(app: FastifyInstance, db: Db, registry: R
 
   app.post("/api/admin/registration-tokens", { preHandler: requireAdmin }, async (req, reply) => {
     const body = tokenBody.parse(req.body);
-    const token = `atr_reg_${secret()}`;
+    const token = `atr_con_${secret()}`;
     const id = newId();
-    const expires = body.expiresInDays
-      ? new Date(Date.now() + body.expiresInDays * 86400_000).toISOString()
-      : null;
+    const expires = null;
     await db
       .insertInto("registration_tokens")
       .values({
         id,
-        label: body.label,
+        label: body.label || body.systemId,
         token_hash: sha256(token),
         created_by: actor(req),
         created_at: now(),
         expires_at: expires,
         revoked_at: null,
-        system_id: null,
+        system_id: body.systemId,
         last_used_at: null,
       })
       .execute();
     await audit(db, {
       actor: actor(req),
-      action: "registration-token.create",
-      target: id,
-      details: { label: body.label },
+      action: "connect-token.create",
+      target: body.systemId,
+      details: { token: id },
     });
     reply.code(201);
     return { id, token, expiresAt: expires };
@@ -113,8 +112,30 @@ export function registerRegistryRoutes(app: FastifyInstance, db: Db, registry: R
       .where("revoked_at", "is", null)
       .executeTakeFirst();
     if (!r.numUpdatedRows) throw new HttpError(404, "No active token with that id.");
-    await audit(db, { actor: actor(req), action: "registration-token.revoke", target: id });
-    return { ok: true };
+    const row = await db
+      .selectFrom("registration_tokens")
+      .select("system_id")
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+    await audit(db, {
+      actor: actor(req),
+      action: "connect-token.revoke",
+      target: row.system_id ?? undefined,
+      details: { token: id },
+    });
+    // Without a valid token the system can no longer prove its consent: stop using it now, not at the next read.
+    const others = await db
+      .selectFrom("registration_tokens")
+      .select("id")
+      .where("system_id", "=", row.system_id ?? "")
+      .where("revoked_at", "is", null)
+      .execute();
+    const system = row.system_id
+      ? await registry.list().then((all) => all.find((x) => x.id === row.system_id))
+      : undefined;
+    if (!others.length && system?.status === "active")
+      await registry.setStatus(system.id, "disabled", actor(req));
+    return { ok: true, disabled: !others.length && system?.status === "active" ? system.id : null };
   });
 
   // ---- Systems registering themselves
@@ -133,24 +154,25 @@ export function registerRegistryRoutes(app: FastifyInstance, db: Db, registry: R
         : undefined;
       if (!row || row.revoked_at || (row.expires_at && row.expires_at < now())) {
         await audit(db, {
-          actor: "registration-token",
+          actor: "connect-token",
           action: "system.register",
           outcome: "failure",
           details: { reason: "token" },
         });
         reply.header("www-authenticate", 'Bearer realm="atrium-registration"');
-        throw new HttpError(401, "A valid registration token is required (ATRIUM_REGISTRATION_TOKEN).");
+        throw new HttpError(401, "A valid connect token is required (ATRIUM_CONNECT_TOKEN).");
       }
       const { url } = urlBody.parse(req.body);
       const r = await registry.register(
         url,
         "token",
-        `registration-token:${row.label}`,
+        `connect-token:${row.label}`,
         row.system_id ?? undefined,
+        row.id,
       );
       await db
         .updateTable("registration_tokens")
-        .set({ system_id: r.system.id, last_used_at: now() })
+        .set({ last_used_at: now() })
         .where("id", "=", row.id)
         .execute();
       reply.code(r.created ? 201 : 200);

@@ -5,7 +5,7 @@ import { atriumClient, atriumSettings, verifyAtriumToken, type Manifest } from "
 import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
-import { Browser, oidcTokens } from "./helpers.js";
+import { answerConfirm, Browser, connect, oidcTokens } from "./helpers.js";
 
 /** Two systems: "wiki" provides search@1 and checks Atrium's tokens; "desk" requires it. */
 const servers: Server[] = [];
@@ -18,6 +18,13 @@ let csrf = "";
 async function serve(handler: (url: URL, auth: string) => Promise<[number, unknown]>) {
   const s = createServer(async (req, res) => {
     const url = new URL(req.url!, "http://x");
+    if (req.method === "POST" && url.pathname === "/.well-known/atrium-confirm") {
+      let raw = "";
+      for await (const c of req) raw += c;
+      const r = await answerConfirm(base, raw);
+      res.writeHead(r.status, r.headers).end(r.body);
+      return;
+    }
     const [status, body] = await handler(url, req.headers.authorization ?? "");
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
   });
@@ -38,6 +45,7 @@ async function admin(path: string, body?: unknown) {
 }
 
 async function addSystem(m: Manifest) {
+  await connect(admin, m.id);
   const added = await admin("/api/admin/systems", { url: m.baseUrl });
   await admin(`/api/admin/systems/${m.id}/approve`, { hash: added.system.currentHash });
   return (await admin(`/api/admin/systems/${m.id}/oidc/secret`, {})).clientSecret as string;
@@ -74,7 +82,6 @@ beforeAll(async () => {
     name: "Wiki",
     version: "1",
     baseUrl: wikiUrl,
-    atriumUrls: [base],
     roles: [{ id: "reader" }],
     provides: [{ capability: "search@1", href: "/api/search" }],
   } as Manifest;
@@ -87,7 +94,6 @@ beforeAll(async () => {
     name: "Desk",
     version: "1",
     baseUrl: deskUrl,
-    atriumUrls: [base],
     auth: { oidc: { redirectUris: ["/callback"] } },
     requires: [{ capability: "search@1" }],
   } as Manifest;
@@ -100,7 +106,6 @@ beforeAll(async () => {
     name: "Other",
     version: "1",
     baseUrl: otherUrl,
-    atriumUrls: [base],
   } as Manifest;
 
   atrium = await buildApp({
