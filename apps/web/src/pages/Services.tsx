@@ -56,11 +56,14 @@ export function NotificationsPage({ onRead }: { onRead: () => void }) {
   );
   const act = useAction();
   const read = (ids?: string[]) =>
-    act.run(async () => {
-      await api.post("/api/notifications/read", ids ? { ids } : {});
-      await reload();
-      onRead();
-    });
+    act.run(
+      async () => {
+        await api.post("/api/notifications/read", ids ? { ids } : {});
+        await reload();
+        onRead();
+      },
+      ids ? undefined : "All marked as read",
+    );
   const open = (n: NotificationView) => {
     if (!n.readAt) void read([n.id]);
     if (n.appPath) navigate(n.appPath);
@@ -245,7 +248,7 @@ export function StatusPage({ isAdmin }: { isAdmin: boolean }) {
               void act.run(async () => {
                 await api.post("/api/admin/status/check");
                 await reload();
-              })
+              }, "Checked every system")
             }
           >
             Check now

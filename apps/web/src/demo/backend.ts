@@ -323,6 +323,9 @@ async function readManifest(
   return { manifest: r.manifest, manifestUrl };
 }
 
+const startedAt = Date.now();
+let arrived = false;
+
 export async function handle(method: string, path: string, body?: unknown): Promise<Result> {
   await new Promise((r) => setTimeout(r, 120)); // feel like a network
   const b = (body ?? {}) as Record<string, unknown>;
@@ -685,6 +688,22 @@ export async function handle(method: string, path: string, body?: unknown): Prom
 
   // ---- Notifications, search, status, timeline
   if (route === "GET /api/notifications") {
+    // Half a minute in, a new one arrives, so the demo shows how Atrium tells of it.
+    if (!arrived && Date.now() - startedAt > 30_000) {
+      arrived = true;
+      services.notifications.unshift({
+        id: "n5",
+        system: "fathom",
+        systemName: "Fathom",
+        title: "Control review overdue: Access reviews",
+        body: "A.5.18 was due for review yesterday.",
+        severity: "medium",
+        link: "https://fathom.example.com/controls",
+        appPath: "/apps/fathom/documents",
+        createdAt: new Date().toISOString(),
+        readAt: null as unknown as string,
+      });
+    }
     return ok({
       unread: services.notifications.filter((n) => !n.readAt).length,
       notifications: services.notifications,

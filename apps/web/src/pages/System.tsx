@@ -4,7 +4,17 @@ import { ExternalForm } from "./External.js";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";
 import type { SystemDetail } from "../types.js";
-import { ErrorBox, PageHead, StatusBadge, SystemIcon, useAction, useLoad, when } from "../ui.js";
+import {
+  ErrorBox,
+  PageHead,
+  StatusBadge,
+  SystemIcon,
+  useAction,
+  useLoad,
+  when,
+  Loading,
+  type ToastArgs,
+} from "../ui.js";
 
 function Diff({ diff, showUnchanged }: { diff: CategoryDiff[]; showUnchanged: boolean }) {
   const cats = diff.filter(
@@ -109,10 +119,12 @@ function CredentialsPanel({ id, signIn, external }: { id: string; signIn: boolea
       )
     )
       return;
-    void act.run(async () =>
-      setCreated(
-        (await api.post<{ clientSecret: string }>(`/api/admin/systems/${id}/oidc/secret`)).clientSecret,
-      ),
+    void act.run(
+      async () =>
+        setCreated(
+          (await api.post<{ clientSecret: string }>(`/api/admin/systems/${id}/oidc/secret`)).clientSecret,
+        ),
+      ["New client secret created", { detail: "Copy it now: it is shown only once." }],
     );
   };
   if (!data) return null;
@@ -185,23 +197,33 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
   const [editing, setEditing] = useState(false);
   const s = data?.system;
 
-  const doAction = (path: string, body?: unknown) =>
-    void act.run(async () => {
-      const r = await api.post<{ system: SystemDetail }>(`/api/admin/systems/${id}/${path}`, body);
-      setData(r);
-      onChange();
-    });
+  const DONE: Record<string, (name: string) => ToastArgs> = {
+    refresh: (n) => [`Read ${n}'s manifest again`, {}],
+    disable: (n) => [`${n} is disabled`, { action: { label: "Undo", run: () => doAction("enable") } }],
+    enable: (n) => [`${n} is enabled`, {}],
+    approve: (n) => [`${n} is approved`, { detail: "People with a role in it see it now." }],
+  };
+  const doAction = (path: string, body?: unknown): void =>
+    void act.run(
+      async () => {
+        const r = await api.post<{ system: SystemDetail }>(`/api/admin/systems/${id}/${path}`, body);
+        setData(r);
+        onChange();
+        return r.system.name;
+      },
+      (name) => DONE[path]?.(name),
+    );
   const remove = () => {
     if (!confirm(`Remove "${s?.name}" from Atrium? It can be added again later.`)) return;
     void act.run(async () => {
       await api.del(`/api/admin/systems/${id}`);
       onChange();
       navigate("/admin/systems");
-    });
+    }, `Removed ${s?.name}`);
   };
 
   if (error) return <ErrorBox error={error} />;
-  if (!s) return <p className="muted">Loading…</p>;
+  if (!s) return <Loading lines={5} />;
   const first = !s.approvedHash;
 
   return (

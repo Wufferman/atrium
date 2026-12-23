@@ -13,6 +13,7 @@ import {
 } from "react";
 import { Icon, type IconName } from "./icons.js";
 import { navigate } from "./router.js";
+import { toast } from "./toast.js";
 import type { ShellSystem } from "./types.js";
 
 export type MenuItem =
@@ -33,7 +34,6 @@ interface Open {
 }
 
 let show: (o: Open) => void = () => {};
-let notify: (text: string) => void = () => {};
 
 /** A handler for onContextMenu that opens a menu of `items()` (built on demand, so it reflects the current state). */
 export function contextMenu(items: () => MenuItem[], title?: string) {
@@ -56,13 +56,21 @@ export function contextMenu(items: () => MenuItem[], title?: string) {
   };
 }
 
+/** Copies `text`, saying so in a toast. Falls back to the older way where the clipboard API is not allowed. */
 export async function copy(text: string, what = "Link") {
   try {
     await navigator.clipboard.writeText(text);
-    return `${what} copied`;
   } catch {
-    return `Could not copy: ${text}`;
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.cssText = "position:fixed;opacity:0";
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (!ok) return toast(`Could not copy the ${what.toLowerCase()}`, { kind: "error", detail: text });
   }
+  toast(`${what} copied`);
 }
 
 /** The full URL of an Atrium page, for copying or for another tab. */
@@ -130,7 +138,6 @@ export function systemMenu(
 /** Rendered once by App: the open menu, and a short message after an action. */
 export function ContextMenuHost() {
   const [open, setOpen] = useState<Open | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [pos, setPos] = useState({ left: -9999, top: 0 });
   const box = useRef<HTMLDivElement>(null);
   const returnTo = useRef<Element | null>(null);
@@ -140,12 +147,6 @@ export function ContextMenuHost() {
       returnTo.current = document.activeElement;
       setPos({ left: -9999, top: 0 });
       setOpen(o);
-    };
-    let t: number | undefined;
-    notify = (text) => {
-      setMessage(text);
-      window.clearTimeout(t);
-      t = window.setTimeout(() => setMessage(null), 1800);
     };
   }, []);
 
@@ -184,7 +185,7 @@ export function ContextMenuHost() {
   const choose = async (item: Exclude<MenuItem, "-">) => {
     close(false);
     const done = await item.run();
-    if (typeof done === "string") notify(done);
+    if (typeof done === "string") toast(done);
   };
   const onKey = (e: React.KeyboardEvent) => {
     const items = [...(box.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
@@ -229,11 +230,6 @@ export function ContextMenuHost() {
             ),
           )}
           <div className="context-hint">Shift + right-click: the browser's menu</div>
-        </div>
-      )}
-      {message && (
-        <div className="context-toast" role="status">
-          {message}
         </div>
       )}
     </>

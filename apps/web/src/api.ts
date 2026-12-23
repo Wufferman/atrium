@@ -25,7 +25,30 @@ export const logoUrl = (id: string) =>
     ? `${import.meta.env.BASE_URL}demo-systems/logos/${encodeURIComponent(id)}.svg`
     : `/api/systems/${encodeURIComponent(id)}/logo`;
 
-async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+let pending = 0;
+const watchers = new Set<(n: number) => void>();
+/** Calls `fn` with the number of requests in flight, now and whenever it changes. */
+export function watchPending(fn: (n: number) => void) {
+  watchers.add(fn);
+  fn(pending);
+  return () => void watchers.delete(fn);
+}
+const track = (d: number) => {
+  pending += d;
+  for (const w of watchers) w(pending);
+};
+
+async function send<T>(method: string, path: string, body?: unknown, quiet = false): Promise<T> {
+  if (quiet) return request<T>(method, path, body);
+  track(1);
+  try {
+    return await request<T>(method, path, body);
+  } finally {
+    track(-1);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (isDemo) {
     demo ??= (await import("./demo/backend.js")).handle;
     const r = await demo(method, path, body);
@@ -49,6 +72,8 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   get: <T>(path: string) => send<T>("GET", path),
+  /** A request the person did not ask for (polling, a preview): no progress bar. */
+  quiet: <T>(path: string) => send<T>("GET", path, undefined, true),
   post: <T>(path: string, body: unknown = {}) => send<T>("POST", path, body),
   put: <T>(path: string, body: unknown) => send<T>("PUT", path, body),
   del: <T>(path: string) => send<T>("DELETE", path),

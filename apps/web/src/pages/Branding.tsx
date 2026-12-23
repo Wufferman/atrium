@@ -82,7 +82,7 @@ export function BrandingPage() {
       const { name, accent, sidebar, loginMessage } = form;
       setBranding(await api.put<Branding>("/api/admin/branding", { name, accent, sidebar, loginMessage }));
       await reload();
-    });
+    }, "Branding saved");
   };
   const upload = (file?: File) =>
     file &&
@@ -93,12 +93,12 @@ export function BrandingPage() {
         );
       setBranding(await api.put<Branding>("/api/admin/branding/logo", { dataUrl: await readFile(file) }));
       await reload();
-    });
+    }, "Logo uploaded");
   const removeLogo = () =>
     void act.run(async () => {
       setBranding(await api.del<Branding>("/api/admin/branding/logo"));
       await reload();
-    });
+    }, "Logo removed");
 
   return (
     <>

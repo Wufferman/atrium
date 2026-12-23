@@ -94,10 +94,14 @@ export function ExternalForm({
       );
       manifest.roles = roleIds.map((r) => known.get(r) ?? r);
     } else delete manifest.roles;
-    void save.run(async () => {
-      const r = await api.post<{ system: SystemDetail }>("/api/admin/systems/external", { manifest });
-      onSaved(r.system);
-    });
+    void save.run(
+      async () => {
+        const r = await api.post<{ system: SystemDetail }>("/api/admin/systems/external", { manifest });
+        onSaved(r.system);
+        return r.system.name;
+      },
+      (name) => `Saved ${name}`,
+    );
   };
 
   return (

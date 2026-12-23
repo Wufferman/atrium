@@ -7,6 +7,12 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Toasts: every action confirms itself (saved, approved, revoked, copied…); role changes, disabling a person or a
+  system, administrator changes and switching an automation offer Undo; a notification that arrives while Atrium is
+  open shows with an Open button (looked for every minute and on returning to the tab). Screen readers hear them.
+- Motion: a thin progress bar while Atrium waits for the server, a loading bar until a framed system has loaded,
+  pages and an open system's sub-pages ease in, changed counts pop, buttons give when pressed, and loading
+  skeletons replace "Loading…". All of it is off under the system's reduced-motion setting.
 - Right-click menus on Atrium's own things: a system or page (open, open beside the system open now, new Atrium tab,
   copy link, open the system on its own, manage), the bar above a framed system (reload it, copy a link to the view),
   a notification (open, new tab, mark read, copy link) and a row on Systems. Shift + right-click and everywhere else

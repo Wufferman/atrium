@@ -25,7 +25,7 @@ export function TokensPage() {
       setSystemId("");
       setLabel("");
       await reload();
-    });
+    }, ["Connect token created", { detail: "Copy it now: it is shown only once." }]);
   };
   const revoke = (t: RegistrationToken) => {
     if (!confirm(`Revoke this token? ${t.system_id} stops being used at once if it has no other token.`))
@@ -33,7 +33,7 @@ export function TokensPage() {
     void act.run(async () => {
       await api.post(`/api/admin/registration-tokens/${t.id}/revoke`);
       await reload();
-    });
+    }, "Token revoked");
   };
 
   return (

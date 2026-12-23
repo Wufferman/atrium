@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, isDemo, setCsrf } from "./api.js";
 import { AccountPage } from "./pages/Account.js";
 import { NotificationsPage, SearchBox, SearchPage, StatusPage, TimelinePage } from "./pages/Services.js";
@@ -6,10 +6,12 @@ import { ConsentPage, LoginPage, SetupPage } from "./pages/Auth.js";
 import { AppFrame, HomePage, PageLink, appPath } from "./pages/Home.js";
 import { Link, match, navigate, usePath } from "./router.js";
 import type { Session, ShellSystem, SystemView } from "./types.js";
-import { SystemIcon } from "./ui.js";
+import { Loading, ProgressBar, SystemIcon } from "./ui.js";
 import { Icon, type IconName } from "./icons.js";
 import { Brand, loadBranding, useBranding } from "./branding.js";
 import { HoverCard } from "./hover.js";
+import { ToastHost, toast } from "./toast.js";
+import type { NotificationView } from "./pages/Services.js";
 import { ContextMenuHost, ShellContext, contextMenu, systemMenu, type ShellActions } from "./contextmenu.js";
 import { NotificationsPeek, StatusPeek, SystemMenu } from "./peeks.js";
 
@@ -57,7 +59,12 @@ function NavLink({
     >
       {lead ?? (icon && <Icon name={icon} />)}
       <span className="nav-label">{label}</span>
-      {count ? <span className="nav-count">{count}</span> : null}
+      {/* Keyed by the number, so a change replays its small "pop". */}
+      {count ? (
+        <span key={count} className="nav-count">
+          {count}
+        </span>
+      ) : null}
     </Link>
   );
 }
@@ -157,10 +164,41 @@ export function App() {
     await loadShell();
   }, [loadShell]);
 
+  // Notifications already seen in this tab; one that is new since the last look is told of in a toast.
+  const seen = useRef<Set<string> | null>(null);
   const loadUnread = useCallback(async () => {
-    const r = await api.get<{ unread: number }>("/api/notifications").catch(() => ({ unread: 0 }));
+    const r = await api
+      .quiet<{ unread: number; notifications: NotificationView[] }>("/api/notifications")
+      .catch(() => ({ unread: 0, notifications: [] as NotificationView[] }));
     setUnread(r.unread);
+    const known = seen.current;
+    seen.current = new Set([...(known ?? []), ...r.notifications.map((n) => n.id)]);
+    if (!known) return; // the first look: nothing is new yet
+    const fresh = r.notifications.filter((n) => !n.readAt && !known.has(n.id));
+    for (const n of fresh.slice(0, 2)) {
+      const opens = n.appPath || n.link;
+      toast(n.title, {
+        kind: "info",
+        detail: `${n.systemName} · ${n.severity}`,
+        action: opens
+          ? {
+              label: "Open",
+              run: () => {
+                void api.post("/api/notifications/read", { ids: [n.id] }).then(() => loadUnreadRef.current());
+                if (n.appPath) navigate(n.appPath);
+                else window.open(n.link!, "_blank", "noopener");
+              },
+            }
+          : undefined,
+      });
+    }
+    if (fresh.length > 2)
+      toast(`${fresh.length - 2} more new notifications`, {
+        kind: "info",
+        action: { label: "Show", run: () => navigate("/notifications") },
+      });
   }, []);
+  const loadUnreadRef = useRef(loadUnread);
 
   useEffect(() => {
     void loadBranding();
@@ -170,13 +208,28 @@ export function App() {
     if (!session?.user) return;
     void loadUnread();
     const t = setInterval(() => void loadUnread(), 60_000);
-    return () => clearInterval(t);
+    // Look again as soon as the person comes back to the tab.
+    const back = () => document.visibilityState === "visible" && void loadUnread();
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", back);
+    };
   }, [session, loadUnread]);
   useEffect(() => {
     if (!session?.user) return;
     void loadShell();
     if (session.user.isAdmin) void loadCounts();
   }, [session, loadShell, loadCounts]);
+  // Each new page fades in (restarted without remounting the page).
+  const pageRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = pageRef.current;
+    if (!el) return;
+    el.classList.remove("enter");
+    void el.offsetWidth;
+    el.classList.add("enter");
+  }, [path]);
   // Name each browser tab after what it shows, so several Atrium tabs can be told apart.
   const brandName = useBranding().name;
   useEffect(() => {
@@ -220,7 +273,7 @@ export function App() {
     framed = !!appSystem;
     // The system itself is rendered below, kept loaded while the person visits other pages.
     page = appSystem ? null : !shellLoaded ? (
-      <p className="muted">Loading…</p>
+      <Loading />
     ) : (
       <div className="panel">
         <h2>This system is not open to you</h2>
@@ -265,6 +318,8 @@ export function App() {
   return (
     <ShellContext.Provider value={shell}>
       <ContextMenuHost />
+      <ToastHost />
+      <ProgressBar />
       <div className={isDemo ? "app demo" : "app"}>
         {isDemo && (
           <div className="demo-banner">
@@ -424,7 +479,9 @@ export function App() {
           <main
             className={`main${framed ? " framed" : ""}${framed && side && side !== appSystem?.id ? " split" : ""}`}
           >
-            <Suspense fallback={<p className="muted">Loading…</p>}>{page}</Suspense>
+            <div className="page" ref={pageRef}>
+              <Suspense fallback={<Loading lines={4} />}>{page}</Suspense>
+            </div>
             {Object.entries(openApps).map(([id, at]) => {
               const s = systems.find((x) => x.id === id);
               if (!s) return null;

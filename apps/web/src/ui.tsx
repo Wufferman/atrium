@@ -1,6 +1,45 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { logoUrl } from "./api.js";
+import { logoUrl, watchPending } from "./api.js";
 import type { SystemView } from "./types.js";
+import { toast, type ToastOptions } from "./toast.js";
+
+export type ToastArgs = [string, ToastOptions];
+
+/** Grey lines that shimmer where content is on its way. */
+export function Loading({ lines = 3 }: { lines?: number }) {
+  return (
+    <div className="skeleton" role="status" aria-label="Loading">
+      {Array.from({ length: lines }, (_, i) => (
+        <span key={i} />
+      ))}
+    </div>
+  );
+}
+
+/** A thin bar along the top while Atrium waits for the server (after a short pause, so quick requests show none). */
+export function ProgressBar() {
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  useEffect(() => {
+    let wait: number | undefined;
+    let hide: number | undefined;
+    const stop = watchPending((n) => {
+      window.clearTimeout(wait);
+      if (n > 0) {
+        window.clearTimeout(hide);
+        wait = window.setTimeout(() => setState("busy"), 150);
+      } else {
+        setState((s) => (s === "busy" ? "done" : s));
+        hide = window.setTimeout(() => setState("idle"), 350);
+      }
+    });
+    return () => {
+      stop();
+      window.clearTimeout(wait);
+      window.clearTimeout(hide);
+    };
+  }, []);
+  return <div className={`progress ${state}`} aria-hidden />;
+}
 
 const COLORS = ["#3b5bdb", "#0c8599", "#6741d9", "#d9480f", "#2b8a3e", "#c2255c", "#1971c2", "#5f3dc4"];
 
@@ -111,11 +150,19 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  const run = async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+  /** `done` is a toast to show on success, or makes one from the result (undefined for none). */
+  const run = async <T,>(
+    fn: () => Promise<T>,
+    done?: string | ToastArgs | ((result: T) => string | ToastArgs | undefined),
+  ): Promise<T | undefined> => {
     setBusy(true);
     setError(undefined);
     try {
-      return await fn();
+      const result = await fn();
+      const message = typeof done === "function" ? done(result) : done;
+      if (typeof message === "string") toast(message);
+      else if (message) toast(message[0], message[1]);
+      return result;
     } catch (e) {
       setError(e);
       return undefined;

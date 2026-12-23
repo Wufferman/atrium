@@ -68,7 +68,7 @@ const DOT = { info: "info", low: "info", medium: "warn", high: "bad", critical: 
 /** The newest notifications; opening one marks it read. */
 export function NotificationsPeek({ onChanged }: { onChanged: () => void }) {
   const { data, reload } = useLoad(() =>
-    api.get<{ unread: number; notifications: NotificationView[] }>("/api/notifications"),
+    api.quiet<{ unread: number; notifications: NotificationView[] }>("/api/notifications"),
   );
   const read = async (ids?: string[]) => {
     await api.post("/api/notifications/read", ids ? { ids } : {});
@@ -125,7 +125,7 @@ const HEALTH = { ok: ["ok", "Up"], degraded: ["warn", "Degraded"], down: ["bad",
 /** Every system's state now. */
 export function StatusPeek() {
   const { data } = useLoad(() =>
-    api.get<{
+    api.quiet<{
       systems: {
         id: string;
         name: string;
@@ -168,7 +168,10 @@ export function StatusPeek() {
 
 /** What a system asks for and is not approved yet. */
 export function ApprovalPeek({ id }: { id: string }) {
-  const { data, error } = useLoad(() => api.get<{ system: SystemDetail }>(`/api/admin/systems/${id}`), [id]);
+  const { data, error } = useLoad(
+    () => api.quiet<{ system: SystemDetail }>(`/api/admin/systems/${id}`),
+    [id],
+  );
   const s = data?.system;
   const asked = s?.diff.filter((d) => d.added.length || d.changed.length) ?? [];
   return (

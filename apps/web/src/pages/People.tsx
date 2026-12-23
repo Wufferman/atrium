@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { labelText, roleIdOf } from "@atrium/contract";
 import { api } from "../api.js";
 import type { Person, SystemDetail, SystemView } from "../types.js";
-import { ErrorBox, PageHead, SystemIcon, useAction, useLoad } from "../ui.js";
+import { ErrorBox, PageHead, SystemIcon, useAction, useLoad, type ToastArgs } from "../ui.js";
 
 interface SystemRoles {
   id: string;
@@ -44,27 +44,58 @@ export function PeoplePage({ me }: { me: string }) {
 
   const create = (e: FormEvent) => {
     e.preventDefault();
-    void act.run(async () => {
-      const r = await api.post<{ id: string; password: string }>("/api/admin/users", form);
-      setSecret({ who: form.email, password: r.password });
-      setForm({ name: "", email: "", isAdmin: false });
-      setSelected(r.id);
-      await reload();
-    });
+    void act.run(
+      async () => {
+        const r = await api.post<{ id: string; password: string }>("/api/admin/users", form);
+        setSecret({ who: form.email, password: r.password });
+        setForm({ name: "", email: "", isAdmin: false });
+        setSelected(r.id);
+        await reload();
+      },
+      `Added ${form.name || form.email}`,
+    );
   };
-  const post = (path: string, body: unknown = {}, after?: (r: { password?: string }) => void) =>
-    void act.run(async () => {
-      const r = await api.post<{ password?: string }>(path, body);
-      after?.(r);
-      await reload();
-    });
+  const post = (
+    path: string,
+    body: unknown = {},
+    after?: (r: { password?: string }) => void,
+    done?: string | ToastArgs,
+  ): void =>
+    void act.run(
+      async () => {
+        const r = await api.post<{ password?: string }>(path, body);
+        after?.(r);
+        await reload();
+      },
+      () => done,
+    );
   const toggleRole = (p: Person, s: SystemRoles, role: string) => {
     const now = p.roles[s.id] ?? [];
     const roles = now.includes(role) ? now.filter((r) => r !== role) : [...now, role];
-    void act.run(async () => {
-      await api.put(`/api/admin/users/${p.id}/roles/${s.id}`, { roles });
-      await reload();
-    });
+    const put = (to: string[]) => api.put(`/api/admin/users/${p.id}/roles/${s.id}`, { roles: to });
+    void act.run(
+      async () => {
+        await put(roles);
+        await reload();
+      },
+      (): ToastArgs => [
+        `${p.name} in ${s.name}: ${
+          roles.length
+            ? roles.map((r) => s.roles.find((x) => x.id === r)?.label ?? r).join(", ")
+            : "no access"
+        }`,
+        {
+          action: {
+            label: "Undo",
+            run: () =>
+              void act.run(async () => {
+                await put(now);
+                await reload();
+              }),
+          },
+        },
+      ],
+    );
   };
 
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
@@ -188,30 +219,74 @@ export function PeoplePage({ me }: { me: string }) {
             <div className="actions">
               <button
                 onClick={() =>
-                  post(`/api/admin/users/${person.id}/reset-password`, {}, (r) =>
-                    setSecret({ who: person.email, password: r.password! }),
+                  post(
+                    `/api/admin/users/${person.id}/reset-password`,
+                    {},
+                    (r) => setSecret({ who: person.email, password: r.password! }),
+                    `New password for ${person.name}`,
                   )
                 }
               >
                 Reset password
               </button>
               {person.totpEnabled && (
-                <button onClick={() => post(`/api/admin/users/${person.id}/reset-totp`)}>
+                <button
+                  onClick={() =>
+                    post(
+                      `/api/admin/users/${person.id}/reset-totp`,
+                      {},
+                      undefined,
+                      `${person.name} sets up two-step verification again at the next sign-in`,
+                    )
+                  }
+                >
                   Reset two-step verification
                 </button>
               )}
               {person.id !== me && (
                 <button
-                  onClick={() => post(`/api/admin/users/${person.id}/admin`, { isAdmin: !person.isAdmin })}
+                  onClick={() =>
+                    post(`/api/admin/users/${person.id}/admin`, { isAdmin: !person.isAdmin }, undefined, [
+                      `${person.name} is ${person.isAdmin ? "no longer an administrator" : "an administrator"}`,
+                      {
+                        action: {
+                          label: "Undo",
+                          run: () => post(`/api/admin/users/${person.id}/admin`, { isAdmin: person.isAdmin }),
+                        },
+                      },
+                    ])
+                  }
                 >
                   {person.isAdmin ? "Remove administrator" : "Make administrator"}
                 </button>
               )}
               {person.id !== me &&
                 (person.disabled ? (
-                  <button onClick={() => post(`/api/admin/users/${person.id}/enable`)}>Enable</button>
+                  <button
+                    onClick={() =>
+                      post(
+                        `/api/admin/users/${person.id}/enable`,
+                        {},
+                        undefined,
+                        `${person.name} can sign in again`,
+                      )
+                    }
+                  >
+                    Enable
+                  </button>
                 ) : (
-                  <button className="danger" onClick={() => post(`/api/admin/users/${person.id}/disable`)}>
+                  <button
+                    className="danger"
+                    onClick={() =>
+                      post(`/api/admin/users/${person.id}/disable`, {}, undefined, [
+                        `${person.name} is disabled`,
+                        {
+                          detail: "They are signed out and cannot sign in.",
+                          action: { label: "Undo", run: () => post(`/api/admin/users/${person.id}/enable`) },
+                        },
+                      ])
+                    }
+                  >
                     Disable
                   </button>
                 ))}

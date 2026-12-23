@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";
-import { ErrorBox, PageHead, useAction, useLoad, when } from "../ui.js";
+import { ErrorBox, PageHead, useAction, useLoad, when, type ToastArgs } from "../ui.js";
 import {
   DataOut,
   DropZone,
@@ -105,15 +105,21 @@ export function AutomationsPage() {
   );
   const act = useAction();
   const toggle = (a: Automation) =>
-    void act.run(async () => {
-      await api.put(`/api/admin/automations/${a.id}`, {
-        name: a.name,
-        enabled: !a.enabled,
-        trigger: a.trigger,
-        steps: a.steps,
-      });
-      await reload();
-    });
+    void act.run(
+      async () => {
+        await api.put(`/api/admin/automations/${a.id}`, {
+          name: a.name,
+          enabled: !a.enabled,
+          trigger: a.trigger,
+          steps: a.steps,
+        });
+        await reload();
+      },
+      (): ToastArgs => [
+        `${a.name} is ${a.enabled ? "off" : "on"}`,
+        { action: { label: "Undo", run: () => toggle({ ...a, enabled: !a.enabled }) } },
+      ],
+    );
   return (
     <>
       <PageHead
@@ -521,35 +527,45 @@ export function AutomationEditor({ id }: { id: string }) {
   };
   const body = { name: draft.name, enabled: draft.enabled, trigger: draft.trigger, steps: draft.steps };
   const save = () =>
-    act.run(async () => {
-      if (isNew) {
-        const r = await api.post<{ id: string }>("/api/admin/automations", body);
-        navigate(`/admin/automations/${r.id}`);
-      } else {
-        await api.put(`/api/admin/automations/${id}`, body);
-        await reload();
-      }
-    });
+    act.run(
+      async () => {
+        if (isNew) {
+          const r = await api.post<{ id: string }>("/api/admin/automations", body);
+          navigate(`/admin/automations/${r.id}`);
+        } else {
+          await api.put(`/api/admin/automations/${id}`, body);
+          await reload();
+        }
+      },
+      isNew ? "Automation created" : "Automation saved",
+    );
   const test = () =>
-    act.run(async () => {
-      if (!isNew) await api.put(`/api/admin/automations/${id}`, body);
-      const ev =
-        draft.trigger.type === "event"
-          ? { type: draft.trigger.event, source: draft.trigger.source, ...(JSON.parse(sample) as object) }
-          : undefined;
-      const r = await api.post<{ status: string; log: LogEntry[] }>(
-        `/api/admin/automations/${id}/run`,
-        ev ? { event: ev } : {},
-      );
-      setLastTest(r);
-      await reload();
-    });
+    act.run(
+      async () => {
+        if (!isNew) await api.put(`/api/admin/automations/${id}`, body);
+        const ev =
+          draft.trigger.type === "event"
+            ? { type: draft.trigger.event, source: draft.trigger.source, ...(JSON.parse(sample) as object) }
+            : undefined;
+        const r = await api.post<{ status: string; log: LogEntry[] }>(
+          `/api/admin/automations/${id}/run`,
+          ev ? { event: ev } : {},
+        );
+        setLastTest(r);
+        await reload();
+        return r.status;
+      },
+      (status): ToastArgs => [
+        `Run ${status === "ok" ? "finished" : status}`,
+        { kind: status === "ok" ? "ok" : "error", detail: "The log is below." },
+      ],
+    );
   const remove = () =>
     window.confirm(`Delete "${draft.name}"?`) &&
     void act.run(async () => {
       await api.del(`/api/admin/automations/${id}`);
       navigate("/admin/automations");
-    });
+    }, `Deleted "${draft.name}"`);
   const t = draft.trigger;
   // What the editor knows of the data: the last "Run now", else the latest run, else the sample event.
   const known = lastTest?.log ?? data?.runs[0]?.log;

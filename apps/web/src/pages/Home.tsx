@@ -119,6 +119,8 @@ export function AppFrame({
 }) {
   const shell = useShell();
   const [reloads, setReloads] = useState(0);
+  // Which frame has finished loading: a bar runs along its top until then.
+  const [loaded, setLoaded] = useState("");
   const page = system.pages.find((p) => p.path === path) ?? system.pages[0];
   if (!page) return <p className="muted">{system.name} has no pages you can open.</p>;
   const url = page.path === path ? page.url : new URL(path, system.baseUrl).href;
@@ -173,9 +175,13 @@ export function AppFrame({
           </a>
         </div>
       </div>
+      {loaded !== `${url}#${reloads}` && (
+        <div className="frame-loading" role="status" aria-label={`Loading ${system.name}`} />
+      )}
       <iframe
         key={`${url}#${reloads}`}
-        className="system-frame"
+        className={`system-frame${loaded === `${url}#${reloads}` ? " loaded" : ""}`}
+        onLoad={() => setLoaded(`${url}#${reloads}`)}
         src={url}
         title={`${system.name}: ${page.label}`}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"

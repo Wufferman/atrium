@@ -31,20 +31,20 @@ export function McpSection() {
       setFresh((await api.post<{ token: string }>("/api/account/mcp/tokens", { label })).token);
       setLabel("");
       await reload();
-    });
+    }, ["Token created", { detail: "Copy it now: it is shown only once." }]);
   };
   const revoke = (id: string, name: string) =>
     window.confirm(`Revoke "${name}"? AI clients using it stop working at once.`) &&
     void act.run(async () => {
       await api.del(`/api/account/mcp/tokens/${id}`);
       await reload();
-    });
+    }, `Revoked "${name}"`);
   const disconnect = (id: string, name: string) =>
     window.confirm(`Disconnect ${name}? It loses access at once; connect it again from the app to undo.`) &&
     void act.run(async () => {
       await api.del(`/api/account/apps/${id}`);
       await apps.reload();
-    });
+    }, `Disconnected ${name}`);
   const oauth = apps.data?.enabled ?? false;
   const total = data?.systems.reduce((n, s) => n + s.tools.length, 0) ?? 0;
   const command =

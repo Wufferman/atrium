@@ -21,7 +21,7 @@ export function AccountPage({ user, onChange }: { user: User; onChange: () => vo
       setPassword("");
       setDone(true);
       onChange();
-    });
+    }, "Password changed");
   };
   const start = () => void totp.run(async () => setEnrol(await api.post("/api/account/totp/start")));
   const enable = (e: FormEvent) => {
@@ -31,7 +31,7 @@ export function AccountPage({ user, onChange }: { user: User; onChange: () => vo
       setEnrol(undefined);
       setCode("");
       onChange();
-    });
+    }, "Two-step verification is on");
   };
   const disable = (e: FormEvent) => {
     e.preventDefault();
@@ -39,7 +39,7 @@ export function AccountPage({ user, onChange }: { user: User; onChange: () => vo
       await api.post("/api/account/totp/disable", { code });
       setCode("");
       onChange();
-    });
+    }, "Two-step verification is off");
   };
 
   return (

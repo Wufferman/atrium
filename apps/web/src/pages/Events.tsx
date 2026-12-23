@@ -20,7 +20,7 @@ export function EventsPage() {
     void act.run(async () => {
       await api.post(`/api/admin/events/${encodeURIComponent(e.id)}/deliveries/${target}/retry`);
       setVersion((v) => v + 1);
-    });
+    }, `Sent again to ${target}`);
 
   return (
     <>

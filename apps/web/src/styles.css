@@ -2034,23 +2034,300 @@ label:has(> input[type="radio"]) {
   font-size: 11px;
   color: var(--faint);
 }
-.context-toast {
+@media (prefers-reduced-motion: reduce) {
+  .context-menu {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ toasts (toast.tsx) */
+.toasts {
   position: fixed;
-  z-index: 90;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  padding: 8px 14px;
-  border-radius: 8px;
-  background: #0f1422;
+  z-index: 95;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: max-content;
+  max-width: min(400px, calc(100vw - 32px));
+  padding: 10px 8px 10px 12px;
+  border-radius: 10px;
+  background: #151b2c;
+  color: #f1f3f7;
+  font-size: 13.5px;
+  box-shadow: 0 10px 30px rgba(10, 14, 26, 0.28);
+  animation: toast-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.toast.leaving {
+  animation: toast-out 0.18s ease-in forwards;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+.toast-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--ok);
   color: #fff;
-  font-size: 13px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-  animation: hover-in 0.12s ease-out;
+}
+.toast.info .toast-icon {
+  background: var(--accent);
+}
+.toast.error .toast-icon {
+  background: var(--bad);
+}
+.toast-icon svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.6;
+}
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  padding-top: 1px;
+  line-height: 1.4;
+}
+.toast-detail {
+  color: #a9b1c4;
+  font-size: 12.5px;
+}
+.toast-action {
+  flex: none;
+  align-self: center;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #b9c8ff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toast-action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: transparent;
+}
+.toast-close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #8790a6;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.toast-close:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.toast :focus-visible {
+  outline-color: #b9c8ff;
+}
+@media (max-width: 760px) {
+  .toasts {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    align-items: stretch;
+  }
+  .toast {
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* ------------------------------------------------------------------ motion */
+/* The thin bar along the top while Atrium waits for the server. */
+.progress {
+  position: fixed;
+  z-index: 100;
+  top: 0;
+  left: 0;
+  height: 2px;
+  width: 0;
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.progress.busy {
+  opacity: 1;
+  animation: progress-run 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+.progress.done {
+  width: 100%;
+  opacity: 0;
+  transition:
+    width 0.2s ease-out,
+    opacity 0.25s 0.1s;
+}
+@keyframes progress-run {
+  from {
+    width: 0;
+  }
+  to {
+    width: 90%;
+  }
+}
+/* A framed system: a moving bar until its page has loaded, then the page fades in. */
+.frame-loading {
+  height: 2px;
+  margin-bottom: -2px;
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.frame-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: var(--accent);
+  animation: frame-sweep 1.1s ease-in-out infinite;
+}
+@keyframes frame-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+.system-frame {
+  opacity: 0.4;
+  transition: opacity 0.25s ease;
+}
+.system-frame.loaded {
+  opacity: 1;
+}
+/* A new page settles in. */
+.page.enter {
+  animation: page-in 0.2s ease-out;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+/* Content on its way. */
+.skeleton {
+  display: grid;
+  gap: 12px;
+  padding: 8px 0;
+  max-width: 640px;
+}
+.skeleton span {
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eceef2 0%, #f6f7f9 40%, #eceef2 80%) 0 0 / 300% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+.skeleton span:first-child {
+  height: 22px;
+  width: 40%;
+}
+.skeleton span:nth-child(3n) {
+  width: 70%;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+/* A count that changes pops once. */
+.nav-count {
+  animation: pop 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+/* An open system's pages unfold in the sidebar. */
+.nav-system .nav-sub {
+  animation: unfold 0.18s ease-out backwards;
+}
+.nav-system .nav-sub:nth-child(3) {
+  animation-delay: 0.02s;
+}
+.nav-system .nav-sub:nth-child(4) {
+  animation-delay: 0.04s;
+}
+.nav-system .nav-sub:nth-child(n + 5) {
+  animation-delay: 0.06s;
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+/* An expanded row's details open downwards. */
+tr.detail > td > * {
+  animation: unfold 0.18s ease-out;
+}
+/* Buttons give a little as they are pressed. */
+button:active:not(:disabled),
+a.button:active {
+  transform: translateY(1px);
 }
 @media (prefers-reduced-motion: reduce) {
-  .context-menu,
-  .context-toast {
+  .toast,
+  .toast.leaving,
+  .page.enter,
+  .nav-count,
+  .nav-system .nav-sub,
+  tr.detail > td > *,
+  .progress.busy,
+  .frame-loading::after,
+  .skeleton span {
     animation: none;
+  }
+  .toast.leaving {
+    opacity: 0;
+  }
+  .progress.busy {
+    width: 60%;
+  }
+  .system-frame,
+  .progress.done {
+    transition: none;
+  }
+  button:active:not(:disabled),
+  a.button:active {
+    transform: none;
   }
 }
