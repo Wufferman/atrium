@@ -68,10 +68,10 @@ async function main({ code, input, timeoutMs, modules }) {
   const runtime = QuickJS.newRuntime();
   runtime.setMemoryLimit(64 * 1024 * 1024);
   runtime.setMaxStackSize(1024 * 1024);
-  const deadline = Date.now() + timeoutMs;
-  runtime.setInterruptHandler(shouldInterruptAfterDeadline(deadline));
   const vm = runtime.newContext();
-  const fail = (e) => done({ ok: false, error: describe(e) });
+  let deadline = Infinity;
+  // Past the deadline, whatever QuickJS reports (an interrupted job can surface as another error) is a timeout.
+  const fail = (e) => done({ ok: false, error: Date.now() > deadline ? "timeout" : describe(e) });
   vm.unwrapResult(vm.evalCode(PRELUDE, "prelude.js")).dispose();
   const inputHandle = vm.newString(input);
   vm.setProp(vm.global, "__input", inputHandle);
@@ -80,6 +80,8 @@ async function main({ code, input, timeoutMs, modules }) {
     "(async () => { const input = JSON.parse(__input); delete globalThis.__input;" +
     " const result = await (async (input) => {\\n" + code + "\\n})(input);" +
     " return JSON.stringify({ result: result === undefined ? null : result, logs: __logs }); })()";
+  deadline = Date.now() + timeoutMs;
+  runtime.setInterruptHandler(shouldInterruptAfterDeadline(deadline));
   const evaluated = vm.evalCode(source, "code-step.js");
   if (evaluated.error) return fail(vm.dump(evaluated.error));
   const promise = evaluated.value;
