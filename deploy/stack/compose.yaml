@@ -1,0 +1,97 @@
+# Atrium with Fathom and archlens, behind one reverse proxy (Caddy).
+#
+#   ./setup.sh               # writes .env with fresh connect tokens and client secrets (once)
+#   docker compose up -d     # then open http://atrium.localhost:8080
+#
+# Sign in through your own identity provider (Entra ID, Google, Keycloak, …): fill in ATRIUM_SSO_* in .env.
+# To try that with a local one first: docker compose -f compose.yaml -f compose.dex.yaml up -d
+# Real domains with HTTPS: set the *_URL values in .env to https://…, then
+#   docker compose -f compose.yaml -f compose.https.yaml up -d
+# See README.md.
+name: atrium-stack
+
+x-hardened: &hardened
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+
+services:
+  # One address per system. The same names work inside the network (aliases), so Atrium and the systems reach
+  # each other at the addresses people use, and the URLs in .env are the only place they are written.
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["${PROXY_PORT:-8080}:${PROXY_PORT:-8080}"]
+    environment:
+      ATRIUM_URL: ${ATRIUM_URL}
+      FATHOM_URL: ${FATHOM_URL}
+      ARCHLENS_URL: ${ARCHLENS_URL}
+      DEX_URL: ${DEX_URL:-http://dex.atrium.localhost:8080}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks:
+      default:
+        aliases: ["${ATRIUM_HOST}", "${FATHOM_HOST}", "${ARCHLENS_HOST}", "${DEX_HOST:-dex.atrium.localhost}"]
+
+  atrium:
+    <<: *hardened
+    image: ${ATRIUM_IMAGE:-ghcr.io/wufferman/atrium:latest}
+    environment:
+      ATRIUM_PUBLIC_URL: ${ATRIUM_URL:?run ./setup.sh first, or copy .env.example to .env}
+      # Plain http only for *.localhost; leave it at 0 with https URLs.
+      ATRIUM_ALLOW_HTTP: ${ALLOW_HTTP:-0}
+      # The same values Fathom and archlens get below, so they can ask to join without copying tokens around.
+      ATRIUM_CONNECT_TOKENS: fathom=${FATHOM_CONNECT_TOKEN:?run ./setup.sh first},archlens=${ARCHLENS_CONNECT_TOKEN:?run ./setup.sh first}
+      ATRIUM_CLIENT_SECRETS: fathom=${FATHOM_CLIENT_SECRET:?run ./setup.sh first},archlens=${ARCHLENS_CLIENT_SECRET:?run ./setup.sh first}
+      # Sign-in through an external OpenID Connect provider; off while ATRIUM_SSO_ISSUER is empty.
+      ATRIUM_SSO_ISSUER: ${ATRIUM_SSO_ISSUER:-}
+      ATRIUM_SSO_CLIENT_ID: ${ATRIUM_SSO_CLIENT_ID:-}
+      ATRIUM_SSO_CLIENT_SECRET: ${ATRIUM_SSO_CLIENT_SECRET:-}
+      ATRIUM_SSO_NAME: ${ATRIUM_SSO_NAME:-}
+      ATRIUM_SSO_ALLOWED_DOMAINS: ${ATRIUM_SSO_ALLOWED_DOMAINS:-}
+      ATRIUM_SSO_CREATE_USERS: ${ATRIUM_SSO_CREATE_USERS:-false}
+      ATRIUM_SSO_EMAIL_CLAIM: ${ATRIUM_SSO_EMAIL_CLAIM:-}
+      ATRIUM_SSO_TRUST_EMAIL: ${ATRIUM_SSO_TRUST_EMAIL:-false}
+    volumes: ["atrium-data:/data"]
+    depends_on: [proxy]
+
+  fathom:
+    <<: *hardened
+    image: ${FATHOM_IMAGE:-ghcr.io/wufferman/fathom:main}
+    read_only: true
+    tmpfs: ["/tmp"]
+    environment:
+      PUBLIC_URL: ${FATHOM_URL}
+      DB_URL: sqlite:/data/fathom.db
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: "true"
+      SEED_DEMO: ${SEED_DEMO:-false}
+      ATRIUM_URL: ${ATRIUM_URL}
+      ATRIUM_CONNECT_TOKEN: ${FATHOM_CONNECT_TOKEN}
+      ATRIUM_CLIENT_SECRET: ${FATHOM_CLIENT_SECRET}
+    volumes: ["fathom-data:/data"]
+    # Fathom asks to join when it starts, so Atrium must be up by then.
+    depends_on:
+      atrium: { condition: service_healthy }
+
+  archlens:
+    # The all-in-one image runs nginx and the server, and drops to its own users itself.
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    image: ${ARCHLENS_IMAGE:-ghcr.io/wufferman/archlens:latest}
+    environment:
+      PUBLIC_URL: ${ARCHLENS_URL}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      ATRIUM_URL: ${ATRIUM_URL}
+      ATRIUM_CONNECT_TOKEN: ${ARCHLENS_CONNECT_TOKEN}
+      ATRIUM_CLIENT_SECRET: ${ARCHLENS_CLIENT_SECRET}
+    volumes: ["archlens-data:/data"]
+    depends_on:
+      atrium: { condition: service_healthy }
+
+volumes:
+  caddy-data:
+  atrium-data:
+  fathom-data:
+  archlens-data:

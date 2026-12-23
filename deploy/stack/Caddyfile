@@ -1,0 +1,22 @@
+# Each site address is a full URL from .env: http://… on a port serves plain http there, https://… gets a
+# certificate from Let's Encrypt (the host must be reachable from the internet on ports 80 and 443).
+{
+	admin off
+}
+
+{$ATRIUM_URL} {
+	reverse_proxy atrium:4000
+}
+
+{$FATHOM_URL} {
+	reverse_proxy fathom:8080
+}
+
+{$ARCHLENS_URL} {
+	reverse_proxy archlens:8080
+}
+
+# Only answers with compose.dex.yaml (the local identity provider for trying sign-in).
+{$DEX_URL} {
+	reverse_proxy dex:5556
+}

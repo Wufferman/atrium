@@ -1,0 +1,14 @@
+# Real domains: Caddy listens on 80 and 443 and gets certificates. Use with https:// URLs in .env:
+#   docker compose -f compose.yaml -f compose.https.yaml up -d
+services:
+  proxy:
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+  atrium:
+    environment:
+      ATRIUM_ALLOW_HTTP: "0"
+  fathom:
+    environment:
+      COOKIE_SECURE: "true"

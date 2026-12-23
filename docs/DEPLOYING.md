@@ -12,6 +12,16 @@ docker compose up -d
 
 Open `ATRIUM_PUBLIC_URL`. The first visit asks you to create the first administrator.
 
+## Atrium with Fathom and archlens
+
+[`deploy/stack`](../deploy/stack/README.md) runs Atrium, Fathom and archlens behind one reverse proxy: `./setup.sh`,
+then `docker compose up -d`. The systems join by themselves; you approve them. It also shows sign-in through your own
+identity provider (with a local Dex to try it) and real domains with HTTPS.
+
+The images are published to the GitHub Container Registry on every push to `main`
+(`ghcr.io/wufferman/atrium`, `ghcr.io/wufferman/atrium-hello`; `:latest`, `:main`, `:sha-…`, and versions for `v*`
+tags).
+
 ## Try it with an example system (demo profile)
 
 The `.env.example` defaults use `http://atrium.localhost:4000`. Browsers send `*.localhost` to your own machine, and

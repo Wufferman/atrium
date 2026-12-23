@@ -4,8 +4,9 @@ name: atrium
 
 services:
   atrium:
+    # The published image; `docker compose build` builds it from this checkout instead.
+    image: ${ATRIUM_IMAGE:-ghcr.io/wufferman/atrium:latest}
     build: { context: .., target: atrium }
-    image: atrium:local
     restart: unless-stopped
     ports: ["${ATRIUM_PORT:-4000}:4000"]
     environment:
@@ -37,8 +38,8 @@ services:
   # The example system, only with --profile demo.
   hello:
     profiles: ["demo"]
+    image: ${ATRIUM_HELLO_IMAGE:-ghcr.io/wufferman/atrium-hello:latest}
     build: { context: .., target: hello }
-    image: atrium-hello:local
     restart: unless-stopped
     ports: ["4100:4100"]
     environment:

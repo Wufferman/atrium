@@ -1,0 +1,25 @@
+# Dex for trying sign-in locally (compose.dex.yaml). Not for production: the users are fixed below.
+issuer: {{ getenv "DEX_ISSUER" }}
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+enablePasswordDB: true
+staticClients:
+  - id: atrium
+    name: Atrium
+    secret: {{ getenv "DEX_CLIENT_SECRET" }}
+    redirectURIs:
+      - {{ getenv "ATRIUM_URL" }}/api/sso/callback
+# Password "password" for both. Make a hash for another: docker run --rm httpd:2-alpine htpasswd -BnbC 10 x 'secret'
+staticPasswords:
+  - email: admin@example.com
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: admin
+    userID: 08a8684b-db88-4b73-90a9-3cd1661f5466
+  - email: anna@example.com
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: anna
+    userID: 2f6c4c8e-4c39-4a39-8d4b-6a0b1c2d3e4f

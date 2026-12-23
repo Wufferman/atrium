@@ -7,6 +7,11 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `deploy/stack`: Atrium, Fathom and archlens with Docker Compose behind Caddy. `./setup.sh` makes the tokens and
+  secrets; the systems join by themselves. Optional sign-in through your identity provider (`ATRIUM_SSO_*`, or a
+  local Dex to try it) and HTTPS for real domains.
+- Docker images are published to `ghcr.io/<owner>/atrium` and `atrium-hello` (amd64 and arm64) on every push to
+  `main` and for `v*` tags.
 - Arrange your sidebar: folders (inside folders, up to 4 deep) that open and close, drag and drop or Alt + arrow
   keys to move, and systems you hide (right-click → Hide from sidebar, with Undo). Kept per person
   (`GET/PUT /api/me/sidebar`); new systems appear at the end. Collapsed, a folder is one icon listing its systems.
