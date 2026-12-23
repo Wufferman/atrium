@@ -225,11 +225,20 @@ administrator can retry from the Events page. Deliveries may repeat: use the eve
 The signature is a JWT rather than a shared HMAC secret so that systems keep no extra secret: they verify events with
 the same public keys as capability tokens. `atrium check` sends an unsigned event and expects 400, 401 or 403.
 
-## MCP (milestone M7)
+## MCP
 
-A system with an MCP server declares it in `mcp.url`. Atrium connects to it as an MCP client and exposes its tools to
-AI clients as `<id>__<tool>`. The server must require a bearer token; `atrium check` expects 401 to an unauthenticated
-`initialize`.
+A system with an MCP server (Streamable HTTP) declares it in `mcp.url`. Atrium's gateway at `<ATRIUM_URL>/mcp` is one
+MCP server for AI clients with the tools of every active system the person may use, named `<id>__<tool>`, with the
+system's name at the start of each description.
+
+- AI clients authenticate to the gateway with a personal MCP token (`atr_mcp_…`), which each person creates and
+  revokes on their account page. The gateway acts as that person.
+- Atrium calls a system's MCP server with `Authorization: Bearer <token>`: the broker's token with `client_id`
+  `atrium`, `aud` the system, `scope` `mcp`, `cap` `mcp`, and the person's `sub`, `email` and `roles` in the system.
+  The system must check it (`verifyAtriumToken(…, { scope: "mcp" })`) and offer and run tools only as that person may.
+- Atrium initializes a session per system and person, sends `Mcp-Session-Id` when the system gives one, and accepts
+  JSON or event-stream answers. Each `tools/call` is in Atrium's audit log (`mcp.call`).
+- The server must require a bearer token; `atrium check` expects 401 to an unauthenticated `initialize`.
 
 ## Branding a system may follow
 

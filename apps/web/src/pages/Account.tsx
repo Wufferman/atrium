@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "../api.js";
 import type { User } from "../types.js";
 import { ErrorBox, PageHead, useAction } from "../ui.js";
+import { McpSection } from "./Mcp.js";
 
 export function AccountPage({ user, onChange }: { user: User; onChange: () => void }) {
   const [current, setCurrent] = useState("");
@@ -138,6 +139,7 @@ export function AccountPage({ user, onChange }: { user: User; onChange: () => vo
           <ErrorBox error={totp.error} />
         </div>
       </div>
+      <McpSection />
     </>
   );
 }

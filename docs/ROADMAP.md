@@ -14,7 +14,8 @@ was delivered.
 | M6        | Shared services: notify, search, audit timeline, status page                                                                                        | Done    |
 | M6a       | System logos from each system's icon or favicon; a clearer way to give people roles when there are many systems                                     | Done    |
 | M6b       | White label: an organisation's own name, logo, colours and favicon                                                                                  | Done    |
-| M7        | MCP gateway: one MCP server for every system's tools                                                                                                | Planned |
+| M7        | MCP gateway: one MCP server for every system's tools                                                                                                | Done    |
+| M7a       | Automations: flows from events and schedules to notifications, capabilities and MCP tools; a visual editor and code steps                           | Planned |
 | M8        | Docker image, compose with PostgreSQL, demo profile, deployment docs                                                                                | Planned |
 | M9        | Integrate Fathom and archlens by following INTEGRATING.md only                                                                                      | Planned |
 | M10       | Sign-in through an upstream identity provider (Entra ID, Google, Keycloak), moved from M3                                                           | Planned |

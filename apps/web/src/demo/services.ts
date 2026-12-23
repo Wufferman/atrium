@@ -206,3 +206,28 @@ export const systemAudit = [
     outcome: "success",
   },
 ].map((e) => ({ ...e, details: null }));
+
+export const mcpSystems = [
+  {
+    id: "fathom",
+    name: "Fathom",
+    tools: [
+      { name: "fathom__list_risks", description: "List risks, filtered by status, owner or level." },
+      { name: "fathom__get_risk", description: "One risk with its treatments, controls and history." },
+      { name: "fathom__create_task", description: "Create a task, for example to treat a risk." },
+      { name: "fathom__cve_watch", description: "Open CVEs affecting your components, by severity." },
+    ],
+  },
+  {
+    id: "archlens",
+    name: "archlens",
+    tools: [
+      { name: "archlens__search_components", description: "Find components by name, technology or version." },
+      { name: "archlens__dependencies", description: "What a service depends on, and what depends on it." },
+      {
+        name: "archlens__landscape_summary",
+        description: "Services, components and environments in a landscape.",
+      },
+    ],
+  },
+];

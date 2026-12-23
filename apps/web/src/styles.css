@@ -940,3 +940,14 @@ label.button {
 .brand-preview .brand {
   color: var(--sidebar-strong);
 }
+
+.tool-list {
+  display: grid;
+  gap: 6px;
+  padding-left: 46px;
+}
+.secret .small-button {
+  margin-left: 10px;
+  padding: 3px 10px;
+  font-size: 12px;
+}

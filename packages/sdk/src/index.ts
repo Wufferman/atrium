@@ -457,3 +457,4 @@ export async function verifyAtriumEvent<T = unknown>(
   }
   return { ...event, sender: String(payload.sub) };
 }
+export * from "./mcp.js";

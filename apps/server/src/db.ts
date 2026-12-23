@@ -32,6 +32,15 @@ export interface Database {
     outcome: string;
     details: string | null;
   };
+  personal_tokens: {
+    id: string;
+    user_id: string;
+    label: string;
+    token_hash: string;
+    created_at: string;
+    last_used_at: string | null;
+    revoked_at: string | null;
+  };
   settings: {
     key: string;
     value: string;
@@ -373,6 +382,20 @@ const migrations: Record<string, Migration> = {
         .createTable("settings")
         .addColumn("key", "text", (c) => c.primaryKey())
         .addColumn("value", "text", (c) => c.notNull())
+        .execute();
+    },
+  },
+  "006-personal-tokens": {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable("personal_tokens")
+        .addColumn("id", "text", (c) => c.primaryKey())
+        .addColumn("user_id", "text", (c) => c.notNull().references("users.id").onDelete("cascade"))
+        .addColumn("label", "text", (c) => c.notNull())
+        .addColumn("token_hash", "text", (c) => c.notNull().unique())
+        .addColumn("created_at", "text", (c) => c.notNull())
+        .addColumn("last_used_at", "text")
+        .addColumn("revoked_at", "text")
         .execute();
     },
   },

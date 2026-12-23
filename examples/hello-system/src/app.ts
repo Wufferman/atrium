@@ -23,6 +23,7 @@ import {
   confirmResponse,
   registry,
   verifyAtriumToken,
+  mcpServer,
   type AtriumSettings,
   type Manifest,
 } from "@atrium/sdk";
@@ -51,6 +52,7 @@ export function helloManifest(baseUrl: string): Manifest {
     ],
     events: { emits: ["hello.greeted@1"] },
     health: "/api/health",
+    mcp: { url: "/mcp", description: "Greets people by name." },
   });
 }
 
@@ -123,14 +125,24 @@ async function route(
     return;
   }
   const capability = manifest.provides?.find((p) => p.href === url.pathname);
-  if (url.pathname.startsWith("/api/")) {
-    const scope = capability ? (capability.scope ?? registry.get(capability.capability)?.scope) : undefined;
+  if (url.pathname.startsWith("/api/") || url.pathname === "/mcp") {
+    const scope =
+      url.pathname === "/mcp"
+        ? "mcp"
+        : capability
+          ? (capability.scope ?? registry.get(capability.capability)?.scope)
+          : undefined;
     const denied = await unauthorized(req, manifest, options, scope);
     if (denied) {
       res.setHeader("www-authenticate", `Bearer realm="hello"${scope ? `, scope="${scope}"` : ""}`);
       send(res, 401, { error: denied });
       return;
     }
+  }
+  if (req.method === "POST" && url.pathname === "/mcp") {
+    const r = await helloMcp.handle(await readJson(req), { greeted });
+    res.writeHead(r.status, r.headers).end(r.body);
+    return;
   }
   if (get && url.pathname === "/api/greeting") {
     const name = (url.searchParams.get("name") ?? "world").slice(0, 100);
@@ -149,6 +161,30 @@ async function route(
   }
   send(res, 404, { error: "not found" });
 }
+
+/** hello's MCP tools. Atrium's gateway shows them to AI clients as hello__greet. */
+const helloMcp = mcpServer<{ greeted: (name: string) => unknown }>({
+  name: "hello",
+  version: VERSION,
+  tools: [
+    {
+      name: "greet",
+      title: "Greet someone",
+      description: "Returns a friendly greeting for a name.",
+      inputSchema: {
+        type: "object",
+        properties: { name: { type: "string", maxLength: 100 } },
+        required: ["name"],
+      },
+      async call(args, { greeted }) {
+        const name = String(args.name ?? "").slice(0, 100);
+        if (!name) throw new Error("name is required");
+        void greeted(name);
+        return `Hello, ${name}!`;
+      },
+    },
+  ],
+});
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
   let body = "";

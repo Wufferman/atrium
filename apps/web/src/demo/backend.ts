@@ -37,6 +37,7 @@ interface State {
   version: 4;
   people: Person[];
   branding?: Branding;
+  mcpTokens?: { id: string; label: string; createdAt: string }[];
   totpEnabled: boolean;
   signedIn: boolean;
   systems: SystemRow[];
@@ -485,6 +486,34 @@ export async function handle(method: string, path: string, body?: unknown): Prom
     }
     save();
     return ok({ ok: true, disabled });
+  }
+
+  // ---- MCP gateway (AI clients)
+  if (route === "GET /api/account/mcp") {
+    return ok({
+      url: "https://atrium.example.com/mcp",
+      tokens: (state.mcpTokens ?? []).map(({ id, label, createdAt }) => ({
+        id,
+        label,
+        createdAt,
+        lastUsedAt: null,
+      })),
+      systems: services.mcpSystems.filter((s) => shell().some((x) => x.id === s.id)),
+    });
+  }
+  if (route === "POST /api/account/mcp/tokens") {
+    const label = String(b.label ?? "").trim();
+    if (!label) return fail(400, "label must not be empty");
+    const id = `t${Date.now()}`;
+    state.mcpTokens = [{ id, label, createdAt: new Date().toISOString() }, ...(state.mcpTokens ?? [])];
+    save();
+    return ok({ id, token: `atr_mcp_demo${Math.random().toString(36).slice(2, 14)}` });
+  }
+  if (method === "DELETE" && path.startsWith("/api/account/mcp/tokens/")) {
+    const id = path.split("/").pop();
+    state.mcpTokens = (state.mcpTokens ?? []).filter((t) => t.id !== id);
+    save();
+    return ok({ ok: true });
   }
 
   // ---- Branding (kept in the demo's own state)

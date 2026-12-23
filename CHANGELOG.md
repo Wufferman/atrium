@@ -7,6 +7,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- MCP gateway (M7): one MCP server at `/mcp` with every system's tools, acting as the person through a personal
+  MCP token. `@atrium/sdk` has `mcpServer` for systems without an MCP server; hello-system offers `greet`.
+
 - Shared services (M6): notifications from systems (`notify@1`), search across every system a person uses
   (`search@1`), one audit timeline (`audit@1`) and a status page from each system's health endpoint.
 

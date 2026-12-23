@@ -48,4 +48,34 @@ describe("hello-system", () => {
       results: [{ title: "Greeting for Grace", url: "/?name=Grace", type: "greeting" }],
     });
   });
+
+  it("offers its tools over MCP, only with a token", async () => {
+    const rpc = (body: unknown, headers: Record<string, string> = auth) =>
+      fetch(`${hello.url}/mcp`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, {})).status).toBe(401);
+    const init = (await (
+      await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } })
+    ).json()) as any;
+    expect(init.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "hello" } });
+    const list = (await (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json()) as any;
+    expect(list.result.tools.map((t: any) => t.name)).toEqual(["greet"]);
+    const call = (await (
+      await rpc({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "greet", arguments: { name: "Ada" } },
+      })
+    ).json()) as any;
+    expect(call.result.content).toEqual([{ type: "text", text: "Hello, Ada!" }]);
+    const bad = (await (
+      await rpc({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "greet", arguments: {} } })
+    ).json()) as any;
+    expect(bad.result).toMatchObject({ isError: true });
+    expect((await rpc({ jsonrpc: "2.0", method: "notifications/initialized" })).status).toBe(202);
+  });
 });

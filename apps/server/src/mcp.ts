@@ -1,0 +1,430 @@
+/**
+ * The MCP gateway: one MCP server (Streamable HTTP at /mcp) that offers AI clients the tools of every system a person
+ * may use, as `<system id>__<tool>`. Atrium is an MCP client of each system's `mcp.url` and calls it with a 5-minute
+ * token on the person's behalf (scope "mcp"), so each system still decides what that person may do.
+ *
+ * AI clients authenticate with a personal MCP token (atr_mcp_…) that a person creates on their account page.
+ */
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { resolveUrl, type Manifest } from "@atrium/contract";
+import { audit } from "./audit.js";
+import { requireUser } from "./auth.js";
+import { brandingOf } from "./branding.js";
+import type { Db } from "./db.js";
+import type { Registry } from "./registry/service.js";
+import { canUse, effectiveRoles, rolesOf } from "./users.js";
+import { HttpError, newId, now, secret, sha256 } from "./util.js";
+
+type Sign = (t: {
+  caller: string;
+  provider: { id: string; scope: string };
+  capability: string;
+  person?: { id: string; roles: string[]; email: string };
+}) => Promise<string>;
+
+const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const SEPARATOR = "__";
+const CALL_TIMEOUT_MS = 30_000;
+const LIST_TIMEOUT_MS = 8_000;
+const SESSION_TTL_MS = 5 * 60_000;
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+
+interface Person {
+  id: string;
+  email: string;
+  name: string;
+}
+interface Tool {
+  name: string;
+  title?: string;
+  description?: string;
+  inputSchema?: unknown;
+  outputSchema?: unknown;
+  annotations?: unknown;
+}
+type RpcResult = { result?: Record<string, unknown>; error?: { code: number; message: string } };
+
+/** Reads a JSON-RPC answer for `id`, sent as JSON or as a server-sent event stream. */
+async function readAnswer(res: Response, id: number): Promise<RpcResult> {
+  const type = res.headers.get("content-type") ?? "";
+  const text = await res.text();
+  if (text.length > MAX_RESPONSE_BYTES) throw new Error("answered with more than 4 MB");
+  if (type.includes("text/event-stream")) {
+    for (const event of text.split(/\r?\n\r?\n/)) {
+      const data = event
+        .split(/\r?\n/)
+        .filter((l) => l.startsWith("data:"))
+        .map((l) => l.slice(5).trimStart())
+        .join("\n");
+      if (!data) continue;
+      const msg = JSON.parse(data) as RpcResult & { id?: unknown };
+      if (msg.id === id) return msg;
+    }
+    throw new Error("the event stream ended without an answer");
+  }
+  return JSON.parse(text) as RpcResult;
+}
+
+export function registerMcp(
+  app: FastifyInstance,
+  db: Db,
+  registry: Registry,
+  opts: { sign: Sign; fetch?: typeof fetch; publicUrl: string },
+) {
+  const f = opts.fetch ?? fetch;
+  /** One MCP session per system and person, reused for 5 minutes. */
+  const sessions = new Map<string, { id: string | null; protocol: string; at: number }>();
+  let nextId = 1;
+
+  async function post(
+    m: Manifest,
+    token: string,
+    body: unknown,
+    headers: Record<string, string>,
+    timeoutMs: number,
+  ): Promise<Response> {
+    return f(resolveUrl(m.baseUrl, m.mcp!.url), {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...headers,
+      },
+      body: JSON.stringify(body),
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  }
+
+  /** Calls one method on a system's MCP server for a person, opening a session first when needed. */
+  async function call(
+    m: Manifest,
+    person: Person,
+    roles: string[],
+    method: string,
+    params: unknown,
+    timeoutMs: number,
+  ) {
+    const token = await opts.sign({
+      caller: "atrium",
+      provider: { id: m.id, scope: "mcp" },
+      capability: "mcp",
+      person: { id: person.id, email: person.email, roles },
+    });
+    const key = `${m.id}\n${person.id}`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let session = sessions.get(key);
+      if (!session || Date.now() - session.at > SESSION_TTL_MS) {
+        const id = nextId++;
+        const res = await post(
+          m,
+          token,
+          {
+            jsonrpc: "2.0",
+            id,
+            method: "initialize",
+            params: {
+              protocolVersion: PROTOCOL_VERSIONS[0],
+              capabilities: {},
+              clientInfo: { name: "atrium-gateway", version: "1" },
+            },
+          },
+          {},
+          timeoutMs,
+        );
+        if (!res.ok) {
+          await res.body?.cancel();
+          throw new Error(`initialize answered ${res.status}`);
+        }
+        const init = await readAnswer(res, id);
+        if (init.error) throw new Error(`initialize failed: ${init.error.message}`);
+        session = {
+          id: res.headers.get("mcp-session-id"),
+          protocol: String(init.result?.protocolVersion ?? PROTOCOL_VERSIONS[0]),
+          at: Date.now(),
+        };
+        sessions.set(key, session);
+        const sessionHeaders: Record<string, string> = { "mcp-protocol-version": session.protocol };
+        if (session.id) sessionHeaders["mcp-session-id"] = session.id;
+        await (
+          await post(
+            m,
+            token,
+            { jsonrpc: "2.0", method: "notifications/initialized" },
+            sessionHeaders,
+            timeoutMs,
+          )
+        ).body?.cancel();
+      }
+      const headers: Record<string, string> = { "mcp-protocol-version": session.protocol };
+      if (session.id) headers["mcp-session-id"] = session.id;
+      const id = nextId++;
+      const res = await post(m, token, { jsonrpc: "2.0", id, method, params }, headers, timeoutMs);
+      // An expired session: start a new one once.
+      if (res.status === 404 && session.id && attempt === 0) {
+        await res.body?.cancel();
+        sessions.delete(key);
+        continue;
+      }
+      if (!res.ok) {
+        await res.body?.cancel();
+        throw new Error(`${method} answered ${res.status}`);
+      }
+      const answer = await readAnswer(res, id);
+      if (answer.error) throw new Error(answer.error.message);
+      return answer.result ?? {};
+    }
+    throw new Error("the system keeps ending its MCP session");
+  }
+
+  /** The systems with an MCP server this person may use, with their roles there. */
+  async function systemsFor(person: Person) {
+    const assigned = await rolesOf(db, person.id);
+    return (await registry.activeManifests())
+      .filter((m) => m.mcp && canUse(m, assigned[m.id]))
+      .map((m) => ({ m, roles: effectiveRoles(m, assigned[m.id]) }));
+  }
+
+  async function listTools(person: Person) {
+    const systems = await systemsFor(person);
+    return Promise.all(
+      systems.map(async ({ m, roles }) => {
+        try {
+          const r = await call(m, person, roles, "tools/list", {}, LIST_TIMEOUT_MS);
+          const tools = (Array.isArray(r.tools) ? (r.tools as Tool[]) : []).filter(
+            (t) => typeof t?.name === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(t.name),
+          );
+          return { system: m, tools };
+        } catch (err) {
+          return { system: m, tools: [] as Tool[], error: (err as Error).message };
+        }
+      }),
+    );
+  }
+
+  /** The person behind a personal MCP token. */
+  async function personOf(req: FastifyRequest): Promise<Person | null> {
+    const header = req.headers.authorization ?? "";
+    if (!header.startsWith("Bearer atr_mcp_")) return null;
+    const row = await db
+      .selectFrom("personal_tokens as t")
+      .innerJoin("users as u", "u.id", "t.user_id")
+      .select(["t.id as tokenId", "u.id", "u.email", "u.name", "u.disabled_at"])
+      .where("t.token_hash", "=", sha256(header.slice(7)))
+      .where("t.revoked_at", "is", null)
+      .executeTakeFirst();
+    if (!row || row.disabled_at) return null;
+    await db
+      .updateTable("personal_tokens")
+      .set({ last_used_at: now() })
+      .where("id", "=", row.tokenId)
+      .execute();
+    return { id: row.id, email: row.email, name: row.name };
+  }
+
+  const unauthorized = (reply: FastifyReply) =>
+    reply
+      .code(401)
+      .header(
+        "www-authenticate",
+        `Bearer realm="atrium", resource_metadata="${opts.publicUrl}/.well-known/oauth-protected-resource"`,
+      )
+      .send({
+        error:
+          "Send a personal MCP token as Authorization: Bearer atr_mcp_…. Create one on your account page.",
+      });
+
+  // Where an MCP client learns how to authenticate (RFC 9728). Atrium takes personal tokens, not OAuth, for now.
+  app.get("/.well-known/oauth-protected-resource", async () => ({
+    resource: `${opts.publicUrl}/mcp`,
+    bearer_methods_supported: ["header"],
+    resource_documentation: `${opts.publicUrl}/account`,
+  }));
+
+  app.get("/mcp", async (_req, reply) =>
+    reply
+      .code(405)
+      .header("allow", "POST")
+      .send({ error: "This MCP server answers POST requests only (no event stream)." }),
+  );
+  app.delete("/mcp", async (_req, reply) =>
+    reply.code(405).header("allow", "POST").send({ error: "No sessions to end." }),
+  );
+
+  app.post("/mcp", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const person = await personOf(req);
+    if (!person) return unauthorized(reply);
+    const m = req.body as {
+      jsonrpc?: string;
+      id?: string | number | null;
+      method?: unknown;
+      params?: Record<string, unknown>;
+    };
+    const answer = (result: unknown) => ({ jsonrpc: "2.0", id: m.id, result });
+    const fail = (code: number, message: string) => ({
+      jsonrpc: "2.0",
+      id: m?.id ?? null,
+      error: { code, message },
+    });
+    if (!m || typeof m !== "object" || Array.isArray(m) || typeof m.method !== "string") {
+      return reply.code(400).send(fail(-32600, "Expected one JSON-RPC request."));
+    }
+    if (m.id === undefined) return reply.code(202).send();
+
+    switch (m.method) {
+      case "initialize": {
+        const asked = String(m.params?.protocolVersion ?? "");
+        const b = await brandingOf(db);
+        return answer({
+          protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: b.name, version: "1" },
+          instructions: `Tools from every system ${person.name} uses in ${b.name}. Each tool is named <system>${SEPARATOR}<tool>; its description starts with the system's name. Each system decides what this person may do.`,
+        });
+      }
+      case "ping":
+        return answer({});
+      case "tools/list": {
+        const groups = await listTools(person);
+        return answer({
+          tools: groups.flatMap(({ system, tools }) =>
+            tools.map((t) => ({
+              ...t,
+              name: `${system.id}${SEPARATOR}${t.name}`,
+              title: t.title ? `${system.name}: ${t.title}` : undefined,
+              description: `[${system.name}] ${t.description ?? ""}`.trim(),
+            })),
+          ),
+        });
+      }
+      case "tools/call": {
+        const name = String(m.params?.name ?? "");
+        const at = name.indexOf(SEPARATOR);
+        const systemId = at > 0 ? name.slice(0, at) : "";
+        const tool = name.slice(at + SEPARATOR.length);
+        const target = (await systemsFor(person)).find((s) => s.m.id === systemId);
+        if (!target || !tool)
+          return answer({
+            content: [{ type: "text", text: `There is no tool "${name}" for you.` }],
+            isError: true,
+          });
+        const started = Date.now();
+        try {
+          const result = await call(
+            target.m,
+            person,
+            target.roles,
+            "tools/call",
+            { name: tool, arguments: m.params?.arguments ?? {} },
+            CALL_TIMEOUT_MS,
+          );
+          await audit(db, {
+            actor: person.email,
+            action: "mcp.call",
+            target: systemId,
+            outcome: result.isError ? "failure" : "success",
+            details: { tool, ms: Date.now() - started },
+          });
+          return answer(result);
+        } catch (err) {
+          await audit(db, {
+            actor: person.email,
+            action: "mcp.call",
+            target: systemId,
+            outcome: "failure",
+            details: { tool, error: (err as Error).message },
+          });
+          return answer({
+            content: [
+              { type: "text", text: `${target.m.name} could not run ${tool}: ${(err as Error).message}` },
+            ],
+            isError: true,
+          });
+        }
+      }
+      default:
+        return fail(-32601, `Method not found: ${m.method}`);
+    }
+  });
+
+  // ---- For people: their MCP tokens, and the tools they get.
+  app.get("/api/account/mcp", { preHandler: requireUser }, async (req) => {
+    const u = req.user!;
+    const tokens = await db
+      .selectFrom("personal_tokens")
+      .select(["id", "label", "created_at", "last_used_at"])
+      .where("user_id", "=", u.id)
+      .where("revoked_at", "is", null)
+      .orderBy("created_at", "desc")
+      .execute();
+    const groups = await listTools({ id: u.id, email: u.email, name: u.name });
+    return {
+      url: `${opts.publicUrl}/mcp`,
+      tokens: tokens.map((t) => ({
+        id: t.id,
+        label: t.label,
+        createdAt: t.created_at,
+        lastUsedAt: t.last_used_at,
+      })),
+      systems: groups.map((g) => ({
+        id: g.system.id,
+        name: g.system.name,
+        error: g.error,
+        tools: g.tools.map((t) => ({
+          name: `${g.system.id}${SEPARATOR}${t.name}`,
+          title: t.title,
+          description: t.description,
+        })),
+      })),
+    };
+  });
+
+  app.post("/api/account/mcp/tokens", { preHandler: requireUser }, async (req) => {
+    const { label } = z
+      .object({ label: z.string().trim().min(1, "label must not be empty").max(60) })
+      .parse(req.body);
+    const count = await db
+      .selectFrom("personal_tokens")
+      .select((eb) => eb.fn.countAll<number>().as("n"))
+      .where("user_id", "=", req.user!.id)
+      .where("revoked_at", "is", null)
+      .executeTakeFirstOrThrow();
+    if (Number(count.n) >= 20)
+      throw new HttpError(400, "You have 20 MCP tokens; revoke one you no longer use first.");
+    const token = `atr_mcp_${secret(32)}`;
+    const id = newId();
+    await db
+      .insertInto("personal_tokens")
+      .values({
+        id,
+        user_id: req.user!.id,
+        label,
+        token_hash: sha256(token),
+        created_at: now(),
+        last_used_at: null,
+        revoked_at: null,
+      })
+      .execute();
+    await audit(db, { actor: req.user!.email, action: "mcp-token.create", details: { label } });
+    return { id, token };
+  });
+
+  app.delete<{ Params: { id: string } }>(
+    "/api/account/mcp/tokens/:id",
+    { preHandler: requireUser },
+    async (req) => {
+      const r = await db
+        .updateTable("personal_tokens")
+        .set({ revoked_at: now() })
+        .where("id", "=", req.params.id)
+        .where("user_id", "=", req.user!.id)
+        .where("revoked_at", "is", null)
+        .executeTakeFirst();
+      if (!Number(r.numUpdatedRows)) throw new HttpError(404, "There is no such MCP token of yours.");
+      await audit(db, { actor: req.user!.email, action: "mcp-token.revoke" });
+      return { ok: true };
+    },
+  );
+}

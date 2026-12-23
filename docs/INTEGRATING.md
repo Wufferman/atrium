@@ -193,9 +193,32 @@ Answer 2xx once handled; Atrium retries anything else for about 15 hours. Delive
 
 ### 8. MCP server (M7)
 
-If the system has an MCP server, declare it as `"mcp": { "url": "/mcp" }`. It must require a bearer token. Keep tool
-names, input schemas and annotations (`readOnlyHint`, `destructiveHint`) accurate: Atrium shows them to every AI
-client as `<id>__<tool>`.
+If the system has an MCP server (Streamable HTTP), declare it as `"mcp": { "url": "/mcp" }`. Atrium's gateway calls
+it on behalf of a person with a 5-minute token of scope `mcp`; verify it and use the person's roles, exactly as for a
+capability. Keep tool names, input schemas and annotations (`readOnlyHint`, `destructiveHint`) accurate: Atrium shows
+them to every AI client as `<id>__<tool>`. Without an MCP server yet, `@atrium/sdk` has a small one:
+
+```ts
+import { mcpServer, verifyAtriumToken } from "@atrium/sdk";
+
+const mcp = mcpServer<{ email: string; roles: string[] }>({
+  name: "my-system",
+  version: "1.0.0",
+  tools: [
+    {
+      name: "list_risks",
+      description: "List open risks.",
+      inputSchema: { type: "object", properties: { owner: { type: "string" } } },
+      call: async (args, who) => JSON.stringify(await risksVisibleTo(who, args)),
+    },
+  ],
+});
+
+// POST /mcp
+const t = await verifyAtriumToken(settings, bearerToken, { systemId: "my-system", scope: "mcp" });
+const r = await mcp.handle(jsonBody, { email: t.person!.email, roles: t.person!.roles });
+reply.status(r.status).headers(r.headers).send(r.body);
+```
 
 ### 9. Check
 

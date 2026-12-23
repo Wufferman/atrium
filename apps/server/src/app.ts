@@ -20,6 +20,7 @@ import { registerEvents } from "./events.js";
 import { registerServices } from "./services.js";
 import { registerLogos } from "./logos.js";
 import { registerBranding } from "./branding.js";
+import { registerMcp } from "./mcp.js";
 import { HttpError } from "./util.js";
 
 export interface AppOptions {
@@ -107,6 +108,11 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   });
   registerLogos(app, registry, fetch);
   registerBranding(app, db);
+  registerMcp(app, db, registry, {
+    sign: broker.sign,
+    fetch,
+    publicUrl: config.publicUrl.href.replace(/\/$/, ""),
+  });
   const services = registerServices(app, db, registry, {
     sign: broker.sign,
     providersOf: broker.providersOf,
