@@ -15,6 +15,15 @@ it asks for. Adding a system never changes Atrium. See [ADR-002](docs/adr/002-se
 It is published from `main` by `.github/workflows/pages.yml` once Pages is set to "GitHub Actions" in the repository
 settings.
 
+## Running it
+
+```bash
+cd deploy && cp .env.example .env && docker compose up -d
+```
+
+Atrium with PostgreSQL on http://atrium.localhost:4000. See [docs/DEPLOYING.md](docs/DEPLOYING.md) for production,
+settings and the demo profile with an example system.
+
 ## For system developers
 
 - [Integrating a system](docs/INTEGRATING.md): the guide, a prompt for an AI agent, and a snippet for the system's

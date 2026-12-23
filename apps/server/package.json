@@ -9,7 +9,9 @@
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "node scripts/build.mjs",
+    "start:prod": "node dist/main.js"
   },
   "dependencies": {
     "@atrium/contract": "workspace:^",
@@ -24,6 +26,7 @@
     "jose": "^6.3.1",
     "kysely": "^0.29.0",
     "oidc-provider": "^9.16.3",
+    "pg": "^8.23.1",
     "quickjs-emscripten-core": "0.32.0",
     "zod": "^4.1.0"
   },
@@ -32,6 +35,8 @@
     "@atrium/sdk": "workspace:^",
     "@types/better-sqlite3": "^7.6.0",
     "@types/oidc-provider": "^9.16.1",
+    "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vitest": "^4.0.0"

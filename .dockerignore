@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/dist-demo
+data
+.git
+.github
+**/*.log
+.env*
+coverage

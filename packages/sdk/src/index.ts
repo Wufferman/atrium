@@ -5,6 +5,7 @@ import {
   connectTokenHash,
   normalizeAtriumUrl,
   expandHref,
+  isLocalUrl,
   manifestUrlFor,
   validateManifest,
   WELL_KNOWN_PATH,
@@ -138,8 +139,9 @@ export function atriumSettings(env: Record<string, string | undefined> = process
   } catch {
     throw new Error(`ATRIUM_URL is not a URL: ${raw}`);
   }
-  if (url.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-    throw new Error("ATRIUM_URL must use https (http is accepted only for localhost)");
+  // The same rule as manifests: plain http only on this machine (localhost, *.localhost, loopback addresses).
+  if (url.protocol !== "https:" && !isLocalUrl(url.href)) {
+    throw new Error("ATRIUM_URL must use https (http is accepted only for localhost and *.localhost)");
   }
   return {
     enabled: true,

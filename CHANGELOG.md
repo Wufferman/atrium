@@ -7,6 +7,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Docker image, PostgreSQL support (`ATRIUM_DATABASE=postgres://…`), Docker Compose with a demo profile, and
+  docs/DEPLOYING.md (M8).
+
 - Claude Desktop extension (`.mcpb`) for the MCP gateway, and per-client setup on the Account page
   (docs/MCP-CLIENTS.md). Automations' code steps run in QuickJS (WebAssembly) in a locked-down process, and the
   editor lets you drag data from earlier steps into fields, with previews.

@@ -44,6 +44,7 @@ function nextAfterLogin(): string | null {
 export function App() {
   const [session, setSession] = useState<Session>();
   const [systems, setSystems] = useState<ShellSystem[]>([]);
+  const [shellLoaded, setShellLoaded] = useState(false);
   const [waiting, setWaiting] = useState(0);
   const [unread, setUnread] = useState(0);
   /** Systems opened in this visit, with the page they were opened at. They stay loaded, like tabs. */
@@ -73,6 +74,7 @@ export function App() {
   const loadShell = useCallback(async () => {
     const r = await api.get<{ systems: ShellSystem[] }>("/api/shell").catch(() => ({ systems: [] }));
     setSystems(r.systems);
+    setShellLoaded(true);
   }, []);
   const loadCounts = useCallback(async () => {
     const r = await api.get<{ systems: SystemView[] }>("/api/admin/systems").catch(() => ({ systems: [] }));
@@ -123,7 +125,18 @@ export function App() {
   else if (appMatch) {
     framed = !!appSystem;
     // The system itself is rendered below, kept loaded while the person visits other pages.
-    page = appSystem ? null : <p className="muted">Loading…</p>;
+    page = appSystem ? null : !shellLoaded ? (
+      <p className="muted">Loading…</p>
+    ) : (
+      <div className="panel">
+        <h2>This system is not open to you</h2>
+        <p className="muted">
+          Either there is no system "{appMatch[1]}", it is not active yet, or you have no role in it. An
+          administrator can give you a role under People{user.isAdmin ? " (you are one)" : ""}.
+        </p>
+        <Link to="/">Back to Home</Link>
+      </div>
+    );
   } else if (path === "/account") page = <AccountPage user={user} onChange={loadSession} />;
   else if (user.isAdmin && path === "/admin/systems") page = <SystemsPage onChange={loadCounts} />;
   else if (user.isAdmin && (params = match("/admin/systems/:id", path)))

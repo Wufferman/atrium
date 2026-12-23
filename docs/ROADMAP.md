@@ -16,7 +16,7 @@ was delivered.
 | M6b       | White label: an organisation's own name, logo, colours and favicon                                                                                  | Done    |
 | M7        | MCP gateway: one MCP server for every system's tools                                                                                                | Done    |
 | M7a       | Automations: flows from events and schedules to notifications, capabilities and MCP tools; a visual editor and code steps                           | Done    |
-| M8        | Docker image, compose with PostgreSQL, demo profile, deployment docs                                                                                | Planned |
+| M8        | Docker image, compose with PostgreSQL, demo profile, deployment docs                                                                                | Done    |
 | M9        | Integrate Fathom and archlens by following INTEGRATING.md only                                                                                      | Planned |
 | M10       | Sign-in through an upstream identity provider (Entra ID, Google, Keycloak), moved from M3; OAuth sign-in for MCP clients (ChatGPT, web connectors)  | Planned |
 | M11       | UI analysis and optimization, in regards to speed and usability; a collapsible sidebar that shrinks to icons                                        | Planned |

@@ -1,0 +1,55 @@
+# Atrium with PostgreSQL. Start:  docker compose up -d   (from this folder, after copying .env.example to .env)
+# With an example system to try it: docker compose --profile demo up -d   (see docs/DEPLOYING.md)
+name: atrium
+
+services:
+  atrium:
+    build: { context: .., target: atrium }
+    image: atrium:local
+    restart: unless-stopped
+    ports: ["${ATRIUM_PORT:-4000}:4000"]
+    environment:
+      ATRIUM_PUBLIC_URL: ${ATRIUM_PUBLIC_URL:?set ATRIUM_PUBLIC_URL in .env, such as https://atrium.example.com}
+      ATRIUM_DATABASE: postgres://atrium:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/atrium
+      ATRIUM_ALLOW_HTTP: ${ATRIUM_ALLOW_HTTP:-0}
+    volumes: ["atrium-data:/data"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks:
+      default:
+        # Lets the demo use one address, http://atrium.localhost:4000, from both the browser and the containers.
+        aliases: ["atrium.localhost"]
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: atrium
+      POSTGRES_DB: atrium
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atrium -d atrium"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # The example system, only with --profile demo.
+  hello:
+    profiles: ["demo"]
+    build: { context: .., target: hello }
+    image: atrium-hello:local
+    restart: unless-stopped
+    ports: ["4100:4100"]
+    environment:
+      PUBLIC_URL: http://hello.localhost:4100
+      ATRIUM_URL: ${ATRIUM_PUBLIC_URL}
+      ATRIUM_CONNECT_TOKEN: ${HELLO_CONNECT_TOKEN:-}
+      ATRIUM_ALLOW_HTTP: "1"
+    networks:
+      default:
+        aliases: ["hello.localhost"]
+
+volumes:
+  atrium-data:
+  postgres-data:

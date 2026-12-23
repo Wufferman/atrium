@@ -1,7 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import SQLite from "better-sqlite3";
-import { Kysely, SqliteDialect, sql, type Generated } from "kysely";
+import { Kysely, PostgresDialect, SqliteDialect, sql, type Generated } from "kysely";
+import pg from "pg";
+
+// PostgreSQL's bigint (counts, millisecond times) arrives as a string by default; these all fit in a JS number.
+pg.types.setTypeParser(20, (v) => Number(v));
 import { Migrator, type Migration } from "kysely/migration";
 
 export type SystemStatus = "pending" | "active" | "disabled";
@@ -186,7 +190,8 @@ export interface Database {
 
 export type Db = Kysely<Database>;
 
-const migrations: Record<string, Migration> = {
+/** The schema, step by step. Written with Kysely's builder so it runs on SQLite and PostgreSQL alike. */
+const migrationsFor = (postgres: boolean): Record<string, Migration> => ({
   "001-initial": {
     async up(db: Kysely<unknown>) {
       await db.schema
@@ -237,7 +242,9 @@ const migrations: Record<string, Migration> = {
         .execute();
       await db.schema
         .createTable("audit_events")
-        .addColumn("id", "integer", (c) => c.primaryKey().autoIncrement())
+        .addColumn("id", postgres ? "serial" : "integer", (c) =>
+          postgres ? c.primaryKey() : c.primaryKey().autoIncrement(),
+        )
         .addColumn("at", "text", (c) => c.notNull())
         .addColumn("actor", "text", (c) => c.notNull())
         .addColumn("action", "text", (c) => c.notNull())
@@ -287,7 +294,8 @@ const migrations: Record<string, Migration> = {
         .addColumn("id", "text", (c) => c.notNull())
         .addColumn("kind", "text", (c) => c.notNull())
         .addColumn("payload", "text", (c) => c.notNull())
-        .addColumn("expires_at", "integer")
+        // Milliseconds since 1970: more than PostgreSQL's 32-bit integer holds.
+        .addColumn("expires_at", postgres ? "bigint" : "integer")
         .addColumn("uid", "text")
         .addColumn("grant_id", "text")
         .addColumn("user_code", "text")
@@ -450,15 +458,44 @@ const migrations: Record<string, Migration> = {
         .execute();
     },
   },
-};
+});
 
-export async function openDatabase(file: string): Promise<Db> {
-  if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
-  const sqlite = new SQLite(file);
-  sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
-  const db = new Kysely<Database>({ dialect: new SqliteDialect({ database: sqlite }) });
-  const migrator = new Migrator({ db, provider: { getMigrations: async () => migrations } });
+export const isPostgres = (target: string) => /^postgres(ql)?:\/\//.test(target);
+
+/**
+ * Opens the database and brings its schema up to date. `target` is a SQLite file, ":memory:", or a PostgreSQL URL
+ * (postgres://user:password@host:5432/atrium).
+ */
+export async function openDatabase(target: string): Promise<Db> {
+  // Tests run on SQLite in memory, or each on a fresh PostgreSQL schema when ATRIUM_TEST_POSTGRES is set.
+  const testPg = target === ":memory:" ? process.env.ATRIUM_TEST_POSTGRES : undefined;
+  let db: Kysely<Database>;
+  let schema: string | undefined;
+  if (isPostgres(target) || testPg) {
+    let options: string | undefined;
+    if (testPg) {
+      schema = `t_${Math.random().toString(36).slice(2, 10)}`;
+      const admin = new pg.Client({ connectionString: testPg });
+      await admin.connect();
+      await admin.query(`create schema ${schema}`);
+      await admin.end();
+      options = `-c search_path=${schema}`;
+    }
+    const pool = new pg.Pool({ connectionString: testPg ?? target, max: 10, options });
+    db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+  } else {
+    if (target !== ":memory:") mkdirSync(dirname(target), { recursive: true });
+    const sqlite = new SQLite(target);
+    sqlite.pragma("journal_mode = WAL");
+    sqlite.pragma("foreign_keys = ON");
+    db = new Kysely<Database>({ dialect: new SqliteDialect({ database: sqlite }) });
+  }
+  const migrator = new Migrator({
+    db,
+    // Kysely looks for its own tables in every schema; name ours so parallel test schemas do not mix.
+    ...(schema ? { migrationTableSchema: schema } : {}),
+    provider: { getMigrations: async () => migrationsFor(isPostgres(target) || !!testPg) },
+  });
   const { error } = await migrator.migrateToLatest();
   if (error) throw error;
   await sql`select 1`.execute(db);
