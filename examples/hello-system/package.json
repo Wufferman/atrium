@@ -1,0 +1,24 @@
+{
+  "name": "@atrium/example-hello-system",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The smallest complete Atrium system: one page, one own capability, search, health and an event. A template to copy.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/app.ts"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@atrium/sdk": "workspace:^"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}

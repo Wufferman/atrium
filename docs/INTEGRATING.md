@@ -1,0 +1,190 @@
+# Integrating a system with Atrium
+
+This is the one document a developer, or an AI agent, needs to connect a system to Atrium. The exact rules are in
+[CONTRACT.md](CONTRACT.md); this guide is the order to do things in.
+
+**The rule that keeps it simple:** the system describes itself and Atrium reads the description. You never change
+Atrium to add a system. If you find you need to, the contract is missing something: open an issue in the Atrium
+repository instead.
+
+**Everything is opt-in.** With `ATRIUM_URL` unset, the system must behave exactly as it did before.
+
+## What is available now
+
+Atrium is being built in milestones ([ROADMAP.md](ROADMAP.md)). Steps marked with a milestone can be prepared now,
+but Atrium uses them only from that milestone.
+
+| Step                        | Needed for                                    | Available                 |
+| --------------------------- | --------------------------------------------- | ------------------------- |
+| 1. Manifest                 | Being registered at all                       | now                       |
+| 2. Health                   | The status page                               | now                       |
+| 3. Pages and framing        | Pages inside the shell                        | now (shell in M3)         |
+| 4. Capabilities you provide | Other systems and Atrium using yours          | now (Atrium tokens in M4) |
+| 5. Capabilities you use     | Using other systems                           | M4                        |
+| 6. Sign-in through Atrium   | Single sign-on and roles                      | M3                        |
+| 7. Events                   | Reacting to other systems                     | M5                        |
+| 8. MCP server               | AI clients reaching your tools through Atrium | M7                        |
+| 9. Check                    | Proof that it works                           | now                       |
+
+## Checklist
+
+### 1. Serve a manifest
+
+Serve JSON at `<baseUrl>/.well-known/atrium.json`. In TypeScript, build it with `defineManifest` so a mistake fails
+at start-up:
+
+```ts
+import { atriumSettings, defineManifest, manifestPath, manifestResponse } from "@atrium/sdk";
+
+const atrium = atriumSettings(); // reads ATRIUM_URL; enabled is false when it is unset
+
+const manifest = defineManifest({
+  atrium: 1,
+  id: "archlens", // never changes: it prefixes your names
+  name: "archlens",
+  version: process.env.APP_VERSION ?? "dev",
+  baseUrl: process.env.PUBLIC_URL!, // the URL users reach the system at
+  roles: ["admin", "architect", "viewer"],
+  ui: { nav: [{ label: "Architecture", path: "/" }] },
+  provides: [{ capability: "inventory.sbom@1", href: "/api/sbom" }],
+  health: "/api/health",
+});
+
+// In your router, only when atrium.enabled:
+app.get(manifestPath, (_req, reply) => {
+  const r = manifestResponse(manifest);
+  reply.code(r.status).headers(r.headers).send(r.body);
+});
+```
+
+Other languages: serve the same JSON by hand and validate it against
+[`manifest-1.schema.json`](../packages/contract/schema/manifest-1.schema.json); `atrium check` applies the remaining
+rules.
+
+Choose names with care:
+
+- `id` is permanent. Use the product's short name in lower case.
+- For what you provide, use a [registry capability](CONTRACT.md#capabilities) when one fits. Otherwise name it
+  `<id>.<what>@1`.
+- Events you emit are always `<id>.<what>@1`.
+
+### 2. Answer a health endpoint
+
+`GET <health>` answers 2xx without a token while the system is up. Best is a `health@1` body:
+
+```json
+{ "status": "ok", "version": "1.4.0" }
+```
+
+### 3. Let Atrium show your pages
+
+List the pages that belong in Atrium's navigation under `ui.nav`. Then, when Atrium is configured, allow its origin
+and nobody else to frame them:
+
+```ts
+import { frameAncestors } from "@atrium/sdk";
+// "'self' https://atrium.example.com" when ATRIUM_URL is set, "'self'" otherwise
+headers["content-security-policy"] = `default-src 'self'; frame-ancestors ${frameAncestors(atrium)}`;
+```
+
+Keep any existing `X-Frame-Options: DENY` only if you also send `frame-ancestors` (browsers then ignore
+`X-Frame-Options`). If your pages cannot be framed, set `ui.embed` to `"link"`; they will open in a new tab.
+
+### 4. Provide capabilities
+
+Each entry in `provides` is an endpoint that answers as the registry describes:
+
+- Path placeholders such as `/api/landscapes/{scope}/sbom` must be parameters of the capability. Any other parameter
+  arrives as a query parameter.
+- It answers 401 without a valid bearer token. Until M4 use your existing API tokens; from M4 also accept tokens
+  issued by Atrium (`@atrium/sdk` will verify them).
+- The response follows the registry's JSON Schema. `atrium check --token <token>` validates it.
+
+### 5. Use capabilities (M4)
+
+List what you use under `requires`, always as optional. From M4 you ask Atrium who provides a capability and get a
+token for it, instead of configuring another system's URL and API key. The system must keep working when nobody
+provides it.
+
+### 6. Sign in through Atrium (M3)
+
+Atrium is an OpenID Connect provider. Systems that already support OIDC sign-in only need configuration: point the
+issuer at Atrium, and declare the callback paths in `auth.oidc.redirectUris` so Atrium can register the client
+automatically. Keep your own sign-in as a fallback for administrators.
+
+### 7. Events (M5)
+
+List what you send under `events.emits` and what you want under `events.subscribes`. Your event endpoint (default
+`/api/atrium/events`) must verify Atrium's signature before acting, and answer 401 to an unsigned event.
+
+### 8. MCP server (M7)
+
+If the system has an MCP server, declare it as `"mcp": { "url": "/mcp" }`. It must require a bearer token. Keep tool
+names, input schemas and annotations (`readOnlyHint`, `destructiveHint`) accurate: Atrium shows them to every AI
+client as `<id>__<tool>`.
+
+### 9. Check
+
+Run the conformance check against the running system, the way Atrium will see it:
+
+```bash
+npx @atrium/cli check https://archlens.example.com --atrium-origin https://atrium.example.com --token "$API_TOKEN"
+```
+
+It exits 0 when nothing failed, prints what to fix otherwise, and `--json` gives a report for CI. Paste its output
+into the pull request that adds the integration.
+
+## Prompt for an AI agent
+
+Give this to an agent working in a system's repository:
+
+```markdown
+Integrate this repository with Atrium, the parent application (https://github.com/wufferman/atrium).
+
+1. Read docs/INTEGRATING.md and docs/CONTRACT.md in the Atrium repository, and the capability registry in
+   packages/contract/capabilities. They are the contract; do not guess it, and do not change Atrium.
+2. Write a short plan before coding: which pages go in the shell, which capabilities this system provides (reuse
+   registry names before inventing "<id>.<what>@1"), which it uses (always optional), which events it emits and
+   subscribes to, which roles it defines, and whether it has an MCP server.
+3. Implement with @atrium/sdk: the manifest at /.well-known/atrium.json, health, frame-ancestors for the Atrium
+   origin only, protected capability endpoints, and the later steps the guide marks as available.
+4. Everything stays off unless ATRIUM_URL is set. With it unset the system must behave exactly as before; prove it
+   with the existing test suite.
+5. Add tests, document the new settings in this repository's deployment docs, and run
+   `npx @atrium/cli check <local URL>` until it passes. Paste its output in the PR.
+```
+
+## Keeping it correct: a snippet for AGENTS.md or CLAUDE.md
+
+Paste this into the integrated system's agent instructions, so every later change keeps the integration correct:
+
+```markdown
+## Atrium integration
+
+This system integrates with Atrium (https://github.com/wufferman/atrium) through the contract in its
+docs/CONTRACT.md.
+
+- When you add or rename a page, capability, event or role, update the manifest (/.well-known/atrium.json) in the
+  same change.
+- Calls to other systems go through a capability lookup (@atrium/sdk), never a hard-coded URL, and must work when
+  the capability is absent.
+- A breaking change to a capability's response needs a new major version ("@2"); keep serving "@1" until its
+  consumers have moved.
+- Keep MCP tool names, input schemas and annotations (readOnlyHint, destructiveHint) accurate: Atrium shows them to
+  every AI client as <id>__<tool>.
+- Everything Atrium-related stays off unless ATRIUM_URL is set.
+- Before finishing, run `npx @atrium/cli check <local URL>`.
+```
+
+## Example
+
+[`examples/hello-system`](../examples/hello-system) is the smallest complete system: one page, one own capability,
+`search@1`, health and an event, in about 150 lines of plain `node:http`. Run it and check it:
+
+```bash
+pnpm hello
+```
+
+```bash
+pnpm atrium check http://127.0.0.1:4100 --token "<the token it prints>"
+```

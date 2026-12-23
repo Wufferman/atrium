@@ -1,0 +1,98 @@
+{
+  "$id": "https://raw.githubusercontent.com/wufferman/atrium/main/packages/contract/schema/capability-1.schema.json",
+  "title": "Atrium capability definition, contract version 1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,3}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "stable",
+        "deprecated"
+      ]
+    },
+    "providedBy": {
+      "type": "string",
+      "enum": [
+        "systems",
+        "atrium",
+        "both"
+      ]
+    },
+    "method": {
+      "type": "string",
+      "enum": [
+        "GET",
+        "POST"
+      ]
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9:._-]{0,63}$"
+    },
+    "params": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "body": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "contentType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schema": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "contentType",
+        "schema"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "description",
+    "status",
+    "providedBy",
+    "method",
+    "scope",
+    "response"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,156 @@
+# The Atrium contract, version 1
+
+This is the reference for what a system publishes so Atrium can host it. The guide to doing it is
+[INTEGRATING.md](INTEGRATING.md). The machine-readable versions are:
+
+- [`manifest-1.schema.json`](../packages/contract/schema/manifest-1.schema.json): JSON Schema 2020-12 for the manifest.
+- [`capabilities/`](../packages/contract/capabilities): one JSON file per capability in the registry.
+- `@atrium/contract` (npm): the same schema as Zod, `validateManifest()` with every rule below, and the registry.
+
+The words "must", "should" and "may" are used as in RFC 2119.
+
+## The manifest
+
+A system serves its manifest as JSON at `<baseUrl>/.well-known/atrium.json`:
+
+- without authentication, with status 200 and `content-type: application/json`;
+- without redirects (Atrium does not follow them);
+- at most 256 KiB;
+- from the same origin and path as `baseUrl` (a manifest cannot speak for another URL).
+
+If `baseUrl` has a path (`https://tools.example.com/archlens`), the manifest is at
+`https://tools.example.com/archlens/.well-known/atrium.json`, and every path in the manifest is under that base path.
+
+### Fields
+
+Only `atrium`, `id`, `name`, `version` and `baseUrl` are required. A system can start with those and add the rest
+when it is ready.
+
+| Field               | Type               | Meaning                                                                                                                                                                                                                                 |
+| ------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `atrium`            | `1`                | The contract version the manifest follows.                                                                                                                                                                                              |
+| `id`                | string             | The system's id: 2 to 32 lower case letters, digits or `-`, starting with a letter. It prefixes the system's own capabilities, events and MCP tools, so it must not change. Reserved: `atrium`, `admin`, `api`, `mcp`, `system`, `www`. |
+| `name`              | string             | Display name, up to 64 characters.                                                                                                                                                                                                      |
+| `version`           | string             | The system's version, shown on Atrium's status page.                                                                                                                                                                                    |
+| `description`       | string             | One or two sentences, up to 500 characters.                                                                                                                                                                                             |
+| `baseUrl`           | URL                | Where the system is served. https, except `localhost` during development. No query, fragment or credentials.                                                                                                                            |
+| `icon`              | string             | A path, an https URL or an icon name.                                                                                                                                                                                                   |
+| `docs`              | URL                | The system's documentation.                                                                                                                                                                                                             |
+| `auth.oidc`         | object             | Sign-in through Atrium (from milestone M3): `redirectUris` (paths), optional `postLogoutRedirectUris` and `roleClaim` (default `roles`).                                                                                                |
+| `roles`             | array              | The roles the system understands: an id, or `{ id, label, description }`. Atrium assigns them to users and sends them in `roleClaim`.                                                                                                   |
+| `ui.embed`          | `iframe` or `link` | `iframe` (default): pages show inside the Atrium shell. `link`: they open in a new tab.                                                                                                                                                 |
+| `ui.nav`            | array              | Up to 20 navigation items: `{ label, path, icon?, roles? }`. `roles` limits who sees the item; each must be declared in `roles`.                                                                                                        |
+| `ui.settingsPath`   | path               | A page for the system's own settings.                                                                                                                                                                                                   |
+| `provides`          | array              | Capabilities the system serves: `{ capability, href, scope?, description? }`.                                                                                                                                                           |
+| `requires`          | array              | Capabilities the system uses: `{ capability, optional?, description? }`. `optional` defaults to true.                                                                                                                                   |
+| `events.emits`      | array              | Event types the system sends to Atrium.                                                                                                                                                                                                 |
+| `events.subscribes` | array              | Event types the system wants delivered.                                                                                                                                                                                                 |
+| `events.endpoint`   | path               | Where Atrium delivers events. Default `/api/atrium/events`.                                                                                                                                                                             |
+| `mcp.url`           | path               | The system's MCP server (Streamable HTTP), if it has one.                                                                                                                                                                               |
+| `health`            | path               | A GET endpoint that answers 2xx while the system is up, without a token.                                                                                                                                                                |
+| `settings`          | path               | A GET endpoint returning a JSON Schema for settings Atrium manages for the system (later milestone).                                                                                                                                    |
+| `x-...`             | any                | Extensions. Any other unknown field is an error.                                                                                                                                                                                        |
+
+Labels (`ui.nav[].label`, role labels) are a string, or an object of language tags with an `en` entry:
+`{ "en": "Risks", "da": "Risici" }`.
+
+### Rules beyond the schema
+
+`validateManifest()` and `atrium check` also enforce:
+
+1. A provided capability is either in the registry, or starts with the system's id (`fathom.risk.summary@1`).
+2. The same capability is not provided twice, and the same name is not listed twice anywhere.
+3. A system emits only its own events: each entry of `events.emits` starts with `<id>.`.
+4. `{placeholders}` in a registry capability's `href` are parameters of that capability.
+5. Roles used in `ui.nav[].roles` are declared in `roles`.
+6. Two navigation items do not share a path.
+
+Warnings (allowed, but reported): plain http outside localhost, no `health`, a capability marked `optional: false`,
+providing a capability Atrium normally provides, providing a deprecated capability.
+
+## Names and versions
+
+Capabilities and events share one name format: dot-separated lower case segments and a major version,
+`<segments>@<major>`. Examples: `search@1`, `inventory.sbom@1`, `archlens.landscape.changed@1`.
+
+- Names with one segment (`search@1`) and the other names in the registry belong to the registry.
+- A system's own names start with its id: `hello.greeting@1`.
+- A change that can break a consumer (a field removed or renamed, a meaning changed, a parameter becoming required)
+  gets a new major version. Adding optional fields is not breaking. During a migration a system provides both
+  versions; consumers move, then the old one is dropped.
+- The manifest itself is versioned by `atrium`. Atrium will accept every contract version it has published for at
+  least 12 months after the next one appears.
+
+## Capabilities
+
+A capability is an HTTP endpoint with a registered meaning. The registry entry defines:
+
+| Field        | Meaning                                                                                                                                                          |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `method`     | `GET` (called by `atrium check` to verify the response) or `POST`.                                                                                               |
+| `scope`      | The OAuth scope a caller's token carries for it, unless the provider's manifest names another.                                                                   |
+| `params`     | A JSON Schema for parameters. A parameter named in the provider's `href` as `{name}` fills that placeholder; every other parameter is sent as a query parameter. |
+| `body`       | A JSON Schema for the request body of a POST capability.                                                                                                         |
+| `response`   | The content type and a JSON Schema for the response.                                                                                                             |
+| `providedBy` | `systems`, `atrium` or `both`.                                                                                                                                   |
+| `status`     | `draft`, `stable` or `deprecated`.                                                                                                                               |
+
+The first registry:
+
+| Capability                                                                    | Method | Usually provided by | What it is                                                                  |
+| ----------------------------------------------------------------------------- | ------ | ------------------- | --------------------------------------------------------------------------- |
+| [`inventory.sbom@1`](../packages/contract/capabilities/inventory.sbom@1.json) | GET    | systems             | The software in use, as CycloneDX 1.4 or later.                             |
+| [`search@1`](../packages/contract/capabilities/search@1.json)                 | GET    | systems             | Search results for `q`, merged into Atrium's global search.                 |
+| [`audit@1`](../packages/contract/capabilities/audit@1.json)                   | GET    | systems             | Audit events after a cursor, for Atrium's shared timeline.                  |
+| [`notify@1`](../packages/contract/capabilities/notify@1.json)                 | POST   | Atrium              | Notify people through Atrium's channels.                                    |
+| [`health@1`](../packages/contract/capabilities/health@1.json)                 | GET    | systems             | The body of the manifest's `health` endpoint (not listed under `provides`). |
+
+To add a capability to the registry, open a pull request with a new file in `packages/contract/capabilities/` and run
+`pnpm gen`. A system that needs a capability nobody else provides names it with its own id instead; that needs no
+change to Atrium.
+
+### Calling a capability
+
+From milestone M4 every capability call carries `Authorization: Bearer <token>`, where the token is a short-lived JWT
+issued by Atrium for one caller, one provider and the capability's scope. A provider must:
+
+- answer 401 without a valid token (only `health` and the manifest are public);
+- check the token's signature, issuer, audience (its own id), expiry and scope (helpers arrive in `@atrium/sdk`);
+- answer with the registry's content type and a body that follows the response schema.
+
+Until M4, a system protects capabilities with its own token, and `atrium check --token` uses it.
+
+## Pages in the shell
+
+With `ui.embed: "iframe"` Atrium shows a system's pages in a sandboxed iframe. The system must then allow exactly the
+Atrium origin to frame them:
+
+```
+Content-Security-Policy: frame-ancestors 'self' https://atrium.example.com
+```
+
+`frameAncestors(atriumSettings())` from `@atrium/sdk` returns this value, and `'self'` when Atrium is not configured.
+A page that sets `frame-ancestors 'none'` or `X-Frame-Options: DENY` cannot be shown; use `ui.embed: "link"` for such
+pages. Allowing every site (`*`, or no policy at all) is reported as a warning because it allows clickjacking.
+
+## Events (milestone M5)
+
+Events are [CloudEvents 1.0](https://cloudevents.io) in structured JSON mode, delivered by HTTPS POST with an
+HMAC-SHA256 signature and a timestamp. The exact envelope (how the event version and the signature are carried) is
+fixed in M5. A system's event endpoint must reject events without a valid Atrium signature; `atrium check` already
+sends an unsigned event and expects 400, 401 or 403.
+
+## MCP (milestone M7)
+
+A system with an MCP server declares it in `mcp.url`. Atrium connects to it as an MCP client and exposes its tools to
+AI clients as `<id>__<tool>`. The server must require a bearer token; `atrium check` expects 401 to an unauthenticated
+`initialize`.
+
+## Settings a system reads
+
+| Variable                    | Meaning                                                                                                  |
+| --------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ATRIUM_URL`                | Atrium's URL. Unset: everything Atrium-related is off and the system behaves as if Atrium did not exist. |
+| `ATRIUM_REGISTRATION_TOKEN` | Optional. Lets the system register itself at start-up (milestone M2).                                    |
+
+`atriumSettings()` in `@atrium/sdk` reads both and rejects a malformed or non-https URL at start-up.

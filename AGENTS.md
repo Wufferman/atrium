@@ -1,0 +1,27 @@
+# Instructions for AI agents working on Atrium
+
+Atrium is the parent application for independent systems. Read `docs/adr/002-self-describing-systems.md` first.
+
+## Rules
+
+- **Never add code for a specific system** (no `if (system.id === "fathom")`, no adapters, no per-system config in
+  Atrium). If a system needs something Atrium lacks, extend the contract generically.
+- The contract is public API. Any change to `packages/contract` must keep existing valid manifests valid, unless it
+  is a new contract version (ADR-003). Update `docs/CONTRACT.md` and run `pnpm gen` in the same change.
+- Every validation rule lives in `validateManifest` (or the Zod schema), so the SDK, the CLI and the host agree.
+  `atrium check` adds only checks that need a running system.
+- Work milestone by milestone (`docs/ROADMAP.md`). Start with `docs/plans/Mn.md`, end by updating it with what was
+  delivered and any deviations.
+- Error messages name the field or URL and say how to fix it.
+- Use the stack in ADR-001; do not add dependencies a few lines of code can replace.
+
+## Commands
+
+- `pnpm install`, `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`
+- `pnpm gen` after changing capabilities or the manifest schema; `pnpm gen:check` verifies generated files.
+- `pnpm hello` runs the example system; `pnpm atrium check <url>` checks one.
+- `./scripts/smoke-packages.sh` installs the packed packages in an empty project and runs them.
+
+## Integrating another system
+
+That work happens in the other system's repository, following `docs/INTEGRATING.md`, not here.

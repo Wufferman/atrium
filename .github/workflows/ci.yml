@@ -1,0 +1,38 @@
+name: CI
+on:
+  push: { branches: [main, "claude/**"] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  checks:
+    name: Lint, generated files, typecheck, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Generated contract files are up to date
+        run: pnpm run gen:check
+      - run: pnpm exec eslint .
+      - run: pnpm exec prettier --check .
+      - name: Lint GitHub workflows
+        run: pipx run --spec actionlint-py==1.7.12.25 actionlint
+      - run: pnpm run typecheck
+      - run: pnpm run test
+
+  packages:
+    name: Packed packages install and run (atrium check against hello-system)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: ./scripts/smoke-packages.sh

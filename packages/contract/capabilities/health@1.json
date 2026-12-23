@@ -1,0 +1,29 @@
+{
+  "$schema": "../schema/capability-1.schema.json",
+  "name": "health@1",
+  "title": "Health",
+  "description": "The body of the endpoint a manifest names in health. Atrium polls it for its status page; any 2xx answer counts as up, and a body in this shape adds detail. It is declared with the manifest's health field, not under provides, and must answer without a token.",
+  "status": "stable",
+  "providedBy": "systems",
+  "method": "GET",
+  "scope": "health",
+  "response": {
+    "contentType": "application/json",
+    "schema": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["ok", "degraded", "down"] },
+        "version": { "type": "string" },
+        "checks": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["status"],
+            "properties": { "status": { "enum": ["ok", "degraded", "down"] }, "detail": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

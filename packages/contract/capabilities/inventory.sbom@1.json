@@ -1,0 +1,47 @@
+{
+  "$schema": "../schema/capability-1.schema.json",
+  "name": "inventory.sbom@1",
+  "title": "Software inventory (SBOM)",
+  "description": "The software a provider knows is in use (services, packages, container images), as a CycloneDX 1.4 or later document. Vulnerability watchers such as Fathom use it to know what to check. A provider with several workspaces returns all those the caller's token can see, or one when the caller passes scope.",
+  "status": "stable",
+  "providedBy": "systems",
+  "method": "GET",
+  "scope": "inventory:read",
+  "params": {
+    "type": "object",
+    "properties": {
+      "scope": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "A provider-defined workspace id. Leave out for everything."
+      }
+    },
+    "additionalProperties": false
+  },
+  "response": {
+    "contentType": "application/vnd.cyclonedx+json",
+    "schema": {
+      "type": "object",
+      "required": ["bomFormat", "specVersion"],
+      "properties": {
+        "bomFormat": { "const": "CycloneDX" },
+        "specVersion": { "type": "string", "pattern": "^1\\.([4-9]|[1-9][0-9])$" },
+        "components": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "name"],
+            "properties": {
+              "type": { "type": "string" },
+              "name": { "type": "string" },
+              "group": { "type": "string" },
+              "version": { "type": "string" },
+              "purl": { "type": "string" },
+              "cpe": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

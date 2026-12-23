@@ -1,0 +1,47 @@
+{
+  "$schema": "../schema/capability-1.schema.json",
+  "name": "notify@1",
+  "title": "Send a notification",
+  "description": "Ask for people to be notified. Atrium provides it and delivers to the in-app notification centre and to the webhook and e-mail channels its admin configured, so systems need no notification settings of their own.",
+  "status": "stable",
+  "providedBy": "atrium",
+  "method": "POST",
+  "scope": "notify:send",
+  "body": {
+    "type": "object",
+    "required": ["title", "severity"],
+    "properties": {
+      "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "body": { "type": "string", "maxLength": 4000 },
+      "severity": { "enum": ["info", "low", "medium", "high", "critical"] },
+      "link": {
+        "type": "string",
+        "maxLength": 2000,
+        "description": "An absolute URL, or a path under the sender's base URL."
+      },
+      "audience": {
+        "type": "object",
+        "description": "Who to notify. Leave out for the system's admins.",
+        "properties": {
+          "roles": { "type": "array", "items": { "type": "string" }, "maxItems": 32 },
+          "users": { "type": "array", "items": { "type": "string" }, "maxItems": 200 }
+        },
+        "additionalProperties": false
+      },
+      "dedupeKey": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "Notifications with the same key within 24 hours are sent once."
+      }
+    },
+    "additionalProperties": false
+  },
+  "response": {
+    "contentType": "application/json",
+    "schema": {
+      "type": "object",
+      "required": ["accepted"],
+      "properties": { "accepted": { "type": "boolean" }, "id": { "type": "string" } }
+    }
+  }
+}

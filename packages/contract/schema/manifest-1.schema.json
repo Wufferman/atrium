@@ -1,0 +1,325 @@
+{
+  "$id": "https://raw.githubusercontent.com/wufferman/atrium/main/packages/contract/schema/manifest-1.schema.json",
+  "title": "Atrium system manifest, contract version 1",
+  "description": "Served by a system at <baseUrl>/.well-known/atrium.json. Rules this schema cannot express are listed in docs/CONTRACT.md and checked by validateManifest and `atrium check`.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "atrium": {
+      "type": "number",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,31}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "baseUrl": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "icon": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^(\\/(?!\\/)[^\\s]*|https:\\/\\/[^\\s]+|[a-z][a-z0-9-]{0,31})$"
+    },
+    "docs": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "auth": {
+      "type": "object",
+      "properties": {
+        "oidc": {
+          "type": "object",
+          "properties": {
+            "redirectUris": {
+              "minItems": 1,
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^\\/(?!\\/)[^\\s#?]*$"
+              }
+            },
+            "postLogoutRedirectUris": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^\\/(?!\\/)[^\\s#?]*$"
+              }
+            },
+            "roleClaim": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "redirectUris"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "roles": {
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                ]
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "ui": {
+      "type": "object",
+      "properties": {
+        "embed": {
+          "type": "string",
+          "enum": [
+            "iframe",
+            "link"
+          ]
+        },
+        "nav": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                ]
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^\\/(?!\\/)[^\\s#?]*$"
+              },
+              "icon": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^(\\/(?!\\/)[^\\s]*|https:\\/\\/[^\\s]+|[a-z][a-z0-9-]{0,31})$"
+              },
+              "roles": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                }
+              }
+            },
+            "required": [
+              "label",
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "settingsPath": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^\\/(?!\\/)[^\\s#?]*$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "provides": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "capability": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,3}$"
+          },
+          "href": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^\\/(?!\\/)[^\\s#]*$"
+          },
+          "scope": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9:._-]{0,63}$"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "capability",
+          "href"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "requires": {
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "capability": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,3}$"
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "capability"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "events": {
+      "type": "object",
+      "properties": {
+        "emits": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,3}$"
+          }
+        },
+        "subscribes": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*@[1-9][0-9]{0,3}$"
+          }
+        },
+        "endpoint": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^\\/(?!\\/)[^\\s#?]*$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcp": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^\\/(?!\\/)[^\\s#?]*$"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "health": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^\\/(?!\\/)[^\\s#?]*$"
+    },
+    "settings": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^\\/(?!\\/)[^\\s#?]*$"
+    }
+  },
+  "required": [
+    "atrium",
+    "id",
+    "name",
+    "version",
+    "baseUrl"
+  ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-": {}
+  }
+}
