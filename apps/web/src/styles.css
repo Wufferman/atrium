@@ -630,3 +630,9 @@ a.chip:hover {
 .inline-form .checks {
   align-self: center;
 }
+
+.frame-host {
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}

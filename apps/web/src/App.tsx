@@ -41,7 +41,15 @@ export function App() {
   const [session, setSession] = useState<Session>();
   const [systems, setSystems] = useState<ShellSystem[]>([]);
   const [waiting, setWaiting] = useState(0);
+  /** Systems opened in this visit, with the page they were opened at. They stay loaded, like tabs. */
+  const [openApps, setOpenApps] = useState<Record<string, string>>({});
   const path = usePath();
+  const appMatch = path.match(/^\/apps\/([a-z][a-z0-9-]*)(\/.*)?$/);
+  const appId = appMatch?.[1];
+  const appPage = appMatch?.[2] ?? "";
+  useEffect(() => {
+    if (appId) setOpenApps((open) => (open[appId] === appPage ? open : { ...open, [appId]: appPage }));
+  }, [appId, appPage]);
 
   const loadSession = useCallback(async () => {
     const s = await api.get<Session>("/api/session");
@@ -84,21 +92,19 @@ export function App() {
     await loadSession();
   };
 
+  const openPath = (s: ShellSystem) =>
+    openApps[s.id] !== undefined ? `/apps/${s.id}${openApps[s.id]}` : appPath(s);
   let page: React.ReactNode;
   let framed = false;
   let params: Record<string, string> | null;
-  const appMatch = path.match(/^\/apps\/([a-z][a-z0-9-]*)(\/.*)?$/);
   const appSystem = appMatch ? systems.find((s) => s.id === appMatch[1]) : undefined;
 
   if (user.mustChangePassword) page = <AccountPage user={user} onChange={loadSession} />;
   else if (path === "/") page = <HomePage user={user} systems={systems} />;
   else if (appMatch) {
     framed = !!appSystem;
-    page = appSystem ? (
-      <AppFrame system={appSystem} path={appMatch[2] ?? "/"} />
-    ) : (
-      <p className="muted">Loading…</p>
-    );
+    // The system itself is rendered below, kept loaded while the person visits other pages.
+    page = appSystem ? null : <p className="muted">Loading…</p>;
   } else if (path === "/account") page = <AccountPage user={user} onChange={loadSession} />;
   else if (user.isAdmin && path === "/admin/systems") page = <SystemsPage onChange={loadCounts} />;
   else if (user.isAdmin && (params = match("/admin/systems/:id", path)))
@@ -149,7 +155,7 @@ export function App() {
                     <SystemIcon id={s.id} name={s.name} /> {s.name} ↗
                   </a>
                 ) : (
-                  <NavLink to={appPath(s)} active={here}>
+                  <NavLink to={openPath(s)} active={here}>
                     <SystemIcon id={s.id} name={s.name} /> {s.name}
                   </NavLink>
                 )}
@@ -193,7 +199,22 @@ export function App() {
             </button>
           </div>
         </aside>
-        <main className={`main${framed ? " framed" : ""}`}>{page}</main>
+        <main className={`main${framed ? " framed" : ""}`}>
+          {page}
+          {Object.entries(openApps).map(([id, at]) => {
+            const s = systems.find((x) => x.id === id);
+            if (!s) return null;
+            return (
+              <div
+                key={id}
+                className="frame-host"
+                style={{ display: appSystem?.id === id ? "flex" : "none" }}
+              >
+                <AppFrame system={s} path={at || "/"} />
+              </div>
+            );
+          })}
+        </main>
       </div>
     </div>
   );
