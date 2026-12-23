@@ -30,6 +30,13 @@ export function registerRegistryRoutes(app: FastifyInstance, db: Db, registry: R
     return r;
   });
 
+  // An external system (M12): the administrator writes its manifest.
+  app.post("/api/admin/systems/external", { preHandler: requireAdmin }, async (req, reply) => {
+    const { manifest } = (req.body ?? {}) as { manifest?: unknown };
+    const r = await registry.registerExternal(manifest, req.user!.email);
+    return reply.code(r.created ? 201 : 200).send(r);
+  });
+
   app.get("/api/admin/systems/:id", { preHandler: requireAdmin }, async (req) => ({
     system: await registry.detail(idParam.parse(req.params).id),
   }));

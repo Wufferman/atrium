@@ -48,7 +48,7 @@ export interface SystemView {
   baseUrl: string;
   manifestUrl: string;
   status: "pending" | "active" | "disabled";
-  registeredVia: "admin" | "token";
+  registeredVia: "admin" | "token" | "external";
   createdAt: string;
   lastCheckedAt: string;
   lastError: string | null;

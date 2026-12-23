@@ -1,5 +1,6 @@
 import type { CategoryDiff } from "@atrium/contract";
 import { useState } from "react";
+import { ExternalForm } from "./External.js";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";
 import type { SystemDetail } from "../types.js";
@@ -86,7 +87,7 @@ function UsesPanel({ id }: { id: string }) {
   );
 }
 
-function CredentialsPanel({ id, signIn }: { id: string; signIn: boolean }) {
+function CredentialsPanel({ id, signIn, external }: { id: string; signIn: boolean; external?: boolean }) {
   const { data } = useLoad(
     () =>
       api.get<{
@@ -118,19 +119,27 @@ function CredentialsPanel({ id, signIn }: { id: string; signIn: boolean }) {
   return (
     <div className="panel">
       <h2>Credentials</h2>
-      <p className="muted" style={{ marginTop: 0 }}>
-        The system authenticates to Atrium with its id and client secret (<code>ATRIUM_CLIENT_SECRET</code>),
-        to call other systems' capabilities
-        {signIn ? (
-          <>
-            {" "}
-            and to sign people in. For sign-in, configure OpenID Connect with the issuer below and the scopes{" "}
-            <code>openid email profile roles</code>.
-          </>
-        ) : (
-          "."
-        )}
-      </p>
+      {external ? (
+        <p className="muted" style={{ marginTop: 0 }}>
+          Configure the product's OpenID Connect sign-in with this issuer, client id and secret, and the
+          scopes <code>openid email profile roles</code>. People's roles in it arrive in the{" "}
+          <code>roles</code> claim.
+        </p>
+      ) : (
+        <p className="muted" style={{ marginTop: 0 }}>
+          The system authenticates to Atrium with its id and client secret (<code>ATRIUM_CLIENT_SECRET</code>
+          ), to call other systems' capabilities
+          {signIn ? (
+            <>
+              {" "}
+              and to sign people in. For sign-in, configure OpenID Connect with the issuer below and the
+              scopes <code>openid email profile roles</code>.
+            </>
+          ) : (
+            "."
+          )}
+        </p>
+      )}
       <dl className="facts">
         {signIn && (
           <>
@@ -173,6 +182,7 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
     [id],
   );
   const act = useAction();
+  const [editing, setEditing] = useState(false);
   const s = data?.system;
 
   const doAction = (path: string, body?: unknown) =>
@@ -212,9 +222,15 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
           </span>
         }
       >
-        <button onClick={() => doAction("refresh")} disabled={act.busy}>
-          Read manifest again
-        </button>
+        {s.registeredVia === "external" ? (
+          <button onClick={() => setEditing(true)} disabled={act.busy || editing}>
+            Edit
+          </button>
+        ) : (
+          <button onClick={() => doAction("refresh")} disabled={act.busy}>
+            Read manifest again
+          </button>
+        )}
         {s.status === "active" && (
           <button onClick={() => doAction("disable")} disabled={act.busy}>
             Disable
@@ -230,6 +246,20 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
         </button>
       </PageHead>
       <ErrorBox error={act.error} />
+      {editing && (
+        <div className="panel">
+          <h2>Edit {s.name}</h2>
+          <ExternalForm
+            initial={s.manifest as unknown as Record<string, unknown>}
+            onCancel={() => setEditing(false)}
+            onSaved={(system) => {
+              setData({ system });
+              setEditing(false);
+              onChange();
+            }}
+          />
+        </div>
+      )}
       {s.lastError && (
         <div className="error-box">
           <strong>The last read failed ({when(s.lastCheckedAt)}).</strong>{" "}
@@ -278,7 +308,11 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
             <dt>Registered</dt>
             <dd>
               {when(s.createdAt)} by{" "}
-              {s.registeredVia === "token" ? "the system itself (token)" : "an administrator"}
+              {s.registeredVia === "token"
+                ? "the system itself (token)"
+                : s.registeredVia === "external"
+                  ? "an administrator, as an external product (no capabilities, events or MCP)"
+                  : "an administrator"}
             </dd>
             <dt>Approved</dt>
             <dd>{s.approvedAt ? `${when(s.approvedAt)} by ${s.approvedBy}` : "not yet"}</dd>
@@ -306,13 +340,23 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
       {s.approved && s.status !== "pending" && (
         <>
           {!!s.approved.requires?.length && <UsesPanel id={s.id} />}
-          <CredentialsPanel id={s.id} signIn={!!s.approved.auth?.oidc} />
+          {(s.registeredVia !== "external" || !!s.approved.auth?.oidc) && (
+            <CredentialsPanel
+              id={s.id}
+              signIn={!!s.approved.auth?.oidc}
+              external={s.registeredVia === "external"}
+            />
+          )}
         </>
       )}
 
       <div className="panel">
         <details>
-          <summary>Manifest as read from the system</summary>
+          <summary>
+            {s.registeredVia === "external"
+              ? "Manifest (written in Atrium)"
+              : "Manifest as read from the system"}
+          </summary>
           <pre className="json">{JSON.stringify(s.manifest, null, 2)}</pre>
         </details>
       </div>

@@ -25,6 +25,8 @@ cd deploy && cp .env.example .env && docker compose up -d
 
 Atrium with PostgreSQL on http://atrium.localhost:4000. See [docs/DEPLOYING.md](docs/DEPLOYING.md) for production,
 settings and the demo profile with an example system.
+Products that cannot connect themselves, such as Gitea or Grafana, can still join: see
+[docs/EXTERNAL-SYSTEMS.md](docs/EXTERNAL-SYSTEMS.md).
 
 ## For system developers
 

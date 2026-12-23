@@ -347,3 +347,66 @@ describe("registry", () => {
     ]);
   });
 });
+
+describe("external systems (M12)", () => {
+  const grafana = {
+    atrium: 1,
+    id: "grafana",
+    name: "Grafana",
+    version: "11.0.0",
+    baseUrl: "https://grafana.example.com",
+    health: "/api/health",
+    ui: { nav: [{ label: "Dashboards", path: "/dashboards" }] },
+  };
+
+  it("adds a product described by an administrator, active at once and never refetched", async () => {
+    const added = await call("POST", "/api/admin/systems/external", { manifest: grafana });
+    expect(added.status).toBe(201);
+    expect(added.body.system).toMatchObject({ id: "grafana", status: "active", registeredVia: "external" });
+    const shell = await call("GET", "/api/shell");
+    expect(JSON.stringify(shell.body)).toContain("Dashboards");
+    // Refresh does not try to fetch a manifest it cannot have.
+    const refreshed = await call("POST", "/api/admin/systems/grafana/refresh");
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.system?.lastError ?? refreshed.body.lastError ?? null).toBeNull();
+    // Editing it replaces the manifest.
+    const edited = await call("POST", "/api/admin/systems/external", {
+      manifest: { ...grafana, name: "Grafana (ops)" },
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body.system.name).toBe("Grafana (ops)");
+  });
+
+  it("refuses capabilities, events and MCP, naming the field", async () => {
+    const r = await call("POST", "/api/admin/systems/external", {
+      manifest: { ...grafana, mcp: { url: "/mcp" } },
+    });
+    expect(r.status).toBe(422);
+    expect(r.body.error).toContain("mcp: an external system cannot offer MCP tools");
+    const bad = await call("POST", "/api/admin/systems/external", { manifest: { ...grafana, id: "" } });
+    expect(bad.status).toBe(422);
+  });
+
+  it("cannot replace a connected system", async () => {
+    await db
+      .insertInto("systems")
+      .values({
+        id: "grafana",
+        manifest_url: "https://grafana.example.com/.well-known/atrium.json",
+        status: "active",
+        current_manifest: JSON.stringify(grafana),
+        current_hash: "x",
+        approved_manifest: null,
+        approved_hash: null,
+        approved_at: null,
+        approved_by: null,
+        last_checked_at: "now",
+        last_error: null,
+        registered_via: "token",
+        created_at: "now",
+      })
+      .execute();
+    const r = await call("POST", "/api/admin/systems/external", { manifest: grafana });
+    expect(r.status).toBe(409);
+  });
+});

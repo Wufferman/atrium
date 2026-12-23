@@ -2,12 +2,14 @@ import { useState, type FormEvent } from "react";
 import { api, isDemo } from "../api.js";
 import { navigate } from "../router.js";
 import type { SystemDetail, SystemView } from "../types.js";
+import { ExternalForm } from "./External.js";
 import { ErrorBox, PageHead, StatusBadge, SystemIcon, useAction, useLoad, when } from "../ui.js";
 
 export function SystemsPage({ onChange }: { onChange: () => void }) {
   const { data, error, reload } = useLoad(() => api.get<{ systems: SystemView[] }>("/api/admin/systems"));
   const [url, setUrl] = useState("");
   const add = useAction();
+  const [external, setExternal] = useState(false);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -55,6 +57,27 @@ export function SystemsPage({ onChange }: { onChange: () => void }) {
           tokens).
         </p>
         <ErrorBox error={add.error} />
+        {external ? (
+          <>
+            <h3 style={{ marginTop: 18 }}>A product that cannot connect itself</h3>
+            <p className="faint">
+              For products such as Gitea or Grafana: describe it here and it appears in the sidebar, on the
+              status page and inside Atrium. It gets no capabilities, events or MCP tools; for those, connect
+              it through a bridge.
+            </p>
+            <ExternalForm
+              onCancel={() => setExternal(false)}
+              onSaved={(s) => {
+                onChange();
+                navigate(`/admin/systems/${s.id}`);
+              }}
+            />
+          </>
+        ) : (
+          <button className="link" style={{ marginTop: 10 }} onClick={() => setExternal(true)}>
+            Add a product that cannot connect itself (Gitea, Grafana…)
+          </button>
+        )}
       </div>
       <ErrorBox error={error} />
       <div className="panel flush">

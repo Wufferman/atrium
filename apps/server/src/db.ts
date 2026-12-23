@@ -172,7 +172,8 @@ export interface Database {
     approved_by: string | null;
     last_checked_at: string;
     last_error: string | null;
-    registered_via: "admin" | "token";
+    /** "external": written by an administrator for a product that cannot describe itself (M12). */
+    registered_via: "admin" | "token" | "external";
     created_at: string;
   };
   registration_tokens: {

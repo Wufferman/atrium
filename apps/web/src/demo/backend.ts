@@ -389,6 +389,55 @@ export async function handle(method: string, path: string, body?: unknown): Prom
     save();
     return ok({ system: detail(row), created: true }, 201);
   }
+  // ---- External systems (M12): the administrator writes the manifest; the same rules as the server.
+  if (route === "POST /api/admin/systems/external") {
+    const r = validateManifest(b.manifest);
+    const errors = r.issues
+      .filter((i) => i.severity === "error")
+      .map((i) => `${i.path || "(manifest)"}: ${i.message}`);
+    const mf = r.manifest;
+    if (mf)
+      for (const [field, what] of [
+        ["provides", "provide capabilities"],
+        ["requires", "use capabilities"],
+        ["events", "send or receive events"],
+        ["mcp", "offer MCP tools through Atrium"],
+      ] as const)
+        if (mf[field])
+          errors.push(
+            `${field}: an external system cannot ${what}: it cannot prove which Atrium it trusts. Remove "${field}", or connect the system with a connect token (or through a bridge) instead.`,
+          );
+    if (!mf || errors.length)
+      return fail(422, `This manifest cannot be used: ${errors.slice(0, 5).join("; ")}`);
+    const existing = state.systems.find((x) => x.id === mf.id);
+    if (existing && existing.registeredVia !== "external")
+      return fail(
+        409,
+        `"${mf.id}" is a connected system that describes itself; it cannot be replaced by a written manifest. Choose another id.`,
+      );
+    const t = new Date().toISOString();
+    const row: SystemRow = existing ?? {
+      id: mf.id,
+      manifestUrl: `external:${mf.id}`,
+      status: "active",
+      current: mf,
+      approved: mf,
+      approvedAt: t,
+      approvedBy: ADMIN.email,
+      lastCheckedAt: t,
+      lastError: null,
+      registeredVia: "external",
+      createdAt: t,
+    };
+    Object.assign(row, { current: mf, approved: mf, approvedAt: t, lastCheckedAt: t });
+    if (!existing) {
+      state.systems.push(row);
+      state.systems.sort((x, z) => x.id.localeCompare(z.id));
+    }
+    audit(existing ? "system.external-update" : "system.external-add", row.id);
+    save();
+    return ok({ system: detail(row), created: !existing }, existing ? 200 : 201);
+  }
   // ---- What a system uses, and its credentials (before the general system route)
   if ((m = path.match(/^\/api\/admin\/systems\/([a-z0-9-]+)\/uses$/))) {
     const sys = state.systems.find((x) => x.id === m![1]);

@@ -7,6 +7,8 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- M12: external systems: products such as Gitea or Grafana that cannot connect themselves, described by an
+  administrator, in the sidebar, status page and sign-in (docs/EXTERNAL-SYSTEMS.md).
 - M11: collapsible sidebar with icons (`[`), `/` for search, administration pages loaded on demand, the main
   script down from 400 KB to 262 KB, and precompressed, long-cached static files.
 - M10: sign-in through an upstream identity provider (`ATRIUM_SSO_*`); OAuth for MCP clients (dynamic client

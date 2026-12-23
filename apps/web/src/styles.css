@@ -535,6 +535,9 @@ pre.json {
 .demo-banner {
   height: var(--banner);
   box-sizing: border-box;
+  position: sticky;
+  top: 0;
+  z-index: 20;
 }
 .app .layout {
   min-height: calc(100vh - var(--banner));
@@ -548,7 +551,7 @@ pre.json {
 }
 .sidebar {
   position: sticky;
-  top: 0;
+  top: var(--banner);
   height: calc(100vh - var(--banner));
   overflow-y: auto;
 }
@@ -1552,4 +1555,52 @@ button.nav-link {
 .layout:not(.collapsed) .sidebar-foot .collapse-toggle {
   margin-left: -10px;
   width: calc(100% + 20px);
+}
+
+/* External systems (M12) */
+.external-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  margin-top: 10px;
+}
+.external-form label {
+  font-size: 13px;
+}
+.external-form label .faint {
+  font-weight: 400;
+}
+.external-form label > input,
+.external-form label > textarea {
+  display: block;
+  margin-top: 5px;
+  font-weight: 400;
+}
+.external-form textarea {
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d5d9e0;
+  border-radius: 8px;
+  padding: 8px 11px;
+  resize: vertical;
+}
+.external-form .wide {
+  grid-column: 1 / -1;
+}
+.external-form label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: end;
+  padding-bottom: 8px;
+  font-weight: 400;
+}
+.external-form label.check > input {
+  width: auto;
+  margin: 0;
+}
+.external-actions {
+  display: flex;
+  gap: 8px;
 }

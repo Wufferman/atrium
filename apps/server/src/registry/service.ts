@@ -1,4 +1,4 @@
-import type { Issue, Manifest } from "@atrium/contract";
+import { validateManifest, type Issue, type Manifest } from "@atrium/contract";
 import { audit } from "../audit.js";
 import type { Database, Db } from "../db.js";
 import { HttpError, hashManifest, now } from "../util.js";
@@ -151,9 +151,90 @@ export class Registry {
     return { system: await this.detail(m.id), created: true, warnings: got.warnings };
   }
 
+  /**
+   * Adds or updates an external system (M12): a product that cannot serve a manifest or prove consent, such as Gitea
+   * or Grafana, described by an administrator. Writing it is the administrator's approval. It may only declare what
+   * needs no proof from the system: pages, roles, health and sign-in through Atrium.
+   */
+  async registerExternal(input: unknown, actor: string): Promise<{ system: SystemDetail; created: boolean }> {
+    const result = validateManifest(input);
+    const errors: Issue[] = result.issues.filter((i) => i.severity === "error");
+    const m = result.manifest;
+    if (m) {
+      const refuse = (path: string, what: string) =>
+        errors.push({
+          severity: "error",
+          path,
+          message: `an external system cannot ${what}: it cannot prove which Atrium it trusts. Remove "${path}", or connect the system with a connect token (or through a bridge) instead.`,
+        });
+      if (m.provides?.length) refuse("provides", "provide capabilities");
+      if (m.requires?.length) refuse("requires", "use capabilities");
+      if (m.events) refuse("events", "send or receive events");
+      if (m.mcp) refuse("mcp", "offer MCP tools through Atrium");
+    }
+    if (!m || errors.length) {
+      throw new HttpError(
+        422,
+        `This manifest cannot be used: ${errors
+          .slice(0, 5)
+          .map((i) => `${i.path || "(manifest)"}: ${i.message}`)
+          .join("; ")}`,
+        result.issues,
+      );
+    }
+    const existing = await this.row(m.id);
+    if (existing && existing.registered_via !== "external")
+      throw new HttpError(
+        409,
+        `"${m.id}" is a connected system that describes itself; it cannot be replaced by a written manifest. Choose another id.`,
+      );
+    const t = now();
+    const json = JSON.stringify(m);
+    const hash = hashManifest(m);
+    const approved = { approved_manifest: json, approved_hash: hash, approved_at: t, approved_by: actor };
+    if (existing) {
+      await this.db
+        .updateTable("systems")
+        .set({
+          current_manifest: json,
+          current_hash: hash,
+          last_checked_at: t,
+          last_error: null,
+          ...approved,
+        })
+        .where("id", "=", m.id)
+        .execute();
+    } else {
+      await this.db
+        .insertInto("systems")
+        .values({
+          id: m.id,
+          manifest_url: `external:${m.id}`,
+          status: "active",
+          current_manifest: json,
+          current_hash: hash,
+          ...approved,
+          last_checked_at: t,
+          last_error: null,
+          registered_via: "external",
+          created_at: t,
+        })
+        .execute();
+    }
+    await audit(this.db, {
+      actor,
+      action: existing ? "system.external-update" : "system.external-add",
+      target: m.id,
+      details: { baseUrl: m.baseUrl },
+    });
+    return { system: await this.detail(m.id), created: !existing };
+  }
+
   /** Re-reads one system's manifest. Errors are recorded; the approved manifest stays in use. */
   async refresh(id: string, actor = "atrium"): Promise<SystemDetail> {
     const row = await this.mustRow(id);
+    // An external system has no manifest to read: an administrator keeps it up to date.
+    if (row.registered_via === "external") return this.detail(id);
     const got = await fetchManifest(row.manifest_url, this.fetchOptions);
     let confirmed: ConfirmResult | undefined;
     if (!got.ok) {
@@ -205,7 +286,12 @@ export class Registry {
   }
 
   async refreshAll(): Promise<void> {
-    const rows = await this.db.selectFrom("systems").select("id").where("status", "!=", "disabled").execute();
+    const rows = await this.db
+      .selectFrom("systems")
+      .select("id")
+      .where("status", "!=", "disabled")
+      .where("registered_via", "!=", "external")
+      .execute();
     for (const { id } of rows) {
       try {
         await this.refresh(id);
@@ -224,7 +310,8 @@ export class Registry {
         "The manifest changed after you opened it. Review the current request and approve again.",
       );
     }
-    await this.mustConfirm(JSON.parse(row.current_manifest) as Manifest);
+    if (row.registered_via !== "external")
+      await this.mustConfirm(JSON.parse(row.current_manifest) as Manifest);
     const t = now();
     await this.db
       .updateTable("systems")
@@ -252,7 +339,7 @@ export class Registry {
     if (status === "active" && !row.approved_manifest) {
       throw new HttpError(409, `"${id}" has never been approved. Approve it to make it active.`);
     }
-    if (status === "active") {
+    if (status === "active" && row.registered_via !== "external") {
       await this.mustConfirm(JSON.parse(row.current_manifest) as Manifest);
     }
     await this.db.updateTable("systems").set({ status }).where("id", "=", id).execute();
