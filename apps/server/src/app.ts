@@ -144,7 +144,21 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   if (config.webDist && existsSync(join(config.webDist, "index.html"))) {
     // index.html is sent as text, so the branding hook can put the organisation's name and logo in it.
     const indexHtml = readFileSync(join(config.webDist, "index.html"), "utf8");
-    await app.register(fastifyStatic, { root: config.webDist, wildcard: false, index: false });
+    await app.register(fastifyStatic, {
+      root: config.webDist,
+      wildcard: false,
+      index: false,
+      // The build writes .br and .gz copies; send those to browsers that accept them.
+      preCompressed: true,
+      cacheControl: false,
+      setHeaders(res, path) {
+        // Files under assets/ have a content hash in their name: cache them for a year. Others may change.
+        res.setHeader(
+          "cache-control",
+          /[\\/]assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache",
+        );
+      },
+    });
     const page = (_req: unknown, reply: FastifyReply) =>
       reply.type("text/html; charset=utf-8").send(indexHtml);
     app.get("/", page);

@@ -1,39 +1,58 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, isDemo, setCsrf } from "./api.js";
 import { AccountPage } from "./pages/Account.js";
-import { EventsPage } from "./pages/Events.js";
 import { NotificationsPage, SearchBox, SearchPage, StatusPage, TimelinePage } from "./pages/Services.js";
 import { ConsentPage, LoginPage, SetupPage } from "./pages/Auth.js";
 import { AppFrame, HomePage, PageLink, appPath } from "./pages/Home.js";
-import { PeoplePage } from "./pages/People.js";
-import { SystemPage } from "./pages/System.js";
-import { SystemsPage } from "./pages/Systems.js";
-import { TokensPage } from "./pages/Tokens.js";
 import { Link, match, navigate, usePath } from "./router.js";
 import type { Session, ShellSystem, SystemView } from "./types.js";
 import { SystemIcon } from "./ui.js";
+import { Icon, type IconName } from "./icons.js";
 import { Brand, loadBranding } from "./branding.js";
-import { BrandingPage } from "./pages/Branding.js";
-import { AutomationEditor, AutomationsPage } from "./pages/Automations.js";
+
+// Administration pages load when first opened: most people never see them.
+const EventsPage = lazy(() => import("./pages/Events.js").then((m) => ({ default: m.EventsPage })));
+const PeoplePage = lazy(() => import("./pages/People.js").then((m) => ({ default: m.PeoplePage })));
+const SystemPage = lazy(() => import("./pages/System.js").then((m) => ({ default: m.SystemPage })));
+const SystemsPage = lazy(() => import("./pages/Systems.js").then((m) => ({ default: m.SystemsPage })));
+const TokensPage = lazy(() => import("./pages/Tokens.js").then((m) => ({ default: m.TokensPage })));
+const BrandingPage = lazy(() => import("./pages/Branding.js").then((m) => ({ default: m.BrandingPage })));
+const AutomationsPage = lazy(() =>
+  import("./pages/Automations.js").then((m) => ({ default: m.AutomationsPage })),
+);
+const AutomationEditor = lazy(() =>
+  import("./pages/Automations.js").then((m) => ({ default: m.AutomationEditor })),
+);
 
 function NavLink({
   to,
   active,
-  children,
+  icon,
+  lead,
+  label,
   count,
+  tip,
 }: {
   to: string;
   active: boolean;
-  children: React.ReactNode;
+  icon?: IconName;
+  /** Shown before the label instead of an icon (a system's logo). */
+  lead?: React.ReactNode;
+  label: string;
   count?: number;
+  /** Show the label as a tooltip (the sidebar is collapsed to icons). */
+  tip?: boolean;
 }) {
   return (
-    <Link to={to} className={`nav-link${active ? " active" : ""}`}>
-      {children}
+    <Link to={to} className={`nav-link${active ? " active" : ""}`} title={tip ? label : undefined}>
+      {lead ?? (icon && <Icon name={icon} />)}
+      <span className="nav-label">{label}</span>
       {count ? <span className="nav-count">{count}</span> : null}
     </Link>
   );
 }
+
+const COLLAPSED_KEY = "atrium.sidebar.collapsed";
 
 /** Where to go after signing in: back into a system's sign-in, if that is what sent the person here. */
 function nextAfterLogin(): string | null {
@@ -51,6 +70,39 @@ export function App() {
   const [openApps, setOpenApps] = useState<Record<string, string>>({});
   /** A second system shown next to the current one, to compare. */
   const [side, setSide] = useState<string | null>(null);
+  /** The sidebar shrunk to icons; remembered in this browser. */
+  // Without a choice yet, narrow windows start with it collapsed.
+  const [collapsed, setCollapsed] = useState(() => {
+    const stored = localStorage.getItem(COLLAPSED_KEY);
+    return stored === null ? window.innerWidth < 900 : stored === "1";
+  });
+  const toggleSidebar = useCallback(() => {
+    setCollapsed((c) => {
+      localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
+      return !c;
+    });
+  }, []);
+  // "/" jumps to search, "[" collapses or expands the sidebar (not while typing).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || t?.closest("input, textarea, select, [contenteditable]"))
+        return;
+      if (e.key === "[") toggleSidebar();
+      else if (e.key === "/") {
+        const box = document.querySelector<HTMLInputElement>(".search-box input");
+        if (box && box.offsetParent) {
+          e.preventDefault();
+          box.focus();
+        } else if (box) {
+          e.preventDefault();
+          navigate("/search");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleSidebar]);
   const path = usePath();
   const appMatch = path.match(/^\/apps\/([a-z][a-z0-9-]*)(\/.*)?$/);
   const appId = appMatch?.[1];
@@ -178,19 +230,23 @@ export function App() {
           </button>
         </div>
       )}
-      <div className="layout">
-        <aside className="sidebar">
+      <div className={`layout${collapsed ? " collapsed" : ""}`}>
+        <aside className="sidebar" aria-label="Navigation">
           <Brand />
           <SearchBox />
-          <NavLink to="/" active={path === "/"}>
-            Home
-          </NavLink>
-          <NavLink to="/notifications" active={path === "/notifications"} count={unread}>
-            Notifications
-          </NavLink>
-          <NavLink to="/status" active={path === "/status"}>
-            Status
-          </NavLink>
+          {collapsed && (
+            <NavLink to="/search" active={path === "/search"} icon="search" label="Search (/)" tip />
+          )}
+          <NavLink to="/" active={path === "/"} icon="home" label="Home" tip={collapsed} />
+          <NavLink
+            to="/notifications"
+            active={path === "/notifications"}
+            icon="bell"
+            label="Notifications"
+            count={unread}
+            tip={collapsed}
+          />
+          <NavLink to="/status" active={path === "/status"} icon="status" label="Status" tip={collapsed} />
           {systems.length > 0 && <div className="nav-section">Systems</div>}
           {systems.map((s) => {
             const here = appSystem?.id === s.id;
@@ -198,15 +254,26 @@ export function App() {
             return (
               <div className="nav-system" key={s.id}>
                 {s.embed === "link" && s.pages[0] ? (
-                  <a className="nav-link" href={s.pages[0].url} target="_blank" rel="noreferrer">
-                    <SystemIcon id={s.id} name={s.name} /> {s.name} ↗
+                  <a
+                    className="nav-link"
+                    href={s.pages[0].url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={collapsed ? `${s.name} (opens in a new tab)` : undefined}
+                  >
+                    <SystemIcon id={s.id} name={s.name} /> <span className="nav-label">{s.name} ↗</span>
                   </a>
                 ) : (
-                  <NavLink to={openPath(s)} active={here}>
-                    <SystemIcon id={s.id} name={s.name} /> {s.name}
-                  </NavLink>
+                  <NavLink
+                    to={openPath(s)}
+                    active={here}
+                    lead={<SystemIcon id={s.id} name={s.name} />}
+                    label={s.name}
+                    tip={collapsed}
+                  />
                 )}
                 {here &&
+                  !collapsed &&
                   s.pages.length > 1 &&
                   s.pages.map((p) => (
                     <PageLink
@@ -222,43 +289,64 @@ export function App() {
           {user.isAdmin && (
             <>
               <div className="nav-section">Administration</div>
-              <NavLink to="/admin/systems" active={path.startsWith("/admin/systems")} count={waiting}>
-                Systems
-              </NavLink>
-              <NavLink to="/admin/people" active={path === "/admin/people"}>
-                People
-              </NavLink>
-              <NavLink to="/admin/tokens" active={path === "/admin/tokens"}>
-                Connect tokens
-              </NavLink>
-              <NavLink to="/admin/events" active={path === "/admin/events"}>
-                Events
-              </NavLink>
-              <NavLink to="/admin/automations" active={path.startsWith("/admin/automations")}>
-                Automations
-              </NavLink>
-              <NavLink to="/admin/audit" active={path === "/admin/audit"}>
-                Audit timeline
-              </NavLink>
-              <NavLink to="/admin/branding" active={path === "/admin/branding"}>
-                Branding
-              </NavLink>
+              {(
+                [
+                  ["/admin/systems", "systems", "Systems", waiting],
+                  ["/admin/people", "people", "People"],
+                  ["/admin/tokens", "key", "Connect tokens"],
+                  ["/admin/events", "events", "Events"],
+                  ["/admin/automations", "automations", "Automations"],
+                  ["/admin/audit", "audit", "Audit timeline"],
+                  ["/admin/branding", "branding", "Branding"],
+                ] as [string, IconName, string, number?][]
+              ).map(([to, icon, label, count]) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  active={path === to || path.startsWith(`${to}/`)}
+                  icon={icon}
+                  label={label}
+                  count={count}
+                  tip={collapsed}
+                />
+              ))}
             </>
           )}
           <div className="sidebar-foot">
-            <Link to="/account" className="who">
-              {user.name}
-            </Link>
-            <div className="faint">{user.email}</div>
-            <button className="link" onClick={() => void logout()}>
-              Sign out
+            {collapsed ? (
+              <>
+                <NavLink to="/account" active={path === "/account"} icon="account" label={user.name} tip />
+                <button className="nav-link" title="Sign out" onClick={() => void logout()}>
+                  <Icon name="signout" />
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/account" className="who">
+                  {user.name}
+                </Link>
+                <div className="faint">{user.email}</div>
+                <button className="link" onClick={() => void logout()}>
+                  Sign out
+                </button>
+              </>
+            )}
+            <button
+              className="nav-link collapse-toggle"
+              onClick={toggleSidebar}
+              title={collapsed ? "Expand the sidebar ([)" : "Collapse to icons ([)"}
+              aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+              aria-expanded={!collapsed}
+            >
+              <Icon name={collapsed ? "expand" : "collapse"} />
+              <span className="nav-label">Collapse</span>
             </button>
           </div>
         </aside>
         <main
           className={`main${framed ? " framed" : ""}${framed && side && side !== appSystem?.id ? " split" : ""}`}
         >
-          {page}
+          <Suspense fallback={<p className="muted">Loading…</p>}>{page}</Suspense>
           {Object.entries(openApps).map(([id, at]) => {
             const s = systems.find((x) => x.id === id);
             if (!s) return null;

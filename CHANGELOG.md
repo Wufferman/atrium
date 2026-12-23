@@ -7,6 +7,8 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- M11: collapsible sidebar with icons (`[`), `/` for search, administration pages loaded on demand, the main
+  script down from 400 KB to 262 KB, and precompressed, long-cached static files.
 - M10: sign-in through an upstream identity provider (`ATRIUM_SSO_*`); OAuth for MCP clients (dynamic client
   registration, consent page, connected apps with Disconnect), so ChatGPT and web connectors add Atrium by URL.
 - M9: Fathom and archlens join Atrium, in their own repositories (docs/plans/M9.md).

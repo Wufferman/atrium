@@ -152,11 +152,5 @@ export const MANIFEST_DEFAULTS = {
   requiredOptional: true,
 } as const;
 
-export function roleIdOf(role: ManifestRole): string {
-  return typeof role === "string" ? role : role.id;
-}
-
-/** The label in the requested language, falling back to English. */
-export function labelText(value: Label, language = "en"): string {
-  return typeof value === "string" ? value : (value[language] ?? value.en ?? Object.values(value)[0] ?? "");
-}
+// roleIdOf and labelText live in labels.ts, without zod, so a web page can use them without the schemas.
+export { labelText, roleIdOf } from "./labels.js";
