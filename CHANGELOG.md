@@ -7,6 +7,16 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Arrange your sidebar: folders (inside folders, up to 4 deep) that open and close, drag and drop or Alt + arrow
+  keys to move, and systems you hide (right-click → Hide from sidebar, with Undo). Kept per person
+  (`GET/PUT /api/me/sidebar`); new systems appear at the end. Collapsed, a folder is one icon listing its systems.
+- The Status page is interactive: filter by state, 24 hours or 7 days, sort by column, and open a system's history
+  (response time chart, incidents with their duration, recent checks) from its row or one of its bars. Admins can
+  check one system. `GET /api/status/:id`, `?range=24h|7d`.
+- `ATRIUM_CONNECT_TOKENS` and `ATRIUM_CLIENT_SECRETS` give connect tokens and client secrets in advance, so a
+  Compose file can hand the same values to Atrium and each system.
+- CI was red since the MCP gateway: the CLI's tests expected the hello example without MCP, and Turborepo's cache hid
+  it locally. Tests and typechecks now re-run when a workspace package they use changes.
 - When a session ends while Atrium is open (expired, or signed out elsewhere), the page returns to sign-in and says
   why, instead of failing on every action. The server marks that answer (`details.signedOut`).
 - A page that fails no longer blanks Atrium: the sidebar stays, and the page offers a reload. A tab from before an

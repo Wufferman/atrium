@@ -77,6 +77,13 @@ export interface Database {
     key: string;
     value: string;
   };
+  /** A person's own preferences, such as how their sidebar is arranged. One JSON value per key. */
+  user_preferences: {
+    user_id: string;
+    key: string;
+    value: string;
+    updated_at: string;
+  };
   audit_cursors: {
     system_id: string;
     cursor: string | null;
@@ -494,6 +501,18 @@ const migrationsFor = (postgres: boolean): Record<string, Migration> => ({
       await db.schema.createIndex("notifications_created").on("notifications").column("created_at").execute();
       // Clearing expired OIDC records.
       await db.schema.createIndex("oidc_store_expires").on("oidc_store").column("expires_at").execute();
+    },
+  },
+  "010-user-preferences": {
+    async up(db: Kysely<unknown>) {
+      await db.schema
+        .createTable("user_preferences")
+        .addColumn("user_id", "text", (c) => c.notNull())
+        .addColumn("key", "text", (c) => c.notNull())
+        .addColumn("value", "text", (c) => c.notNull())
+        .addColumn("updated_at", "text", (c) => c.notNull())
+        .addPrimaryKeyConstraint("user_preferences_pk", ["user_id", "key"])
+        .execute();
     },
   },
 });

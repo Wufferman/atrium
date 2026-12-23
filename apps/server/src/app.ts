@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { registerSidebarRoutes } from "./sidebar.js";
 import { writePreshared } from "./preshared.js";
 import { join } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
@@ -107,6 +108,7 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   registerSso(app, db, config, { startSession: auth.startSession, fetch });
   registerRegistryRoutes(app, db, registry);
   registerUserRoutes(app, db, registry);
+  registerSidebarRoutes(app, db);
   const oidc = await registerOidc(app, db, registry, config);
   registerShell(app, db, registry, oidc.issuer);
   const broker = registerBroker(app, db, registry, oidc.issuer, oidc.provider);

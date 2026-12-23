@@ -765,6 +765,13 @@ export async function handle(method: string, path: string, body?: unknown): Prom
   }
 
   if (route === "GET /api/shell") return ok({ systems: shell(), issuer: "https://atrium.example.com/oidc" });
+  // The person's sidebar arrangement, kept apart from the rest so "Reset the demo" keeps it too.
+  if (route === "GET /api/me/sidebar")
+    return ok(JSON.parse(localStorage.getItem("atrium.demo.sidebar") ?? '{"items":[],"hidden":[]}'));
+  if (route === "PUT /api/me/sidebar") {
+    localStorage.setItem("atrium.demo.sidebar", JSON.stringify(body));
+    return ok(body);
+  }
 
   // ---- People
   if (route === "GET /api/admin/users") return ok({ users: state.people });

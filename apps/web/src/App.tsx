@@ -1,6 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, isDemo, setCsrf, whenSignedOut } from "./api.js";
 import { AccountPage } from "./pages/Account.js";
+import {
+  ArrangeSidebar,
+  SystemTree,
+  hideSystem,
+  resolve,
+  toggleFolder,
+  useSidebarLayout,
+} from "./sidebar.js";
 import { NotificationsPage, SearchBox, SearchPage, StatusPage, TimelinePage } from "./pages/Services.js";
 import { ConsentPage, LoginPage, SetupPage } from "./pages/Auth.js";
 import { AppFrame, HomePage, PageLink, appPath } from "./pages/Home.js";
@@ -12,7 +20,14 @@ import { Brand, loadBranding, useBranding } from "./branding.js";
 import { HoverCard } from "./hover.js";
 import { toast } from "./toast.js";
 import type { NotificationView } from "./pages/Services.js";
-import { ContextMenuHost, ShellContext, contextMenu, systemMenu, type ShellActions } from "./contextmenu.js";
+import {
+  ContextMenuHost,
+  ShellContext,
+  contextMenu,
+  systemMenu,
+  type MenuItem,
+  type ShellActions,
+} from "./contextmenu.js";
 import { NotificationsPeek, StatusPeek, SystemMenu } from "./peeks.js";
 
 // Administration pages load when first opened: most people never see them.
@@ -100,6 +115,9 @@ export function App() {
   const [openApps, setOpenApps] = useState<Record<string, string>>({});
   /** A second system shown next to the current one, to compare. */
   const [side, setSide] = useState<string | null>(null);
+  /** The person's own arrangement of the systems in the sidebar, and whether they are arranging it now. */
+  const sidebar = useSidebarLayout(!!session?.user);
+  const [arranging, setArranging] = useState(false);
   /** The sidebar shrunk to icons; remembered in this browser. */
   // Without a choice yet, narrow windows start with it collapsed.
   const [collapsed, setCollapsed] = useState(() => {
@@ -325,6 +343,81 @@ export function App() {
     isAdmin: user.isAdmin,
   };
 
+  /** One system in the sidebar: its link, its hover card, and its pages when it is open. */
+  const renderSystem = (s: ShellSystem) => {
+    const here = appSystem?.id === s.id;
+    const current = appMatch?.[2] ?? s.pages[0]?.path ?? "/";
+    // A framed system can be shown beside the one open now.
+    const besideOf =
+      appSystem && appSystem.id !== s.id && appSystem.embed === "iframe" && s.embed === "iframe"
+        ? appSystem
+        : undefined;
+    return (
+      <div className="nav-system" key={s.id}>
+        {/* Hover lists the system's pages, so any of them is one click away (or opens beside, or in a new tab). */}
+        <HoverCard
+          // The open system already lists its pages below its name.
+          disabled={here && !collapsed && s.pages.length > 1}
+          card={() => (
+            <SystemMenu
+              system={s}
+              besideOf={besideOf}
+              onBeside={(pagePath) => shell.openBeside(s, pagePath)}
+            />
+          )}
+        >
+          {s.embed === "link" && s.pages[0] ? (
+            <a
+              className="nav-link"
+              href={s.pages[0].url}
+              target="_blank"
+              rel="noreferrer"
+              onContextMenu={contextMenu(() => sidebarMenu(s), s.name)}
+            >
+              <SystemIcon id={s.id} name={s.name} /> <span className="nav-label">{s.name} ↗</span>
+            </a>
+          ) : (
+            <NavLink
+              to={openPath(s)}
+              active={here}
+              lead={<SystemIcon id={s.id} name={s.name} />}
+              label={s.name}
+              onContextMenu={contextMenu(() => sidebarMenu(s), s.name)}
+            />
+          )}
+        </HoverCard>
+        {here &&
+          !collapsed &&
+          s.pages.length > 1 &&
+          s.pages.map((p) => (
+            <PageLink
+              key={p.path}
+              system={s}
+              page={p}
+              className={`nav-sub${p.path === current ? " active" : ""}`}
+            />
+          ))}
+      </div>
+    );
+  };
+  const sidebarMenu = (s: ShellSystem): MenuItem[] => [
+    ...systemMenu(shell, s),
+    "-",
+    {
+      label: "Hide from sidebar",
+      icon: "eyeoff",
+      run: () => hideSystem(sidebar.layout, systems, s.id, sidebar.save),
+    },
+    {
+      label: "Arrange sidebar…",
+      icon: "folder",
+      run: () => {
+        if (collapsed) toggleSidebar();
+        setArranging(true);
+      },
+    },
+  ];
+
   return (
     <ShellContext.Provider value={shell}>
       <ContextMenuHost />
@@ -368,65 +461,36 @@ export function App() {
               <NavLink to="/status" active={path === "/status"} icon="status" label="Status" />
             </HoverCard>
             {/* A system without pages (a bridge, say) has nothing to open, so it has no place in the sidebar. */}
-            {systems.some((s) => s.pages.length) && <div className="nav-section">Systems</div>}
-            {systems
-              .filter((s) => s.pages.length)
-              .map((s) => {
-                const here = appSystem?.id === s.id;
-                const current = appMatch?.[2] ?? s.pages[0]?.path ?? "/";
-                // A framed system can be shown beside the one open now.
-                const besideOf =
-                  appSystem && appSystem.id !== s.id && appSystem.embed === "iframe" && s.embed === "iframe"
-                    ? appSystem
-                    : undefined;
-                return (
-                  <div className="nav-system" key={s.id}>
-                    {/* Hover lists the system's pages, so any of them is one click away (or opens beside, or in a new tab). */}
-                    <HoverCard
-                      // The open system already lists its pages below its name.
-                      disabled={here && !collapsed && s.pages.length > 1}
-                      card={() => (
-                        <SystemMenu
-                          system={s}
-                          besideOf={besideOf}
-                          onBeside={(pagePath) => shell.openBeside(s, pagePath)}
-                        />
-                      )}
-                    >
-                      {s.embed === "link" && s.pages[0] ? (
-                        <a
-                          className="nav-link"
-                          href={s.pages[0].url}
-                          target="_blank"
-                          rel="noreferrer"
-                          onContextMenu={contextMenu(() => systemMenu(shell, s), s.name)}
-                        >
-                          <SystemIcon id={s.id} name={s.name} /> <span className="nav-label">{s.name} ↗</span>
-                        </a>
-                      ) : (
-                        <NavLink
-                          to={openPath(s)}
-                          active={here}
-                          lead={<SystemIcon id={s.id} name={s.name} />}
-                          label={s.name}
-                          onContextMenu={contextMenu(() => systemMenu(shell, s), s.name)}
-                        />
-                      )}
-                    </HoverCard>
-                    {here &&
-                      !collapsed &&
-                      s.pages.length > 1 &&
-                      s.pages.map((p) => (
-                        <PageLink
-                          key={p.path}
-                          system={s}
-                          page={p}
-                          className={`nav-sub${p.path === current ? " active" : ""}`}
-                        />
-                      ))}
-                  </div>
-                );
-              })}
+            {systems.some((s) => s.pages.length) && (
+              <div className="nav-section with-action">
+                <span>Systems</span>
+                {!collapsed && !arranging && (
+                  <button
+                    className="section-btn"
+                    onClick={() => setArranging(true)}
+                    title="Arrange the sidebar: folders, order, hidden systems"
+                  >
+                    Arrange
+                  </button>
+                )}
+              </div>
+            )}
+            {arranging && !collapsed ? (
+              <ArrangeSidebar
+                layout={sidebar.layout}
+                systems={systems}
+                onChange={(next) => sidebar.save(next)}
+                onDone={() => setArranging(false)}
+              />
+            ) : (
+              <SystemTree
+                nodes={resolve(sidebar.layout, systems)}
+                collapsed={collapsed}
+                activeId={appSystem?.id}
+                renderSystem={renderSystem}
+                onToggle={(id) => sidebar.save(toggleFolder(sidebar.layout, id), sidebar.layout)}
+              />
+            )}
             {user.isAdmin && (
               <>
                 <div className="nav-section">Administration</div>
