@@ -70,7 +70,15 @@ export function HomePage({ user, systems }: { user: User; systems: ShellSystem[]
   );
 }
 
-export function AppFrame({ system, path }: { system: ShellSystem; path: string }) {
+export function AppFrame({
+  system,
+  path,
+  tools,
+}: {
+  system: ShellSystem;
+  path: string;
+  tools?: React.ReactNode;
+}) {
   const page = system.pages.find((p) => p.path === path) ?? system.pages[0];
   if (!page) return <p className="muted">{system.name} has no pages you can open.</p>;
   const url = page.path === path ? page.url : new URL(path, system.baseUrl).href;
@@ -83,9 +91,20 @@ export function AppFrame({ system, path }: { system: ShellSystem; path: string }
           <span>/</span>
           {page.label}
         </div>
-        <a className="open" href={url} target="_blank" rel="noreferrer">
-          Open in a new tab ↗
-        </a>
+        <div className="frame-tools">
+          {tools}
+          <a
+            href={`${import.meta.env.BASE_URL}${appPath(system, path).slice(1)}`}
+            target="_blank"
+            rel="noreferrer"
+            title="Another Atrium tab with this view"
+          >
+            New Atrium tab
+          </a>
+          <a href={url} target="_blank" rel="noreferrer" title={`${system.name} on its own`}>
+            Open {system.name} alone ↗
+          </a>
+        </div>
       </div>
       <iframe
         key={url}

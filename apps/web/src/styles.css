@@ -563,9 +563,32 @@ pre.json {
   font-weight: 400;
   margin: 0 6px;
 }
-.frame-bar .open {
+.frame-tools {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
   font-size: 13px;
+  white-space: nowrap;
+}
+.frame-tools select {
+  width: auto;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+button.small {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.main.framed.split {
+  flex-direction: row;
+}
+.main.split .frame-host + .frame-host,
+.main.split .frame-host:nth-child(n + 2) {
+  border-left: 1px solid var(--line);
+}
+.main.split .frame-host {
+  min-width: 0;
 }
 iframe.system-frame {
   flex: 1;

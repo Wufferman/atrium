@@ -43,6 +43,8 @@ export function App() {
   const [waiting, setWaiting] = useState(0);
   /** Systems opened in this visit, with the page they were opened at. They stay loaded, like tabs. */
   const [openApps, setOpenApps] = useState<Record<string, string>>({});
+  /** A second system shown next to the current one, to compare. */
+  const [side, setSide] = useState<string | null>(null);
   const path = usePath();
   const appMatch = path.match(/^\/apps\/([a-z][a-z0-9-]*)(\/.*)?$/);
   const appId = appMatch?.[1];
@@ -199,18 +201,45 @@ export function App() {
             </button>
           </div>
         </aside>
-        <main className={`main${framed ? " framed" : ""}`}>
+        <main
+          className={`main${framed ? " framed" : ""}${framed && side && side !== appSystem?.id ? " split" : ""}`}
+        >
           {page}
           {Object.entries(openApps).map(([id, at]) => {
             const s = systems.find((x) => x.id === id);
             if (!s) return null;
+            const main = appSystem?.id === id;
+            const beside = !!appSystem && side === id && !main;
+            const others = systems.filter((x) => x.id !== id && x.embed === "iframe" && x.pages.length);
+            const tools = main ? (
+              <select
+                aria-label="Show another system side by side"
+                value={side && side !== id ? side : ""}
+                onChange={(e) => {
+                  const other = e.target.value || null;
+                  if (other) setOpenApps((open) => (other in open ? open : { ...open, [other]: "" }));
+                  setSide(other);
+                }}
+              >
+                <option value="">Side by side…</option>
+                {others.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            ) : beside ? (
+              <button className="small" onClick={() => setSide(null)}>
+                Close
+              </button>
+            ) : null;
             return (
               <div
                 key={id}
                 className="frame-host"
-                style={{ display: appSystem?.id === id ? "flex" : "none" }}
+                style={{ display: main || beside ? "flex" : "none", order: main ? 0 : 1 }}
               >
-                <AppFrame system={s} path={at || "/"} />
+                <AppFrame system={s} path={at || "/"} tools={tools} />
               </div>
             );
           })}
