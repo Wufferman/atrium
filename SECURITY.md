@@ -41,7 +41,12 @@ Only the latest release receives security fixes while the project is pre-1.0.
 The rest of the host's design ( capability broker with short-lived scoped tokens, signed events, sandboxed frames,
 audited MCP gateway) is described in the design document and arrives with milestones M2 to M7.
 
-- **Automations:** only administrators may create them. Code steps run in a worker thread in an empty V8 context
-  (no Node globals, no network, no eval from strings), stopped after 2 seconds or 64 MB; `node:vm` is not a hard
-  security boundary, which is why it is limited to administrators. MCP tool steps run as the person who last saved the
-  automation, and are audited.
+- **Automations:** only administrators may create them. Code steps are isolated in three layers:
+  1. The code runs in QuickJS, a separate JavaScript engine compiled to WebAssembly, with no host functions: nothing
+     from Node (require, process, files, network, timers) exists there, and data crosses only as JSON strings.
+  2. Each run is its own short-lived Node process with no environment variables, Node's permission model on (it may
+     read only the QuickJS files; writing files, starting processes, threads and native add-ons are refused) and a
+     small heap. None of Atrium's memory, database or keys is in that process.
+  3. Atrium kills the process after its time limit (2 s) or when its memory passes 128 MB as the operating system
+     counts it (on Linux, as in the Docker image), and refuses output over 1 MB.
+     MCP tool steps run as the person who last saved the automation, and every call is audited.
