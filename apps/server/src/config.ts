@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { SYSTEM_ID_PATTERN } from "@atrium/contract";
 
 export interface Config {
   /** The URL people reach Atrium at. */
@@ -23,6 +24,32 @@ export interface Config {
   mcpOAuth: boolean;
   /** Days events and notifications are kept (ATRIUM_RETENTION_DAYS, default 90). 0 keeps them. Audit is kept. */
   retentionDays: number;
+  /**
+   * Connect tokens and client secrets given in advance (ATRIUM_CONNECT_TOKENS, ATRIUM_CLIENT_SECRETS: "id=value"
+   * pairs), so a deployment can hand the same values to Atrium and each system. A system still needs approval.
+   */
+  preshared: { connectTokens: Record<string, string>; clientSecrets: Record<string, string> };
+}
+
+/** Parses "id=value,id=value" (commas, spaces or new lines between pairs), checking each id and value. */
+function pairs(env: Record<string, string | undefined>, name: string, prefix: string) {
+  const out: Record<string, string> = {};
+  for (const item of (env[name] ?? "").split(/[\s,]+/).filter(Boolean)) {
+    const i = item.indexOf("=");
+    const [id, value] = [item.slice(0, i), item.slice(i + 1)];
+    if (i < 1 || !SYSTEM_ID_PATTERN.test(id))
+      throw new Error(
+        `${name}: "${item.slice(0, 40)}" must be <system id>=<value>, such as fathom=${prefix}…`,
+      );
+    if (!value.startsWith(prefix) || !/^[A-Za-z0-9_-]{32,}$/.test(value.slice(prefix.length)))
+      throw new Error(
+        `${name}: the value for "${id}" must be ${prefix} and at least 32 random letters, digits, - or _ ` +
+          `(for example ${prefix}$(openssl rand -hex 24))`,
+      );
+    if (id in out) throw new Error(`${name}: "${id}" is given twice`);
+    out[id] = value;
+  }
+  return out;
 }
 
 export interface SsoConfig {
@@ -115,5 +142,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sso: loadSso(env, bool, allowHttp),
     mcpOAuth: bool("ATRIUM_MCP_OAUTH", true),
     retentionDays,
+    preshared: {
+      connectTokens: pairs(env, "ATRIUM_CONNECT_TOKENS", "atr_con_"),
+      clientSecrets: pairs(env, "ATRIUM_CLIENT_SECRETS", "atr_cs_"),
+    },
   };
 }

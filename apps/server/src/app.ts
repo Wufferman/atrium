@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { writePreshared } from "./preshared.js";
 import { join } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import cookie from "@fastify/cookie";
@@ -52,6 +53,7 @@ export interface Atrium {
 
 export async function buildApp({ config, db, fetch, logger = false }: AppOptions): Promise<Atrium> {
   const app = Fastify({ logger, trustProxy: true, bodyLimit: 1024 * 1024 });
+  await writePreshared(db, config.preshared, (msg) => app.log.info(msg));
   const registry = new Registry(
     db,
     { allowHttp: config.allowHttp, timeoutMs: config.fetchTimeoutMs, fetch },

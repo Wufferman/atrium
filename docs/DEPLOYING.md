@@ -36,6 +36,20 @@ the compose network gives the containers the same names. So one address works fo
 | `ATRIUM_MCP_OAUTH`       | `true`             | MCP clients (ChatGPT, Claude's web connectors) may register and sign in with OAuth.  |
 | `ATRIUM_SSO_*`           | off                | Sign-in through your identity provider; see below.                                   |
 
+### Connect tokens and client secrets set in advance
+
+A deployment that starts Atrium and its systems together (such as the Compose files in `deploy/`) can give both sides
+the same values up front, instead of copying them out of Atrium's UI:
+
+| Variable                | Meaning                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| `ATRIUM_CONNECT_TOKENS` | `fathom=atr_con_…,archlens=atr_con_…`: a connect token per system id, added at start.       |
+| `ATRIUM_CLIENT_SECRETS` | `fathom=atr_cs_…,archlens=atr_cs_…`: a client secret per system id, set if it has none yet. |
+
+Make each value with `openssl rand -hex 24` after the prefix. A system still asks to join and waits for an
+administrator's approval; a token only proves it may ask. A client secret made later in Atrium's UI replaces the one
+from the environment, and a revoked connect token stays revoked until its value changes.
+
 ### Sign-in through your identity provider
 
 Atrium can let people sign in with Entra ID, Google Workspace, Keycloak or any OpenID Connect provider. Register
