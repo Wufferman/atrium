@@ -7,6 +7,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Systems can use Material Design Icons too: a manifest may declare `icon: "mdi:<name>"` (contract change, all
+  existing manifests stay valid), and an administrator can pick an icon and tile colour for any system from its
+  page (click its icon), shown everywhere for everyone in place of its logo. "Use its own icon" puts it back.
 - A folder's icon can also be any [Material Design Icon](https://pictogrammers.com/library/mdi/) by name
   (`rocket-launch`, stored as `mdi:rocket-launch`), with a preview and a check of the name. The icon set
   (`@mdi/js`, Apache-2.0) is loaded only when one is used.

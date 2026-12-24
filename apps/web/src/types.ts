@@ -26,6 +26,7 @@ export interface ShellSystem {
   name: string;
   description?: string;
   icon?: string;
+  iconColor?: string;
   baseUrl: string;
   embed: "iframe" | "link";
   roles: string[];
@@ -45,6 +46,8 @@ export interface SystemView {
   version: string;
   description?: string;
   icon?: string;
+  /** An administrator's icon and colour for the system, shown instead of its own. */
+  iconChoice?: { icon?: string; color?: string };
   baseUrl: string;
   manifestUrl: string;
   status: "pending" | "active" | "disabled";

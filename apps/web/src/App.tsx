@@ -14,7 +14,7 @@ import { ConsentPage, LoginPage, SetupPage } from "./pages/Auth.js";
 import { AppFrame, HomePage, PageLink, appPath } from "./pages/Home.js";
 import { Link, match, navigate, usePath } from "./router.js";
 import type { Session, ShellSystem, SystemView } from "./types.js";
-import { Loading, PageBoundary, SystemIcon } from "./ui.js";
+import { Loading, PageBoundary, SystemIcon, iconOfView, setSystemIcons } from "./ui.js";
 import { Icon, type IconName } from "./icons.js";
 import { Brand, loadBranding, useBranding } from "./branding.js";
 import { HoverCard } from "./hover.js";
@@ -173,11 +173,13 @@ export function App() {
   }, []);
   const loadShell = useCallback(async () => {
     const r = await api.get<{ systems: ShellSystem[] }>("/api/shell").catch(() => ({ systems: [] }));
+    setSystemIcons(r.systems.map((x) => ({ id: x.id, icon: x.icon, color: x.iconColor })));
     setSystems(r.systems);
     setShellLoaded(true);
   }, []);
   const loadCounts = useCallback(async () => {
     const r = await api.get<{ systems: SystemView[] }>("/api/admin/systems").catch(() => ({ systems: [] }));
+    setSystemIcons(r.systems.map(iconOfView));
     setWaiting(r.systems.filter((s) => s.needsApproval).length);
     await loadShell();
   }, [loadShell]);

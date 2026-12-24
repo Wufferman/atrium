@@ -136,6 +136,12 @@ describe("validateManifest", () => {
     expect(messages({ ...base, name: undefined })).toEqual(["error name: is required"]);
   });
 
+  it("takes Material Design Icons as mdi:<name>", () => {
+    expect(validateManifest({ ...base, icon: "mdi:rocket-launch" }).ok).toBe(true);
+    expect(validateManifest({ ...base, icon: "mdi:Rocket" }).ok).toBe(false);
+    expect(validateManifest({ ...base, icon: "mdi:" }).ok).toBe(false);
+  });
+
   it("allows extensions but no other unknown fields", () => {
     expect(validateManifest({ ...base, "x-team": "platform" }).ok).toBe(true);
     expect(messages({ ...base, color: "red" })).toEqual([

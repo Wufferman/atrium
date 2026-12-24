@@ -1,6 +1,9 @@
 import type { CategoryDiff } from "@atrium/contract";
 import { useState } from "react";
 import { ExternalForm } from "./External.js";
+import { Icon } from "../icons.js";
+import { MdiField, isMdi } from "../mdi.js";
+import { FOLDER_COLORS } from "../sidebar.js";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";
 import type { SystemDetail } from "../types.js";
@@ -13,6 +16,8 @@ import {
   useLoad,
   when,
   Loading,
+  iconOfView,
+  setSystemIcons,
   type ToastArgs,
 } from "../ui.js";
 
@@ -188,6 +193,71 @@ function CredentialsPanel({ id, signIn, external }: { id: string; signIn: boolea
   );
 }
 
+/**
+ * An administrator's icon for a system: any Material Design Icon and a tile colour, shown everywhere instead of the
+ * system's own logo, for everyone. "Use its own" puts back what the system declares.
+ */
+function IconPanel(props: { system: SystemDetail; onSaved: (s: SystemDetail) => void; onClose: () => void }) {
+  const s = props.system;
+  const choice = s.iconChoice ?? {};
+  const act = useAction();
+  const save = (next: { icon?: string; color?: string }) =>
+    void act.run(async () => {
+      const body = Object.fromEntries(Object.entries(next).filter(([, v]) => v));
+      await api.put(`/api/admin/systems/${s.id}/icon`, body);
+      const r = await api.get<{ system: SystemDetail }>(`/api/admin/systems/${s.id}`);
+      setSystemIcons([iconOfView(r.system)]);
+      props.onSaved(r.system);
+    });
+  const declared = isMdi(s.manifest.icon) ? s.manifest.icon : undefined;
+  return (
+    <div className="panel icon-panel" onKeyDown={(e) => e.key === "Escape" && props.onClose()}>
+      <h2>Icon</h2>
+      <p className="muted small">
+        Shown for {s.name} everywhere in Atrium, for everyone, instead of
+        {declared ? ` the icon it declares (${declared})` : " the logo Atrium finds on its pages"}.
+      </p>
+      <div className="icon-panel-row">
+        <MdiField
+          value={choice.icon ?? ""}
+          color={choice.color}
+          placeholder="An MDI icon, such as rocket-launch"
+          onPick={(icon) => save({ ...choice, icon })}
+        />
+        <div className="picker-colors" role="group" aria-label="Tile colour">
+          <button
+            className={`swatch none${!choice.color ? " on" : ""}`}
+            aria-pressed={!choice.color}
+            aria-label="Default colour"
+            title="Default colour"
+            onClick={() => save({ ...choice, color: undefined })}
+          />
+          {FOLDER_COLORS.map((c) => (
+            <button
+              key={c}
+              className={`swatch${choice.color === c ? " on" : ""}`}
+              aria-pressed={choice.color === c}
+              aria-label={c}
+              title={c}
+              style={{ background: c }}
+              onClick={() => save({ ...choice, color: c })}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="row" style={{ marginTop: 12 }}>
+        <button onClick={() => save({})} disabled={act.busy || (!choice.icon && !choice.color)}>
+          Use its own icon
+        </button>
+        <button className="link" onClick={props.onClose}>
+          Close
+        </button>
+      </div>
+      <ErrorBox error={act.error} />
+    </div>
+  );
+}
+
 export function SystemPage({ id, onChange }: { id: string; onChange: () => void }) {
   const { data, error, setData } = useLoad(
     () => api.get<{ system: SystemDetail }>(`/api/admin/systems/${id}`),
@@ -195,6 +265,7 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
   );
   const act = useAction();
   const [editing, setEditing] = useState(false);
+  const [iconing, setIconing] = useState(false);
   const s = data?.system;
 
   const DONE: Record<string, (name: string) => ToastArgs> = {
@@ -234,7 +305,18 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
       <PageHead
         title={
           <span className="sys">
-            <SystemIcon id={s.id} name={s.name} big />
+            <button
+              className="icon-edit"
+              title="Change the icon"
+              aria-label={`Change the icon of ${s.name}`}
+              aria-expanded={iconing}
+              onClick={() => setIconing((v) => !v)}
+            >
+              <SystemIcon id={s.id} name={s.name} big />
+              <span className="icon-edit-badge" aria-hidden>
+                <Icon name="pencil" />
+              </span>
+            </button>
             <span>
               {s.name} <StatusBadge system={s} />
               <div className="faint" style={{ fontWeight: 400, fontSize: 13 }}>
@@ -268,6 +350,9 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
         </button>
       </PageHead>
       <ErrorBox error={act.error} />
+      {iconing && (
+        <IconPanel system={s} onSaved={(system) => setData({ system })} onClose={() => setIconing(false)} />
+      )}
       {editing && (
         <div className="panel">
           <h2>Edit {s.name}</h2>

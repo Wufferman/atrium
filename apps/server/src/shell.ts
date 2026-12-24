@@ -3,6 +3,7 @@ import { effective, labelText, resolveUrl, type Manifest } from "@atrium/contrac
 import { requireUser } from "./auth.js";
 import type { Db } from "./db.js";
 import type { Registry } from "./registry/service.js";
+import { iconChoices, shownIcon, type IconChoice } from "./system-icons.js";
 import { canUse, effectiveRoles, rolesOf } from "./users.js";
 
 export interface ShellSystem {
@@ -10,6 +11,8 @@ export interface ShellSystem {
   name: string;
   description?: string;
   icon?: string;
+  /** The tile colour an administrator chose for the icon. */
+  iconColor?: string;
   baseUrl: string;
   embed: "iframe" | "link";
   roles: string[];
@@ -18,7 +21,12 @@ export interface ShellSystem {
 }
 
 /** What one person sees of one system: only pages their roles allow. */
-export function shellSystem(m: Manifest, assigned: string[] | undefined, isAdmin: boolean): ShellSystem {
+export function shellSystem(
+  m: Manifest,
+  assigned: string[] | undefined,
+  isAdmin: boolean,
+  choice?: IconChoice,
+): ShellSystem {
   const roles = effectiveRoles(m, assigned);
   const pages = (m.ui?.nav ?? [])
     .filter((n) => !n.roles?.length || n.roles.some((r) => roles.includes(r)))
@@ -27,7 +35,7 @@ export function shellSystem(m: Manifest, assigned: string[] | undefined, isAdmin
     id: m.id,
     name: m.name,
     description: m.description,
-    icon: m.icon,
+    ...shownIcon(m.icon, choice),
     baseUrl: m.baseUrl,
     embed: effective(m).embed,
     roles,
@@ -39,9 +47,10 @@ export function shellSystem(m: Manifest, assigned: string[] | undefined, isAdmin
 export function registerShell(app: FastifyInstance, db: Db, registry: Registry, issuer: string) {
   app.get("/api/shell", { preHandler: requireUser }, async (req) => {
     const assigned = await rolesOf(db, req.user!.id);
+    const choices = await iconChoices(db);
     const systems = (await registry.activeManifests())
       .filter((m) => canUse(m, assigned[m.id]))
-      .map((m) => shellSystem(m, assigned[m.id], req.user!.isAdmin));
+      .map((m) => shellSystem(m, assigned[m.id], req.user!.isAdmin, choices.get(m.id)));
     return { systems, issuer };
   });
 

@@ -253,6 +253,10 @@ function audit(action: string, target: string | null, actor = ADMIN.email) {
   });
 }
 
+/** Icons an administrator picked for systems, kept in this browser. */
+const iconChoices = (): Record<string, { icon?: string; color?: string }> =>
+  JSON.parse(localStorage.getItem("atrium.demo.icons") ?? "{}");
+
 function view(r: SystemRow): SystemView {
   const m = r.current;
   const currentHash = hash(m);
@@ -263,6 +267,7 @@ function view(r: SystemRow): SystemView {
     version: m.version,
     description: m.description,
     icon: m.icon,
+    iconChoice: iconChoices()[r.id],
     baseUrl: m.baseUrl,
     manifestUrl: r.manifestUrl,
     status: r.status,
@@ -351,6 +356,18 @@ export async function handle(method: string, path: string, body?: unknown): Prom
   if (!state.signedIn) return fail(401, "Sign in first.");
 
   if (route === "GET /api/admin/systems") return ok({ systems: state.systems.map(view) });
+  const iconRoute = route.match(/^PUT \/api\/admin\/systems\/([a-z0-9-]+)\/icon$/);
+  if (iconRoute) {
+    const all = iconChoices();
+    const c = b as { icon?: string; color?: string };
+    if (c.icon && !/^mdi:[a-z0-9]+(-[a-z0-9]+)*$/.test(c.icon))
+      return fail(400, "icon: an icon is a Material Design Icon such as mdi:rocket-launch");
+    if (c.icon || c.color) all[iconRoute[1]!] = { icon: c.icon, color: c.color };
+    else delete all[iconRoute[1]!];
+    localStorage.setItem("atrium.demo.icons", JSON.stringify(all));
+    audit("system.icon", iconRoute[1]!);
+    return ok({ ok: true, ...c });
+  }
   if (route === "POST /api/admin/systems") {
     const got = await readManifest(String(b.url ?? ""));
     if (!got.manifest) return fail(422, got.error!);
@@ -891,7 +908,8 @@ function shell(): ShellSystem[] {
       id: m.id,
       name: r_name(m.id) ?? m.name,
       description: m.description,
-      icon: m.icon,
+      icon: iconChoices()[m.id]?.icon ?? m.icon,
+      iconColor: iconChoices()[m.id]?.color,
       baseUrl: m.baseUrl,
       embed: effective(m).embed,
       roles,

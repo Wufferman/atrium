@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { api } from "./api.js";
 import { HoverCard } from "./hover.js";
 import { Icon, type IconName } from "./icons.js";
-import { MdiIcon, isMdi, useMdiPath } from "./mdi.js";
+import { MdiField, MdiIcon, isMdi } from "./mdi.js";
 import { Link } from "./router.js";
 import { toast } from "./toast.js";
 import type { ShellSystem } from "./types.js";
@@ -681,62 +681,4 @@ export function toggleFolder(layout: SidebarLayout, id: string): SidebarLayout {
     f.open = !f.open;
   }
   return next;
-}
-
-/**
- * Any Material Design Icon by name ("rocket-launch" or "mdi:rocket-launch"), with a preview. Names are listed at
- * pictogrammers.com/library/mdi.
- */
-function MdiField(props: { value: string; color?: string; onPick: (icon: string) => void }) {
-  const [text, setText] = useState(props.value);
-  const name = text.trim().toLowerCase();
-  const icon = name ? (name.startsWith("mdi:") ? name : `mdi:${name}`) : "";
-  const valid = isMdi(icon);
-  const path = useMdiPath(valid ? icon : undefined);
-  const problem = !name
-    ? null
-    : !valid
-      ? "Use the name as written in the library, such as rocket-launch."
-      : path === null
-        ? `There is no MDI icon "${icon.slice(4)}".`
-        : null;
-  const pick = () => {
-    if (valid && path) props.onPick(icon);
-  };
-  return (
-    <div className="mdi-field">
-      <div className="mdi-row">
-        <span className="mdi-preview" style={props.color ? { color: props.color } : undefined} aria-hidden>
-          {valid && path ? <MdiIcon icon={icon} /> : <Icon name="search" />}
-        </span>
-        <input
-          value={text}
-          placeholder="Or an MDI icon: rocket-launch"
-          aria-label="Material Design Icon name"
-          aria-invalid={!!problem}
-          spellCheck={false}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") pick();
-          }}
-        />
-        <button className="side-btn" disabled={!valid || !path || icon === props.value} onClick={pick}>
-          Use
-        </button>
-      </div>
-      {problem ? (
-        <div className="mdi-hint bad">{problem}</div>
-      ) : (
-        <a
-          className="mdi-hint"
-          href="https://pictogrammers.com/library/mdi/"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Browse the icons ↗
-        </a>
-      )}
-    </div>
-  );
 }

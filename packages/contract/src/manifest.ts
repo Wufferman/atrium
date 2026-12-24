@@ -39,8 +39,8 @@ const icon = z
   .string()
   .max(512)
   .regex(
-    /^(\/(?!\/)[^\s]*|https:\/\/[^\s]+|[a-z][a-z0-9-]{0,31})$/,
-    "must be a path, an https URL or an icon name",
+    /^(\/(?!\/)[^\s]*|https:\/\/[^\s]+|[a-z][a-z0-9-]{0,31}|mdi:[a-z0-9]+(-[a-z0-9]+)*)$/,
+    "must be a path, an https URL, an icon name or a Material Design Icon such as mdi:rocket-launch",
   );
 
 const httpUrl = z

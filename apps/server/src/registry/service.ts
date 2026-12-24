@@ -1,6 +1,7 @@
 import { validateManifest, type Issue, type Manifest } from "@atrium/contract";
 import { audit } from "../audit.js";
 import type { Database, Db } from "../db.js";
+import { iconChoices, type IconChoice } from "../system-icons.js";
 import { HttpError, hashManifest, now } from "../util.js";
 import { challengeSystem, fetchManifest, type ConfirmResult, type FetchOptions } from "./fetch.js";
 import { diffGrants, needsApproval, type CategoryDiff } from "@atrium/contract";
@@ -13,6 +14,8 @@ export interface SystemView {
   version: string;
   description?: string;
   icon?: string;
+  /** An administrator's icon and colour for the system, shown instead of its own. */
+  iconChoice?: IconChoice;
   baseUrl: string;
   manifestUrl: string;
   status: Row["status"];
@@ -386,20 +389,23 @@ export class Registry {
       await tx.deleteFrom("oidc_clients").where("system_id", "=", id).execute();
       await tx.deleteFrom("health_checks").where("system_id", "=", id).execute();
       await tx.deleteFrom("audit_cursors").where("system_id", "=", id).execute();
+      await tx.deleteFrom("settings").where("key", "=", `system-icon.${id}`).execute();
     });
     await audit(this.db, { actor, action: "system.remove", target: id });
   }
 
   async list(): Promise<SystemView[]> {
     const rows = await this.db.selectFrom("systems").selectAll().orderBy("id").execute();
-    return rows.map((r) => view(r));
+    const choices = await iconChoices(this.db);
+    return rows.map((r) => ({ ...view(r), iconChoice: choices.get(r.id) }));
   }
 
   async detail(id: string): Promise<SystemDetail> {
     const row = await this.mustRow(id);
     const manifest = JSON.parse(row.current_manifest) as Manifest;
     const approved = parse(row.approved_manifest);
-    return { ...view(row), diff: diffGrants(approved, manifest), manifest, approved };
+    const iconChoice = (await iconChoices(this.db)).get(id);
+    return { ...view(row), iconChoice, diff: diffGrants(approved, manifest), manifest, approved };
   }
 
   /** The approved manifests of active systems: what the rest of Atrium works with. */

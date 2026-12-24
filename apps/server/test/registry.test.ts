@@ -367,6 +367,31 @@ describe("external systems (M12)", () => {
     ui: { nav: [{ label: "Dashboards", path: "/dashboards" }] },
   };
 
+  it("shows a declared MDI icon, or the one an administrator picks, until reset", async () => {
+    await call("POST", "/api/admin/systems/external", { manifest: { ...grafana, icon: "mdi:chart-line" } });
+    const shellIcon = async () => (await call("GET", "/api/shell")).body.systems[0];
+    expect(await shellIcon()).toMatchObject({ icon: "mdi:chart-line" });
+
+    const set = await call("PUT", "/api/admin/systems/grafana/icon", {
+      icon: "mdi:rocket-launch",
+      color: "#e03131",
+    });
+    expect(set.status).toBe(200);
+    expect(await shellIcon()).toMatchObject({ icon: "mdi:rocket-launch", iconColor: "#e03131" });
+    expect((await call("GET", "/api/admin/systems/grafana")).body.system.iconChoice).toEqual({
+      icon: "mdi:rocket-launch",
+      color: "#e03131",
+    });
+
+    const bad = await call("PUT", "/api/admin/systems/grafana/icon", { icon: "https://evil.example/x.svg" });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toMatch(/icon: an icon is a Material Design Icon/);
+
+    await call("PUT", "/api/admin/systems/grafana/icon", {});
+    expect((await shellIcon()).icon).toBe("mdi:chart-line");
+    expect((await shellIcon()).iconColor).toBeUndefined();
+  });
+
   it("adds a product described by an administrator, active at once and never refetched", async () => {
     const added = await call("POST", "/api/admin/systems/external", { manifest: grafana });
     expect(added.status).toBe(201);

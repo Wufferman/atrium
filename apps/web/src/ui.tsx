@@ -1,4 +1,5 @@
-import { Component, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { MdiIcon, isMdi } from "./mdi.js";
 import { logoUrl, watchPending } from "./api.js";
 import type { SystemView } from "./types.js";
 import { toast, type ToastOptions } from "./toast.js";
@@ -43,6 +44,36 @@ export function ProgressBar() {
 
 const COLORS = ["#3b5bdb", "#0c8599", "#6741d9", "#d9480f", "#2b8a3e", "#c2255c", "#1971c2", "#5f3dc4"];
 
+/**
+ * The icon each system shows when it is not its logo: an MDI icon the system declares or an administrator picked, and
+ * the tile's colour. Filled from what Atrium loads (the shell, the admin list), so every SystemIcon follows it.
+ */
+const shownIcons = new Map<string, { icon?: string; color?: string }>();
+let iconsVersion = 0;
+const iconListeners = new Set<() => void>();
+/** What a system shows, from the admin view of it. */
+export const iconOfView = (s: SystemView) => ({
+  id: s.id,
+  icon: s.iconChoice?.icon ?? s.icon,
+  color: s.iconChoice?.color,
+});
+export function setSystemIcons(list: { id: string; icon?: string; color?: string }[]) {
+  let changed = false;
+  for (const { id, icon, color } of list) {
+    const was = shownIcons.get(id);
+    if (was?.icon === icon && was?.color === color) continue;
+    shownIcons.set(id, { icon, color });
+    changed = true;
+  }
+  if (!changed) return;
+  iconsVersion++;
+  for (const l of iconListeners) l();
+}
+const subscribeIcons = (l: () => void) => {
+  iconListeners.add(l);
+  return () => iconListeners.delete(l);
+};
+
 /** Systems whose logo did not load in this visit, so they are not asked again. */
 const noLogo = new Set<string>();
 
@@ -62,8 +93,18 @@ export function SystemIcon({
   person?: boolean;
 }) {
   const [failed, setFailed] = useState(() => person || noLogo.has(id));
+  useSyncExternalStore(subscribeIcons, () => iconsVersion);
+  const shown = person ? undefined : shownIcons.get(id);
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const color = shown?.color ?? COLORS[h % COLORS.length];
+  // An MDI icon, declared or picked by an administrator, wins over the logo found on the system's pages.
+  if (isMdi(shown?.icon))
+    return (
+      <span className={`sys-icon mdi-tile${big ? " big" : ""}`} style={{ background: color }} aria-hidden>
+        <MdiIcon icon={shown.icon} fallback={name.slice(0, 1).toUpperCase()} />
+      </span>
+    );
   if (!failed)
     return (
       <img
@@ -77,11 +118,7 @@ export function SystemIcon({
       />
     );
   return (
-    <span
-      className={`sys-icon${big ? " big" : ""}`}
-      style={{ background: COLORS[h % COLORS.length] }}
-      aria-hidden
-    >
+    <span className={`sys-icon${big ? " big" : ""}`} style={{ background: color }} aria-hidden>
       {name.slice(0, 1).toUpperCase()}
     </span>
   );
