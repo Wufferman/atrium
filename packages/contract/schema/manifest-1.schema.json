@@ -86,14 +86,14 @@
         "anyOf": [
           {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$"
           },
           {
             "type": "object",
             "properties": {
               "id": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                "pattern": "^[a-z][a-z0-9_-]{0,31}$"
               },
               "label": {
                 "anyOf": [
@@ -181,7 +181,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^[a-z][a-z0-9-]{0,31}$"
+                  "pattern": "^[a-z][a-z0-9_-]{0,31}$"
                 }
               }
             },
@@ -309,6 +309,18 @@
       "type": "string",
       "maxLength": 512,
       "pattern": "^\\/(?!\\/)[^\\s#?]*$"
+    },
+    "tokenSigning": {
+      "minItems": 1,
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "ML-DSA-65",
+          "RS256"
+        ]
+      }
     }
   },
   "required": [

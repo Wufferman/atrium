@@ -102,7 +102,71 @@ function UsesPanel({ id }: { id: string }) {
   );
 }
 
+interface CheckResult {
+  id: string;
+  title: string;
+  status: "pass" | "warn" | "fail" | "skip";
+  detail?: string;
+  fix?: string;
+}
+
+/** The conformance check (`atrium check`), run by Atrium against the system as Atrium sees it. */
+function CheckPanel({ id }: { id: string }) {
+  const [report, setReport] = useState<{ results: CheckResult[]; summary: Record<string, number> }>();
+  const [showPassed, setShowPassed] = useState(false);
+  const act = useAction();
+  const run = () =>
+    void act.run(async () => {
+      const r = await api.post<{ results: CheckResult[]; summary: Record<string, number> }>(
+        `/api/admin/systems/${id}/check`,
+      );
+      setReport(r);
+    });
+  const shown = report?.results.filter((r) => showPassed || r.status === "fail" || r.status === "warn") ?? [];
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <h2>Check</h2>
+        <button onClick={run} disabled={act.busy}>
+          {act.busy ? "Checking…" : report ? "Check again" : "Run the check"}
+        </button>
+      </div>
+      {!report && (
+        <p className="muted" style={{ marginTop: 0 }}>
+          Checks the system against the contract the way this Atrium sees it: manifest, health, framing, that
+          its endpoints refuse calls without a token, and how Atrium signs for it. The same check as{" "}
+          <code>atrium check</code>.
+        </p>
+      )}
+      {report && (
+        <>
+          <p style={{ marginTop: 0 }}>
+            <span className="badge active">{report.summary.pass} passed</span>{" "}
+            {!!report.summary.warn && <span className="badge pending">{report.summary.warn} to improve</span>}{" "}
+            {!!report.summary.fail && <span className="badge error">{report.summary.fail} failed</span>}{" "}
+            <button className="link" onClick={() => setShowPassed((v) => !v)}>
+              {showPassed ? "Hide passed" : "Show all"}
+            </button>
+          </p>
+          {!shown.length && <p className="faint">Nothing to fix.</p>}
+          <ul className="check-list">
+            {shown.map((r) => (
+              <li key={r.id + r.title} className={r.status}>
+                <strong>{r.title}</strong>
+                {r.detail && <div className="muted">{r.detail}</div>}
+                {r.fix && <div className="fix">Fix: {r.fix}</div>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <ErrorBox error={act.error} />
+    </div>
+  );
+}
+
 function CredentialsPanel({ id, signIn, external }: { id: string; signIn: boolean; external?: boolean }) {
+  const [version, setVersion] = useState(0);
   const { data } = useLoad(
     () =>
       api.get<{
@@ -111,8 +175,9 @@ function CredentialsPanel({ id, signIn, external }: { id: string; signIn: boolea
         clientId: string;
         secretCreatedAt: string | null;
         secretCreatedBy: string | null;
+        secretFromConnectToken?: boolean;
       }>(`/api/admin/systems/${id}/oidc`),
-    [id],
+    [id, version],
   );
   const [created, setCreated] = useState<string>();
   const act = useAction();
@@ -132,6 +197,19 @@ function CredentialsPanel({ id, signIn, external }: { id: string; signIn: boolea
       ["New client secret created", { detail: "Copy it now: it is shown only once." }],
     );
   };
+  const backToDerived = () => {
+    if (
+      !confirm(
+        "Remove the created client secret? The system then authenticates with the secret that follows from its connect token, so it no longer needs ATRIUM_CLIENT_SECRET.",
+      )
+    )
+      return;
+    void act.run(async () => {
+      await api.del(`/api/admin/systems/${id}/oidc/secret`);
+      setCreated(undefined);
+      setVersion((v) => v + 1);
+    }, "The connect token gives the secret again");
+  };
   if (!data) return null;
   return (
     <div className="panel">
@@ -144,8 +222,8 @@ function CredentialsPanel({ id, signIn, external }: { id: string; signIn: boolea
         </p>
       ) : (
         <p className="muted" style={{ marginTop: 0 }}>
-          The system authenticates to Atrium with its id and client secret (<code>ATRIUM_CLIENT_SECRET</code>
-          ), to call other systems' capabilities
+          The system authenticates to Atrium with its id and client secret to send events and notifications,
+          call other systems' capabilities
           {signIn ? (
             <>
               {" "}
@@ -172,11 +250,34 @@ function CredentialsPanel({ id, signIn, external }: { id: string; signIn: boolea
         </dd>
         <dt>Client secret</dt>
         <dd>
-          {data.secretCreatedAt
-            ? `created ${when(data.secretCreatedAt)} by ${data.secretCreatedBy}`
-            : "not created yet"}{" "}
+          {data.secretCreatedAt ? (
+            <>
+              created {when(data.secretCreatedAt)} by {data.secretCreatedBy}
+              {!external && (
+                <button
+                  className="link"
+                  onClick={backToDerived}
+                  disabled={act.busy}
+                  style={{ marginLeft: 8 }}
+                >
+                  Use the connect token's instead
+                </button>
+              )}
+            </>
+          ) : data.secretFromConnectToken ? (
+            <span title="Both sides compute it from the connect token; it is never copied or sent.">
+              follows from its connect token: the system needs nothing more than{" "}
+              <code>ATRIUM_CONNECT_TOKEN</code>
+            </span>
+          ) : (
+            "not created yet"
+          )}{" "}
           <button onClick={create} disabled={act.busy} style={{ marginLeft: 8 }}>
-            {data.secretCreatedAt ? "Replace" : "Create"}
+            {data.secretCreatedAt
+              ? "Replace"
+              : data.secretFromConnectToken
+                ? "Create a separate one"
+                : "Create"}
           </button>
         </dd>
       </dl>
@@ -425,6 +526,23 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
             <dd>{s.approvedAt ? `${when(s.approvedAt)} by ${s.approvedBy}` : "not yet"}</dd>
             <dt>Last read</dt>
             <dd>{when(s.lastCheckedAt)}</dd>
+            {s.registeredVia !== "external" && (
+              <>
+                <dt>Signatures</dt>
+                <dd>
+                  {(s.manifest.tokenSigning ?? ["RS256"])[0] === "ML-DSA-65" ? (
+                    <>
+                      ML-DSA-65 <span className="badge active">quantum safe</span>
+                    </>
+                  ) : (
+                    <span title='The system can ask for ML-DSA-65 with "tokenSigning" in its manifest (docs/QUANTUM-SAFETY.md).'>
+                      RS256{" "}
+                      <span className="faint">(not quantum safe; the system can ask for ML-DSA-65)</span>
+                    </span>
+                  )}
+                </dd>
+              </>
+            )}
           </dl>
         </div>
         {!first && (
@@ -443,6 +561,8 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
           </div>
         )}
       </div>
+
+      {s.registeredVia !== "external" && <CheckPanel id={s.id} />}
 
       {s.approved && s.status !== "pending" && (
         <>

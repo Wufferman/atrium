@@ -1,4 +1,4 @@
-import { validateManifest, type Issue, type Manifest } from "@atrium/contract";
+import { clientSecretFromConnectToken, validateManifest, type Issue, type Manifest } from "@atrium/contract";
 import { audit } from "../audit.js";
 import type { Database, Db } from "../db.js";
 import { iconChoices, type IconChoice } from "../system-icons.js";
@@ -71,6 +71,30 @@ export class Registry {
    */
   private active?: { at: number; manifests: Promise<Manifest[]> };
   private static readonly ACTIVE_TTL_MS = 5_000;
+
+  /**
+   * The client secrets a system may authenticate with (OIDC sign-in, broker, events, notify). A secret an
+   * administrator created, or pre-shared, is the only one. Otherwise each valid connect token for the system gives one
+   * (clientSecretFromConnectToken), the one it last proved with first: a system then needs only its connect token.
+   */
+  async clientSecrets(id: string): Promise<string[]> {
+    const created = await this.db
+      .selectFrom("oidc_clients")
+      .select("secret")
+      .where("system_id", "=", id)
+      .executeTakeFirst();
+    if (created) return [created.secret];
+    const tokens = await this.db
+      .selectFrom("registration_tokens")
+      .select(["token_hash", "last_used_at"])
+      .where("system_id", "=", id)
+      .where("revoked_at", "is", null)
+      .where((eb) => eb.or([eb("expires_at", "is", null), eb("expires_at", ">", now())]))
+      .orderBy("created_at", "desc")
+      .execute();
+    tokens.sort((a, b) => (b.last_used_at ?? "").localeCompare(a.last_used_at ?? ""));
+    return Promise.all(tokens.map((t) => clientSecretFromConnectToken(t.token_hash, this.atriumUrl)));
+  }
 
   /**
    * Challenges the system to prove it holds the connect token this Atrium created for it. Tokens are per system: a
@@ -502,8 +526,9 @@ function parse(json: string | null): Manifest | null {
 
 /** The approved manifest with the current cosmetic fields, which never need approval. */
 function withCosmetics(approved: Manifest, current: Manifest): Manifest {
-  const { name, version, description, icon, docs, health } = current;
-  return { ...approved, name, version, description, icon, docs, health };
+  // How the system verifies Atrium's signatures is its own choice and grants nothing: it applies without approval.
+  const { name, version, description, icon, docs, health, tokenSigning } = current;
+  return { ...approved, name, version, description, icon, docs, health, tokenSigning };
 }
 
 function view(r: Row): SystemView {

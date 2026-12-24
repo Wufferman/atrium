@@ -4,13 +4,13 @@
  */
 import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { importJWK, SignJWT } from "jose";
+import { SignJWT } from "jose";
 import type Provider from "oidc-provider";
 import { z } from "zod";
 import { registry as capabilityRegistry, VERSIONED_NAME_PATTERN, type Manifest } from "@atrium/contract";
 import { audit } from "./audit.js";
 import type { Db } from "./db.js";
-import { signingKeys } from "./oidc.js";
+import { JWKS_PATH, signers } from "./signing.js";
 import type { Registry } from "./registry/service.js";
 import { canUse, effectiveRoles, rolesOf } from "./users.js";
 import { HttpError, secret } from "./util.js";
@@ -54,13 +54,13 @@ export function registerBroker(
   issuer: string,
   oidcProvider: () => Promise<Provider>,
 ) {
-  type Key = Awaited<ReturnType<typeof importJWK>>;
-  let signer: Promise<{ key: Key; kid: string }> | undefined;
-  const signingKey = () =>
-    (signer ??= signingKeys(db).then(async ([jwk]) => ({
-      key: await importJWK(jwk!, "RS256"),
-      kid: jwk!.kid!,
-    })));
+  // Each system's tokens are signed as its manifest asks: ML-DSA-65 (quantum safe) or RS256 (signing.ts).
+  const keys = signers(db);
+  const signingKey = (m: Pick<Manifest, "id" | "tokenSigning"> | null | undefined) => keys.for(m);
+  app.get(JWKS_PATH, async (_req, reply) => {
+    reply.header("cache-control", "public, max-age=300");
+    return keys.jwks();
+  });
 
   /**
    * A capability token: for one caller (a system, or "atrium" itself), one provider and the capability's scope,
@@ -72,14 +72,14 @@ export function registerBroker(
     capability: string;
     person?: { id: string; roles: string[]; email: string };
   }): Promise<string> {
-    const { key, kid } = await signingKey();
+    const { key, kid, alg } = await signingKey(await registry.activeManifest(t.provider.id));
     return new SignJWT({
       scope: t.provider.scope,
       cap: t.capability,
       client_id: t.caller,
       ...(t.person ? { act: { sub: t.caller }, roles: t.person.roles, email: t.person.email } : {}),
     })
-      .setProtectedHeader({ alg: "RS256", kid, typ: "at+jwt" })
+      .setProtectedHeader({ alg, kid, typ: "at+jwt" })
       .setIssuer(issuer)
       .setAudience(t.provider.id)
       .setSubject(t.person?.id ?? t.caller)
@@ -99,14 +99,10 @@ export function registerBroker(
     const decoded = Buffer.from(header.slice(6), "base64").toString();
     const i = decoded.indexOf(":");
     const [id, given] = [decodeURIComponent(decoded.slice(0, i)), decodeURIComponent(decoded.slice(i + 1))];
-    const row =
-      i > 0
-        ? await db.selectFrom("oidc_clients").select("secret").where("system_id", "=", id).executeTakeFirst()
-        : undefined;
-    const ok =
-      row &&
-      row.secret.length === given.length &&
-      timingSafeEqual(Buffer.from(row.secret), Buffer.from(given));
+    const secrets = i > 0 ? await registry.clientSecrets(id) : [];
+    const ok = secrets.some(
+      (secret) => secret.length === given.length && timingSafeEqual(Buffer.from(secret), Buffer.from(given)),
+    );
     if (!ok) fail();
     const m = await registry.activeManifest(id);
     if (!m) throw new HttpError(403, `"${id}" is not an active system in Atrium.`);
@@ -226,6 +222,8 @@ export function registerBroker(
   return {
     caller,
     signingKey,
+    /** The algorithms this Atrium can sign with (ML-DSA-65 needs Node 24.7+). */
+    signingAlgorithms: () => keys.algorithms(),
     sign,
     /** Active providers of a capability, as the broker sees them. */
     providersOf: (capability: string) => providersOf(capability, ""),

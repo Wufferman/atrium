@@ -42,6 +42,8 @@ interface State {
   totpEnabled: boolean;
   signedIn: boolean;
   appDisconnected?: boolean;
+  /** Systems whose administrator created a separate client secret (the rest use their connect token's). */
+  createdSecrets?: string[];
   systems: SystemRow[];
   tokens: RegistrationToken[];
   audit: AuditEvent[];
@@ -478,16 +480,35 @@ export async function handle(method: string, path: string, body?: unknown): Prom
   }
   if ((m = path.match(/^\/api\/admin\/systems\/([a-z0-9-]+)\/oidc(\/secret)?$/))) {
     const issuer = "https://atrium.example.com/oidc";
-    if (m[2]) return ok({ clientId: m[1], clientSecret: `atr_cs_${randomText(43)}`, issuer });
-    const own = m[1] === "fathom";
+    const id = m[1]!;
+    const created = (state.createdSecrets ??= ["fathom"]);
+    if (m[2] && method === "DELETE") {
+      state.createdSecrets = created.filter((x) => x !== id);
+      save();
+      return { status: 204, body: undefined };
+    }
+    if (m[2]) {
+      if (!created.includes(id)) created.push(id);
+      save();
+      return ok({ clientId: id, clientSecret: `atr_cs_${randomText(43)}`, issuer });
+    }
+    const own = created.includes(id);
+    const row = state.systems.find((x) => x.id === id);
     return ok({
       issuer,
       discovery: `${issuer}/.well-known/openid-configuration`,
-      clientId: m[1],
+      clientId: id,
       secretCreatedAt: own ? ago(60 * 24 * 6) : null,
       secretCreatedBy: own ? ADMIN.email : null,
+      secretFromConnectToken: !own && row?.registeredVia !== "external",
     });
   }
+  if ((m = path.match(/^\/api\/admin\/systems\/([a-z0-9-]+)\/check$/)) && method === "POST") {
+    const row = state.systems.find((x) => x.id === m![1]);
+    if (!row) return fail(404, `No system with the id "${m[1]}".`);
+    return ok(demoCheck(row.current));
+  }
+  if (route === "POST /api/admin/probe") return ok(demoProbe(String((body as { url?: string })?.url ?? "")));
   if ((m = path.match(/^\/api\/admin\/systems\/([a-z0-9-]+)(?:\/([a-z]+))?$/))) {
     const row = state.systems.find((s) => s.id === m![1]);
     if (!row) return fail(404, `No system with the id "${m[1]}".`);
@@ -1025,3 +1046,90 @@ const demoEvents: EventView[] = [
     ],
   },
 ];
+
+/** What `atrium check` reports, for the demo: worked out from the manifest, since the browser cannot reach systems. */
+function demoCheck(m: Manifest) {
+  type R = {
+    id: string;
+    title: string;
+    status: "pass" | "warn" | "fail" | "skip";
+    detail?: string;
+    fix?: string;
+  };
+  const results: R[] = [
+    { id: "manifest.fetch", title: "The manifest is served at /.well-known/atrium.json", status: "pass" },
+    { id: "manifest.valid", title: "The manifest follows the contract", status: "pass" },
+    { id: "confirm", title: "It answers the connect challenge for this Atrium", status: "pass" },
+    m.health
+      ? { id: "health", title: `Health answers 2xx at ${m.health}`, status: "pass" }
+      : {
+          id: "health",
+          title: "No health endpoint",
+          status: "warn",
+          fix: 'Add "health": "/api/health", answering 2xx without a token, so the status page can show it.',
+        },
+    ...(m.ui?.nav ?? []).slice(0, 3).map((p): R => ({
+      id: `frame.${p.path}`,
+      title: `${p.path} lets this Atrium, and only it, frame the page`,
+      status: "pass",
+    })),
+    ...(m.provides ?? []).map((p): R => ({
+      id: `auth.${p.capability}`,
+      title: `${p.capability} refuses calls without a token`,
+      status: "pass",
+    })),
+    ...(m.mcp
+      ? [{ id: "mcp", title: "The MCP server refuses calls without a token", status: "pass" } as R]
+      : []),
+  ];
+  const pq = (m.tokenSigning ?? ["RS256"])[0] === "ML-DSA-65";
+  results.push(
+    pq
+      ? {
+          id: "atrium.quantum-safe",
+          title: "Tokens and events for it are signed with ML-DSA-65 (quantum safe)",
+          status: "pass",
+        }
+      : {
+          id: "atrium.quantum-safe",
+          title: "Tokens and events for it are signed with RS256 (not quantum safe)",
+          status: "warn",
+          detail: "Its manifest has no tokenSigning, so Atrium signs RS256.",
+          fix: 'Add "tokenSigning": ["ML-DSA-65"] to its manifest and run it on Node 24.7 or later. See docs/QUANTUM-SAFETY.md.',
+        },
+  );
+  const summary = { pass: 0, warn: 0, fail: 0, skip: 0 };
+  for (const r of results) summary[r.status]++;
+  return { target: m.baseUrl, results, summary, ok: !summary.fail };
+}
+
+/** The address test, for the demo: the browser cannot read another site's headers, so this follows well-known products. */
+function demoProbe(raw: string) {
+  let url: URL;
+  try {
+    url = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return { url: raw, reachable: false, error: "Write a web address such as https://grafana.example.com." };
+  }
+  const host = url.hostname.split(".")[0] ?? url.hostname;
+  const known: Record<string, { title: string; framable: boolean; header: string }> = {
+    grafana: { title: "Grafana", framable: false, header: "X-Frame-Options: deny" },
+    gitea: { title: "Gitea: Git with a cup of tea", framable: false, header: "X-Frame-Options: SAMEORIGIN" },
+    wiki: { title: "Team wiki", framable: true, header: "" },
+  };
+  const k = known[host] ?? { title: host[0]!.toUpperCase() + host.slice(1), framable: true, header: "" };
+  return {
+    url: url.origin + "/",
+    reachable: true,
+    status: 200,
+    title: k.title,
+    icon: `${url.origin}/favicon.ico`,
+    framing: {
+      allowed: k.framable,
+      reason: k.framable
+        ? "(Demo) It lets this Atrium show it in a frame."
+        : `(Demo) It refuses to be shown inside other sites (${k.header}). Open it in a new tab, or allow this Atrium in the product's settings and test again.`,
+    },
+    signIn: !k.framable,
+  };
+}

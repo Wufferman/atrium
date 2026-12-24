@@ -21,5 +21,6 @@ was delivered.
 | M10       | Sign-in through an upstream identity provider (Entra ID, Google, Keycloak), moved from M3; OAuth sign-in for MCP clients (ChatGPT, web connectors)  | Done   |
 | M11       | UI analysis and optimization, in regards to speed and usability; a collapsible sidebar that shrinks to icons                                        | Done   |
 | M12       | External systems (such as Gitea and Grafana) that cannot change: admin-written manifests, sign-in through Atrium, bridges; see plans/M12.md         | Done   |
+| M13       | One secret, createAtrium in the SDK, checks and address tests from Atrium, installable packages; quantum safety                                     | Done   |
 
 If a milestone needs Atrium to know about a specific system, the contract is wrong: change the contract instead.

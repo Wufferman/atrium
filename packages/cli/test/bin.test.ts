@@ -53,6 +53,6 @@ describe("atrium command", () => {
     expect((await run([])).code).toBe(2);
     expect((await run(["check"])).code).toBe(2);
     expect((await run(["check", "not a url"])).code).toBe(2);
-    expect((await run(["--version"])).stdout.trim()).toBe("0.1.0");
+    expect((await run(["--version"])).stdout.trim()).toBe("0.2.0");
   });
 });

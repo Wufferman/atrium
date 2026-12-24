@@ -1,3 +1,4 @@
+import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import {
   CONFIRM_PATH,
@@ -11,6 +12,7 @@ import {
   WELL_KNOWN_PATH,
   type Issue,
   type Manifest,
+  type TokenSigningAlgorithm,
   type ValidateOptions,
 } from "@atrium/contract";
 
@@ -40,10 +42,36 @@ export interface DefineManifestOptions extends ValidateOptions {
  */
 export function defineManifest<M extends Manifest>(manifest: M, options: DefineManifestOptions = {}): M {
   const result = validateManifest(manifest, options);
+  if (result.ok && manifest.tokenSigning?.includes("ML-DSA-65") && !mlDsaHere()) {
+    result.issues.push({
+      severity: manifest.tokenSigning.length === 1 ? "error" : "warning",
+      path: "tokenSigning",
+      message: `ML-DSA-65 needs Node 24.7 or later (this is ${process.version})${
+        manifest.tokenSigning.length === 1
+          ? ": upgrade Node, or add RS256 until you can"
+          : "; until then only RS256 tokens are accepted"
+      }`,
+    });
+    if (manifest.tokenSigning.length === 1) result.ok = false;
+  }
   if (!result.ok) throw new ManifestError(result.issues);
   const warn = options.onWarning ?? ((i: Issue) => console.warn(`[atrium] ${i.path}: ${i.message}`));
   result.issues.filter((i) => i.severity === "warning").forEach((i) => warn(i));
   return manifest;
+}
+
+let mlDsa: boolean | undefined;
+/** True when this runtime verifies ML-DSA (Node 24.7 and later). */
+export function mlDsaHere(): boolean {
+  if (mlDsa === undefined) {
+    try {
+      generateKeyPairSync("ml-dsa-65" as Parameters<typeof generateKeyPairSync>[0]);
+      mlDsa = true;
+    } catch {
+      mlDsa = false;
+    }
+  }
+  return mlDsa;
 }
 
 /** The HTTP answer for `GET <baseUrl>/.well-known/atrium.json`, for any server framework. */
@@ -79,8 +107,13 @@ export interface AtriumSettings {
    * never sent anywhere; keep it like a password.
    */
   connectToken?: string;
-  /** The system's Atrium client secret (ATRIUM_CLIENT_SECRET): for OIDC sign-in and for calling capabilities. */
+  /**
+   * The system's Atrium client secret: for OIDC sign-in, events, notifications and capabilities. ATRIUM_CLIENT_SECRET
+   * when set; otherwise it follows from the connect token (`clientSecretFromConnectToken`), so nothing more is copied.
+   */
   clientSecret?: string;
+  /** True when the client secret was derived from the connect token rather than set. */
+  clientSecretDerived?: boolean;
 }
 
 /** Where the system answers Atrium's challenge: POST `<baseUrl>/.well-known/atrium-confirm`. */
@@ -143,13 +176,24 @@ export function atriumSettings(env: Record<string, string | undefined> = process
   if (url.protocol !== "https:" && !isLocalUrl(url.href)) {
     throw new Error("ATRIUM_URL must use https (http is accepted only for localhost and *.localhost)");
   }
+  const connectToken = env.ATRIUM_CONNECT_TOKEN?.trim() || undefined;
+  const set = env.ATRIUM_CLIENT_SECRET?.trim() || undefined;
+  const derived = !set && connectToken ? deriveClientSecret(connectToken, url) : undefined;
   return {
     enabled: true,
     url,
     origin: url.origin,
-    connectToken: env.ATRIUM_CONNECT_TOKEN?.trim() || undefined,
-    clientSecret: env.ATRIUM_CLIENT_SECRET?.trim() || undefined,
+    connectToken,
+    clientSecret: set ?? derived,
+    ...(derived ? { clientSecretDerived: true } : {}),
   };
+}
+
+/** `clientSecretFromConnectToken` from @atrium/contract, synchronously, so settings stay a plain object. */
+function deriveClientSecret(token: string, atrium: URL): string {
+  const hash = createHash("sha256").update(token).digest("hex");
+  const message = ["atrium-client-secret/1", normalizeAtriumUrl(atrium)].join("\n");
+  return `atr_cs_${createHmac("sha256", hash).update(message).digest("base64url")}`;
 }
 
 /**
@@ -243,7 +287,40 @@ export interface AtriumToken {
 
 export class AtriumTokenError extends Error {}
 
-const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+type KeySource = Parameters<typeof jwtVerify>[1];
+const jwksCache = new Map<string, KeySource>();
+
+/** Where Atrium publishes the keys it signs tokens and events for systems with (ML-DSA-65 and RS256). */
+export const ATRIUM_JWKS_PATH = "/.well-known/atrium-jwks.json";
+
+/**
+ * Atrium's keys: its JWKS for systems, and for an Atrium older than that, the OIDC provider's (RS256 only).
+ */
+function atriumKeys(settings: AtriumSettings, issuer: string): KeySource {
+  const hit = jwksCache.get(issuer);
+  if (hit) return hit;
+  const primary = createRemoteJWKSet(new URL(ATRIUM_JWKS_PATH, settings.url));
+  const fallback = createRemoteJWKSet(new URL(`${issuer}/jwks`));
+  const keys = (async (header: Parameters<typeof primary>[0], token: Parameters<typeof primary>[1]) => {
+    try {
+      return await primary(header, token);
+    } catch (err) {
+      if (header?.alg === "RS256") return fallback(header, token);
+      throw err;
+    }
+  }) as unknown as KeySource;
+  jwksCache.set(issuer, keys);
+  return keys;
+}
+
+/**
+ * The algorithms a token may be signed with: those given, else both. ML-DSA-65 only where the runtime has it.
+ * Pass the manifest's `tokenSigning` to refuse RS256 once the system lists ML-DSA-65 alone.
+ */
+function algorithmsFor(given?: readonly TokenSigningAlgorithm[]): TokenSigningAlgorithm[] {
+  const wanted = given?.length ? [...given] : (["ML-DSA-65", "RS256"] as TokenSigningAlgorithm[]);
+  return wanted.filter((a) => a !== "ML-DSA-65" || mlDsaHere());
+}
 
 /**
  * Verifies a bearer token issued by Atrium for this system: signature (Atrium's JWKS), issuer, audience (this system's
@@ -252,22 +329,23 @@ const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 export async function verifyAtriumToken(
   settings: AtriumSettings,
   token: string,
-  expected: { systemId: string; scope?: string; jwks?: Parameters<typeof jwtVerify>[1] },
+  expected: {
+    systemId: string;
+    scope?: string;
+    jwks?: Parameters<typeof jwtVerify>[1];
+    /** The manifest's tokenSigning: the algorithms to accept. Defaults to ML-DSA-65 and RS256. */
+    algorithms?: readonly TokenSigningAlgorithm[];
+  },
 ): Promise<AtriumToken> {
   const issuer = oidcIssuer(settings);
   if (!issuer) throw new AtriumTokenError("Atrium is not configured (ATRIUM_URL)");
-  let keys = expected.jwks;
-  if (!keys) {
-    const cached = jwksCache.get(issuer) ?? createRemoteJWKSet(new URL(`${issuer}/jwks`));
-    jwksCache.set(issuer, cached);
-    keys = cached;
-  }
+  const keys = expected.jwks ?? atriumKeys(settings, issuer);
   try {
     const { payload } = await jwtVerify(token, keys as Parameters<typeof jwtVerify>[1] & object, {
       issuer,
       audience: expected.systemId,
       typ: "at+jwt",
-      algorithms: ["RS256"],
+      algorithms: algorithmsFor(expected.algorithms),
     });
     const scope = String(payload.scope ?? "");
     if (expected.scope && !scope.split(" ").includes(expected.scope)) {
@@ -327,7 +405,9 @@ export function atriumClient(
   const cache = new Map<string, { token: string; provider: ProviderInfo; until: number }>();
   const auth = () => {
     if (!settings.enabled || !settings.url || !settings.clientSecret) {
-      throw new Error("Atrium capabilities need ATRIUM_URL and ATRIUM_CLIENT_SECRET");
+      throw new Error(
+        "Atrium capabilities need ATRIUM_URL and ATRIUM_CONNECT_TOKEN (or ATRIUM_CLIENT_SECRET)",
+      );
     }
     return `Basic ${Buffer.from(`${encodeURIComponent(systemId)}:${encodeURIComponent(settings.clientSecret)}`).toString("base64")}`;
   };
@@ -450,25 +530,25 @@ export interface AtriumEvent<T = unknown> {
 export async function verifyAtriumEvent<T = unknown>(
   settings: AtriumSettings,
   request: { authorization?: string | null; body: string | Uint8Array },
-  expected: { systemId: string; jwks?: Parameters<typeof jwtVerify>[1] },
+  expected: {
+    systemId: string;
+    jwks?: Parameters<typeof jwtVerify>[1];
+    /** The manifest's tokenSigning: the algorithms to accept. Defaults to ML-DSA-65 and RS256. */
+    algorithms?: readonly TokenSigningAlgorithm[];
+  },
 ): Promise<AtriumEvent<T> & { sender: string }> {
   const issuer = oidcIssuer(settings);
   if (!issuer) throw new AtriumTokenError("Atrium is not configured (ATRIUM_URL)");
   const token = (request.authorization ?? "").replace(/^Bearer /, "");
   if (!token) throw new AtriumTokenError("an Atrium event signature (Authorization: Bearer) is required");
-  let keys = expected.jwks;
-  if (!keys) {
-    const cached = jwksCache.get(issuer) ?? createRemoteJWKSet(new URL(`${issuer}/jwks`));
-    jwksCache.set(issuer, cached);
-    keys = cached;
-  }
+  const keys = expected.jwks ?? atriumKeys(settings, issuer);
   let payload;
   try {
     ({ payload } = await jwtVerify(token, keys as Parameters<typeof jwtVerify>[1] & object, {
       issuer,
       audience: expected.systemId,
       typ: "atrium-event+jwt",
-      algorithms: ["RS256"],
+      algorithms: algorithmsFor(expected.algorithms),
     }));
   } catch (err) {
     throw new AtriumTokenError((err as Error).message);
@@ -483,3 +563,4 @@ export async function verifyAtriumEvent<T = unknown>(
   return { ...event, sender: String(payload.sub) };
 }
 export * from "./mcp.js";
+export * from "./atrium.js";

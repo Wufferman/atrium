@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
+import { decodeProtectedHeader } from "jose";
 import type { AddressInfo } from "node:net";
 import { atriumClient, atriumSettings, verifyAtriumToken, type Manifest } from "@atrium/sdk";
 import { buildApp, type Atrium } from "../src/app.js";
@@ -44,8 +45,11 @@ async function admin(path: string, body?: unknown) {
   return (await res.json()) as any;
 }
 
+let kioskToken = "";
+
 async function addSystem(m: Manifest) {
-  await connect(admin, m.id);
+  const { token } = await connect(admin, m.id);
+  if (m.id === "kiosk") kioskToken = token;
   const added = await admin("/api/admin/systems", { url: m.baseUrl });
   await admin(`/api/admin/systems/${m.id}/approve`, { hash: added.system.currentHash });
   return (await admin(`/api/admin/systems/${m.id}/oidc/secret`, {})).clientSecret as string;
@@ -53,6 +57,7 @@ async function addSystem(m: Manifest) {
 
 let deskSecret: string;
 const seen: unknown[] = [];
+const algs: string[] = [];
 
 beforeAll(async () => {
   const atriumServer = createServer();
@@ -66,11 +71,14 @@ beforeAll(async () => {
     if (url.pathname === "/.well-known/atrium.json") return [200, manifests.wiki];
     if (url.pathname !== "/api/search") return [404, {}];
     try {
+      // wiki accepts quantum-safe tokens only, checked against Atrium's published keys.
       const t = await verifyAtriumToken(settings, auth.replace(/^Bearer /, ""), {
         systemId: "wiki",
         scope: "search",
+        algorithms: ["ML-DSA-65"],
       });
       seen.push(t);
+      algs.push(decodeProtectedHeader(auth.replace(/^Bearer /, "")).alg!);
       return [200, { results: [{ title: `About ${url.searchParams.get("q")}` }] }];
     } catch (err) {
       return [401, { error: (err as Error).message }];
@@ -84,6 +92,7 @@ beforeAll(async () => {
     baseUrl: wikiUrl,
     roles: [{ id: "reader" }],
     provides: [{ capability: "search@1", href: "/api/search" }],
+    tokenSigning: ["ML-DSA-65"],
   } as Manifest;
   const deskUrl = await serve(async (url) =>
     url.pathname === "/.well-known/atrium.json" ? [200, manifests.desk] : [404, {}],
@@ -108,6 +117,18 @@ beforeAll(async () => {
     baseUrl: otherUrl,
   } as Manifest;
 
+  const kioskUrl = await serve(async (url) =>
+    url.pathname === "/.well-known/atrium.json" ? [200, manifests.kiosk] : [404, {}],
+  );
+  manifests.kiosk = {
+    atrium: 1,
+    id: "kiosk",
+    name: "Kiosk",
+    version: "1",
+    baseUrl: kioskUrl,
+    requires: [{ capability: "search@1" }],
+  } as Manifest;
+
   atrium = await buildApp({
     config: loadConfig({ ATRIUM_PUBLIC_URL: base, ATRIUM_REFRESH_MINUTES: "0", ATRIUM_ALLOW_HTTP: "1" }),
     db: await openDatabase(":memory:"),
@@ -118,6 +139,12 @@ beforeAll(async () => {
   await addSystem(manifests.wiki);
   deskSecret = await addSystem(manifests.desk);
   await addSystem(manifests.other);
+  await addSystem(manifests.kiosk);
+  // kiosk uses the secret that follows from its connect token: remove the one addSystem created.
+  await fetch(`${base}/api/admin/systems/kiosk/oidc/secret`, {
+    method: "DELETE",
+    headers: { cookie, "x-csrf-token": csrf },
+  });
 });
 
 afterAll(async () => {
@@ -211,5 +238,61 @@ describe("calls on behalf of a person", () => {
       /nora@example.com has no access to Wiki/,
     );
     await expect(desk.call("search@1", { onBehalfOf: "not-a-token" })).rejects.toThrow(/\(401\)/);
+  });
+});
+
+describe("one secret: the client secret follows from the connect token", () => {
+  it("lets a system with only ATRIUM_URL and ATRIUM_CONNECT_TOKEN call capabilities", async () => {
+    const settings = atriumSettings({ ATRIUM_URL: base, ATRIUM_CONNECT_TOKEN: kioskToken });
+    expect(settings.clientSecretDerived).toBe(true);
+    expect(await admin("/api/admin/systems/kiosk/oidc")).toMatchObject({ secretFromConnectToken: true });
+    const res = await atriumClient(settings, "kiosk").call("search@1", { params: { q: "one" } });
+    expect(res.status).toBe(200);
+  });
+
+  it("is per Atrium and is replaced by a created secret", async () => {
+    const elsewhere = atriumSettings({
+      ATRIUM_URL: "https://other-atrium.example.com",
+      ATRIUM_CONNECT_TOKEN: kioskToken,
+    });
+    const here = atriumSettings({ ATRIUM_URL: base, ATRIUM_CONNECT_TOKEN: kioskToken });
+    expect(elsewhere.clientSecret).not.toBe(here.clientSecret);
+    // Another system's derived secret does not authenticate as kiosk.
+    await expect(
+      atriumClient(
+        atriumSettings({ ATRIUM_URL: base, ATRIUM_CLIENT_SECRET: elsewhere.clientSecret }),
+        "kiosk",
+      ).providers("search@1"),
+    ).rejects.toThrow(/\(401\)/);
+
+    const created = (await admin("/api/admin/systems/kiosk/oidc/secret", {})).clientSecret as string;
+    await expect(atriumClient(here, "kiosk").providers("search@1")).rejects.toThrow(/\(401\)/);
+    expect(await atriumClient(settingsWith(created), "kiosk").providers("search@1")).toHaveLength(1);
+
+    await fetch(`${base}/api/admin/systems/kiosk/oidc/secret`, {
+      method: "DELETE",
+      headers: { cookie, "x-csrf-token": csrf },
+    });
+    expect(await atriumClient(here, "kiosk").providers("search@1")).toHaveLength(1);
+  });
+});
+
+describe("quantum-safe signing", () => {
+  it("publishes both keys and signs ML-DSA-65 for a system that asks for it", async () => {
+    const jwks = (await (await fetch(`${base}/.well-known/atrium-jwks.json`)).json()) as {
+      keys: { kty: string; alg: string; priv?: string; d?: string }[];
+    };
+    expect(jwks.keys.map((k) => k.alg)).toEqual(["ML-DSA-65", "RS256"]);
+    expect(jwks.keys.some((k) => k.priv || k.d)).toBe(false);
+    // The OIDC provider's keys stay RS256, for sign-in libraries in other products.
+    const oidc = (await (await fetch(`${base}/oidc/jwks`)).json()) as { keys: { kty: string }[] };
+    expect(oidc.keys.every((k) => k.kty === "RSA")).toBe(true);
+
+    algs.length = 0;
+    const res = await atriumClient(settingsWith(deskSecret), "desk").call("search@1", {
+      params: { q: "pq" },
+    });
+    expect(res.status).toBe(200);
+    expect(algs).toEqual(["ML-DSA-65"]);
   });
 });

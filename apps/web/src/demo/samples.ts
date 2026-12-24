@@ -99,6 +99,7 @@ const hello: Manifest = {
     { capability: "search@1", href: "/api/atrium/search" },
   ],
   events: { emits: ["hello.greeted@1"] },
+  tokenSigning: ["ML-DSA-65"],
   health: "/api/health",
 };
 

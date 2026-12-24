@@ -51,10 +51,10 @@ the compose network gives the containers the same names. So one address works fo
 A deployment that starts Atrium and its systems together (such as the Compose files in `deploy/`) can give both sides
 the same values up front, instead of copying them out of Atrium's UI:
 
-| Variable                | Meaning                                                                                     |
-| ----------------------- | ------------------------------------------------------------------------------------------- |
-| `ATRIUM_CONNECT_TOKENS` | `fathom=atr_con_…,archlens=atr_con_…`: a connect token per system id, added at start.       |
-| `ATRIUM_CLIENT_SECRETS` | `fathom=atr_cs_…,archlens=atr_cs_…`: a client secret per system id, set if it has none yet. |
+| Variable                | Meaning                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `ATRIUM_CONNECT_TOKENS` | `fathom=atr_con_…,archlens=atr_con_…`: a connect token per system id, added at start.     |
+| `ATRIUM_CLIENT_SECRETS` | Optional. A separate client secret per system id; without one, it follows from the token. |
 
 Make each value with `openssl rand -hex 24` after the prefix. A system still asks to join and waits for an
 administrator's approval; a token only proves it may ask. A client secret made later in Atrium's UI replaces the one
@@ -84,7 +84,10 @@ as a fallback ("Sign in with a password instead").
 ## Production checklist
 
 - **TLS:** put Atrium behind a reverse proxy (Caddy, nginx, Traefik, a cloud load balancer) that serves https on
-  `ATRIUM_PUBLIC_URL` and forwards to port 4000. Do not set `ATRIUM_ALLOW_HTTP`.
+  `ATRIUM_PUBLIC_URL` and forwards to port 4000. Do not set `ATRIUM_ALLOW_HTTP`. Choose one that negotiates the
+  quantum-safe key exchange X25519MLKEM768 (Caddy 2.10+, or OpenSSL 3.5+ / Go 1.24+ builds): see
+  [QUANTUM-SAFETY.md](QUANTUM-SAFETY.md).
+- **Node 24.7 or later** (the image has it): Atrium then signs tokens and events with ML-DSA-65 for systems that ask.
 - **One instance:** Atrium keeps background work (health checks, audit pulls, schedules) and MCP sessions in
   process. Run one replica; restart it freely, since state lives in the database.
 - **Backups:**
@@ -100,7 +103,7 @@ as a fallback ("Sign in with a password instead").
 
 ## Without Docker
 
-Node 22 and pnpm:
+Node 24 and pnpm:
 
 ```bash
 pnpm install

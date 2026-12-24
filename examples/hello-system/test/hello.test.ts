@@ -1,15 +1,29 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { atriumSettings, validateManifest } from "@atrium/sdk";
 import { startHello } from "../src/app.js";
 
 let hello: Awaited<ReturnType<typeof startHello>>;
 const auth = { authorization: "Bearer secret" };
+let mcpAuth: Record<string, string>;
 
 beforeAll(async () => {
+  // Atrium's keys, for a token as its MCP gateway sends one.
+  const { publicKey, privateKey } = await generateKeyPair("ML-DSA-65");
+  const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), alg: "ML-DSA-65", kid: "k" }] });
   hello = await startHello({
     token: "secret",
     atrium: atriumSettings({ ATRIUM_URL: "https://atrium.example.com" }),
+    jwks,
   });
+  const token = await new SignJWT({ scope: "mcp", client_id: "atrium" })
+    .setProtectedHeader({ alg: "ML-DSA-65", typ: "at+jwt", kid: "k" })
+    .setIssuer("https://atrium.example.com/oidc")
+    .setAudience("hello")
+    .setSubject("p1")
+    .setExpirationTime("5m")
+    .sign(privateKey);
+  mcpAuth = { authorization: `Bearer ${token}` };
 });
 afterAll(() => hello.close());
 
@@ -49,14 +63,15 @@ describe("hello-system", () => {
     });
   });
 
-  it("offers its tools over MCP, only with a token", async () => {
-    const rpc = (body: unknown, headers: Record<string, string> = auth) =>
+  it("offers its tools over MCP, only with a token from Atrium", async () => {
+    const rpc = (body: unknown, headers: Record<string, string> = mcpAuth) =>
       fetch(`${hello.url}/mcp`, {
         method: "POST",
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify(body),
       });
     expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, {})).status).toBe(401);
+    expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, auth)).status).toBe(401);
     const init = (await (
       await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } })
     ).json()) as any;

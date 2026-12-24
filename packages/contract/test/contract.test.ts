@@ -122,6 +122,17 @@ describe("validateManifest", () => {
     ]);
   });
 
+  it("accepts role ids with _ and quantum-safe token signing", () => {
+    const m = {
+      ...base,
+      roles: [...(base.roles ?? []), "isms_manager"],
+      tokenSigning: ["ML-DSA-65", "RS256"],
+    };
+    expect(validateManifest(m).ok).toBe(true);
+    expect(validateManifest({ ...base, tokenSigning: ["ES256"] }).ok).toBe(false);
+    expect(validateManifest({ ...base, tokenSigning: ["RS256", "RS256"] }).ok).toBe(false);
+  });
+
   it("reports shape errors with paths", () => {
     expect(
       messages({ ...base, atrium: 2, id: "Arch Lens", ui: { nav: [{ label: "", path: "x" }] } }),

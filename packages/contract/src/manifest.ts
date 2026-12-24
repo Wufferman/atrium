@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { ROLE_ID_PATTERN, SYSTEM_ID_PATTERN, VERSIONED_NAME_PATTERN } from "./names.js";
+import {
+  ROLE_ID_PATTERN,
+  SYSTEM_ID_PATTERN,
+  TOKEN_SIGNING_ALGORITHMS,
+  VERSIONED_NAME_PATTERN,
+  type TokenSigningAlgorithm,
+} from "./names.js";
 
 /** The contract version this package implements. A manifest says which one it follows in `atrium`. */
 export const CONTRACT_VERSION = 1;
@@ -22,7 +28,7 @@ const versionedName = z
 
 const roleId = z
   .string()
-  .regex(ROLE_ID_PATTERN, "must be lower case letters, digits or -, starting with a letter");
+  .regex(ROLE_ID_PATTERN, "must be lower case letters, digits, - or _, starting with a letter");
 
 /** A label, either one string or one per language (BCP 47 tags such as `en`, `da`); `en` is the fallback. */
 const label = z.union([
@@ -135,6 +141,17 @@ export const manifestSchema = z.looseObject({
   health: path.optional(),
   /** A GET endpoint returning a JSON Schema for the system's Atrium-managed settings. */
   settings: path.optional(),
+  /**
+   * The JWS algorithms the system verifies Atrium's tokens and event signatures with, preferred first. Atrium signs
+   * for this system with the first it supports. `ML-DSA-65` (FIPS 204) is quantum safe; list it alone to refuse
+   * anything else. Defaults to `["RS256"]`.
+   */
+  tokenSigning: z
+    .array(z.enum(TOKEN_SIGNING_ALGORITHMS))
+    .min(1)
+    .max(TOKEN_SIGNING_ALGORITHMS.length)
+    .refine((a) => new Set(a).size === a.length, "must not repeat an algorithm")
+    .optional(),
 });
 
 export type Manifest = z.infer<typeof manifestSchema>;
@@ -146,6 +163,7 @@ export type Label = NavItem["label"];
 
 /** Defaults the contract applies when a field is left out. */
 export const MANIFEST_DEFAULTS = {
+  tokenSigning: ["RS256"] as TokenSigningAlgorithm[],
   embed: "iframe",
   eventsEndpoint: "/api/atrium/events",
   roleClaim: "roles",

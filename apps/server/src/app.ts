@@ -27,6 +27,7 @@ import { registerMcp } from "./mcp.js";
 import { registerSso } from "./sso.js";
 import { registerAutomations } from "./automations.js";
 import { HttpError } from "./util.js";
+import { registerInspect } from "./inspect.js";
 import { createRequire } from "node:module";
 import { prune } from "./prune.js";
 
@@ -124,6 +125,12 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     requireAdmin,
     fetch,
     onEvent: (e) => late.automations?.onEvent(e),
+  });
+  registerInspect(app, registry, {
+    atriumOrigin: config.publicUrl.origin,
+    allowHttp: config.allowHttp,
+    fetch,
+    signingAlgorithms: broker.signingAlgorithms,
   });
   registerLogos(app, registry, fetch);
   registerBranding(app, db);

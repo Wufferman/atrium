@@ -8,10 +8,14 @@ the systems knowing about each other and without Atrium knowing about any of the
 capabilities it provides and uses, its events and its MCP server. Atrium reads the manifest; an admin approves what
 it asks for. Adding a system never changes Atrium. See [ADR-002](docs/adr/002-self-describing-systems.md).
 
-> **Status:** M0 to M8 are done: the contract and SDK, the registry with admin approval and connect tokens, sign-in
-> and roles, the framed shell, events, notifications and search, white labelling, the MCP gateway, automations, and
-> the Docker image. Next: integrating real systems, upstream sign-in and OAuth for MCP, and UI polish. See the
+> **Status:** M0 to M13 are done: the contract and SDK, the registry with admin approval and connect tokens, sign-in
+> and roles, the framed shell, events, notifications and search, white labelling, the MCP gateway, automations, the
+> Docker image, Fathom and archlens, upstream sign-in, external products, and a simpler integration path. See the
 > [roadmap](docs/ROADMAP.md).
+
+**Quantum safe:** traffic uses the hybrid post-quantum key exchange X25519MLKEM768, and tokens and event signatures
+to systems use ML-DSA-65 (FIPS 204) for every system that asks for it. The one exception today is OpenID Connect
+sign-in to other products (RS256). See [QUANTUM-SAFETY.md](docs/QUANTUM-SAFETY.md).
 
 **Try it:** the [demo](https://wufferman.github.io/atrium/) runs the admin UI in your browser with sample systems.
 It is published from `main` by `.github/workflows/pages.yml` once Pages is set to "GitHub Actions" in the repository
@@ -55,7 +59,7 @@ npx @atrium/cli check https://your-system.example.com --atrium-origin https://at
 
 ## Development
 
-Node 22 and pnpm 10.
+Node 24 and pnpm 10.
 
 ```bash
 pnpm install

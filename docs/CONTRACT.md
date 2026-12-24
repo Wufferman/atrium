@@ -37,7 +37,7 @@ when it is ready.
 | `icon`              | string             | A path, an https URL, an icon name or a [Material Design Icon](https://pictogrammers.com/library/mdi/) as `mdi:<name>`. Atrium shows a path or a URL on the system's own origin as its logo, and an `mdi:` icon on a coloured tile; without either it uses the icon the start page links to, then `favicon.ico`. An administrator can set another icon in Atrium. |
 | `docs`              | URL                | The system's documentation.                                                                                                                                                                                                                                                                                                                                       |
 | `auth.oidc`         | object             | Sign-in through Atrium (from milestone M3): `redirectUris` (paths), optional `postLogoutRedirectUris` and `roleClaim` (default `roles`).                                                                                                                                                                                                                          |
-| `roles`             | array              | The roles the system understands: an id, or `{ id, label, description }`. Atrium assigns them to users and sends them in `roleClaim`.                                                                                                                                                                                                                             |
+| `roles`             | array              | The roles the system understands: an id (lower case letters, digits, `-` or `_`), or `{ id, label, description }`. Atrium assigns them to users and sends them in `roleClaim`.                                                                                                                                                                                    |
 | `ui.embed`          | `iframe` or `link` | `iframe` (default): pages show inside the Atrium shell. `link`: they open in a new tab.                                                                                                                                                                                                                                                                           |
 | `ui.nav`            | array              | Up to 20 navigation items: `{ label, path, icon?, roles? }`. Without any, the system has no pages and is not in the sidebar (a bridge, for example). `roles` limits who sees the item; each must be declared in `roles`.                                                                                                                                          |
 | `ui.settingsPath`   | path               | A page for the system's own settings.                                                                                                                                                                                                                                                                                                                             |
@@ -49,6 +49,7 @@ when it is ready.
 | `mcp.url`           | path               | The system's MCP server (Streamable HTTP), if it has one.                                                                                                                                                                                                                                                                                                         |
 | `health`            | path               | A GET endpoint that answers 2xx while the system is up, without a token.                                                                                                                                                                                                                                                                                          |
 | `settings`          | path               | A GET endpoint returning a JSON Schema for settings Atrium manages for the system (later milestone).                                                                                                                                                                                                                                                              |
+| `tokenSigning`      | array              | The JWS algorithms the system verifies Atrium's tokens and event signatures with, preferred first: `ML-DSA-65` (quantum safe) and `RS256`. Default `["RS256"]`. List `ML-DSA-65` alone to refuse anything else. Applies without approval. See [QUANTUM-SAFETY.md](QUANTUM-SAFETY.md).                                                                             |
 | `x-...`             | any                | Extensions. Any other unknown field is an error.                                                                                                                                                                                                                                                                                                                  |
 
 Labels (`ui.nav[].label`, role labels) are a string, or an object of language tags with an `en` entry:
@@ -84,9 +85,16 @@ keeps using a system only while the system proves it holds a **connect token** t
 
 The token never travels after the operator copies it, and an answer is useless for any other challenge. A token
 confirms only the system it was created for, so a leaked token exposes that one system's connection and nothing else;
-it grants no access to capabilities, events or sign-in, which use the system's client secret. When the proof fails
+it is also where the system's client secret comes from (below), unless an administrator creates a separate one. When the proof fails
 (the operator removed or changed the token, or an administrator revoked it), Atrium disables the system at once and
 cannot enable it until the proof succeeds again. When the system cannot be reached, nothing changes.
+
+**One secret.** The system's client secret, for sign-in, events, notifications and capabilities, follows from the
+connect token: `atr_cs_` + base64url HMAC-SHA256, keyed with the token's SHA-256 (hex), over `atrium-client-secret/1`
+and the normalized Atrium URL, one per line (`clientSecretFromConnectToken` in `@atrium/contract`). Atrium computes it
+from the hash it stores and never sends it; `atriumSettings()` in the SDK computes it from `ATRIUM_CONNECT_TOKEN`. So a
+system needs `ATRIUM_URL` and `ATRIUM_CONNECT_TOKEN`, nothing more. An administrator can still create a separate
+client secret on the system's page (the system then sets it as `ATRIUM_CLIENT_SECRET`), and go back.
 
 This is the first of two locks. The second is that a system trusts only the Atrium in its own `ATRIUM_URL`: it lets only
 that origin frame its pages, and accepts sign-ins, capability tokens and events only when signed by that Atrium's
@@ -98,7 +106,7 @@ Atrium uses only what an administrator approved. These parts of a manifest need 
 roles, capabilities provided and required, events emitted and received and their endpoint, the MCP server and sign-in
 redirect URIs. When a re-read asks for more (anything added or changed in those parts), Atrium keeps using the
 approved manifest until an administrator approves the change. Removals, and changes to `name`, `version`,
-`description`, `icon`, `docs` and `health`, apply at once. Atrium re-reads every manifest hourly and when an
+`description`, `icon`, `docs`, `health` and `tokenSigning`, apply at once. Atrium re-reads every manifest hourly and when an
 administrator asks.
 
 ## Names and versions
@@ -152,7 +160,8 @@ Atrium's broker for one caller, one provider and the capability's scope. A provi
   `@atrium/sdk`);
 - answer with the registry's content type and a body that follows the response schema.
 
-The token, signed RS256 with a key from `<ATRIUM_URL>/oidc/jwks`, header `typ: at+jwt`:
+The token, signed with the first algorithm of the provider's `tokenSigning` (ML-DSA-65 or RS256) with a key from
+`<ATRIUM_URL>/.well-known/atrium-jwks.json`, header `typ: at+jwt`:
 
 | Claim       | Value                                                                  |
 | ----------- | ---------------------------------------------------------------------- |
@@ -215,7 +224,8 @@ most 64 KiB. Atrium answers 202 with the event id and the systems it will delive
 (`content-type: application/cloudevents+json`): `specversion`, `id`, `source` (`<ATRIUM_URL>/systems/<sender id>`),
 `type`, `subject`, `time`, `datacontenttype` and `data`.
 
-The request carries `Authorization: Bearer <JWT>`, signed RS256 with a key from `<ATRIUM_URL>/oidc/jwks`, header
+The request carries `Authorization: Bearer <JWT>`, signed as the receiver's `tokenSigning` asks with a key from
+`<ATRIUM_URL>/.well-known/atrium-jwks.json`, header
 `typ: atrium-event+jwt`, with `iss` `<ATRIUM_URL>/oidc`, `aud` the receiver's id, `sub` the sender's id, `event_id`,
 `event_type`, `body_sha256` (base64url SHA-256 of the exact body) and `exp` 5 minutes after signing. The receiver
 must check all of them before acting (`verifyAtriumEvent` in `@atrium/sdk`), answer 401 otherwise, and answer 2xx once
@@ -251,7 +261,7 @@ shell; nothing requires it.
 | Variable               | Meaning                                                                                                                                                                                                                                                                                                           |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ATRIUM_URL`           | Atrium's URL. Unset: everything Atrium-related is off and the system behaves as if Atrium did not exist.                                                                                                                                                                                                          |
-| `ATRIUM_CLIENT_SECRET` | The system's client secret, created by an administrator on the system's page: for sign-in and for calling capabilities through the broker.                                                                                                                                                                        |
+| `ATRIUM_CLIENT_SECRET` | Optional. A client secret an administrator created on the system's page. Without it, the SDK derives the secret from `ATRIUM_CONNECT_TOKEN`.                                                                                                                                                                      |
 | `ATRIUM_CONNECT_TOKEN` | The connect token an administrator created for this system. The system proves it holds it (`confirmResponse`) and may register itself with it (`registerWithAtrium`, or `POST <ATRIUM_URL>/api/register` with `{ "url": "<baseUrl>" }` and the token as a bearer token). Never sent in the clear after it is set. |
 
 `atriumSettings()` in `@atrium/sdk` reads them and rejects a malformed or non-https URL at start-up.

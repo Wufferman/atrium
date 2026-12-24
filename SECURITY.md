@@ -9,6 +9,13 @@ this repository. Do not open public issues for security problems. We aim to ackn
 
 Only the latest release receives security fixes while the project is pre-1.0.
 
+## Quantum safety
+
+TLS uses the hybrid post-quantum key exchange X25519MLKEM768 (Node 24, Caddy 2.10+, current browsers); tokens and
+event signatures to systems use ML-DSA-65 for every system that asks for it; everything else is symmetric or opaque.
+The one part that is not quantum safe yet is OpenID Connect sign-in to systems (RS256, for the sign-in libraries in
+other products). Details, and what a system and an operator do: [docs/QUANTUM-SAFETY.md](docs/QUANTUM-SAFETY.md).
+
 ## Security design (summary of what exists)
 
 - The contract requires https for systems outside localhost, rejects credentials in `baseUrl`, and only accepts a
@@ -30,8 +37,8 @@ Only the latest release receives security fixes while the project is pre-1.0.
   domains can be restricted; disabled accounts are refused. After sign-in Atrium only returns to its own pages.
 - OAuth for MCP clients: anyone may register a client (rate limited, ids `mcp_…`), but a client gets nothing until the
   person allows it on Atrium's consent page, which shows the host it returns to. PKCE is required. Access tokens are
-  RS256 JWTs for `<ATRIUM>/mcp` only (scope `mcp`, 10 minutes), carry their grant, and stop working when the person
-  disconnects the app; refresh tokens rotate and last 30 days. These clients cannot sign in to systems or reach the
+  opaque random references for `<ATRIUM>/mcp` only (scope `mcp`, 10 minutes), looked up on each use, and stop working
+  when the person disconnects the app; refresh tokens rotate and last 30 days. These clients cannot sign in to systems or reach the
   broker.
 - The shell frames only the origins of active systems (`frame-src`), in a sandboxed iframe; Atrium itself cannot be
   framed (`frame-ancestors 'none'`). The one exception is its OpenID Connect sign-in pages (`/oidc/auth`,
@@ -39,15 +46,19 @@ Only the latest release receives security fixes while the project is pre-1.0.
   sign-in works inside the shell. Those pages never show a password form: without an Atrium session they redirect to
   Atrium's start page, which cannot be framed.
 
-- Capability broker: systems authenticate with their client secret; tokens are RS256 JWTs for one caller, one
-  provider and one scope, valid 5 minutes, issued only for what both approved manifests declare. Calls on behalf of a
+- Capability broker: systems authenticate with their client secret; tokens are JWTs for one caller, one provider and
+  one scope, valid 5 minutes, signed with ML-DSA-65 or RS256 as the provider's manifest asks (`tokenSigning`), issued only for what both approved manifests declare. Calls on behalf of a
   person need that person's access token issued to the calling system and their access to the provider.
 
 - Connecting: Atrium registers and uses a system only while it proves, by HMAC challenge and response, that it holds
   the connect token Atrium created for that system. Tokens are stored as SHA-256, never sent after they are set, and
-  confirm one system each. Independently, systems accept sign-ins, tokens and events only from the Atrium in their
+  confirm one system each. Unless an administrator creates a separate client secret, the system's client secret is
+  derived from its connect token (HMAC-SHA256 over this Atrium's URL), so a leaked connect token also lets its holder
+  act as that one system towards Atrium (not as any other, and not towards another Atrium): revoke it, and create a new
+  one. Independently, systems accept sign-ins, tokens and events only from the Atrium in their
   own `ATRIUM_URL`.
-- Events: deliveries carry an RS256 JWT for one receiver with the SHA-256 of the body, valid 5 minutes; senders may
+- Events: deliveries carry a JWT for one receiver with the SHA-256 of the body, valid 5 minutes, signed with ML-DSA-65
+  or RS256 as the receiver's manifest asks; senders may
   send only the event types their approved manifest declares.
 
 The rest of the host's design ( capability broker with short-lived scoped tokens, signed events, sandboxed frames,

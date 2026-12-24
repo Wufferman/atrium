@@ -20,7 +20,7 @@ const SEGMENT = "[a-z][a-z0-9-]*";
 export const VERSIONED_NAME_PATTERN = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*@[1-9][0-9]{0,3}$`);
 
 /** A role id: lower case, starts with a letter. */
-export const ROLE_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+export const ROLE_ID_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
 
 export interface VersionedName {
   /** The name without the version, for example `inventory.sbom`. */
@@ -41,3 +41,10 @@ export function parseVersionedName(name: string): VersionedName | null {
 export function isOwnedBy(name: string, systemId: string): boolean {
   return name.startsWith(`${systemId}.`);
 }
+
+/**
+ * The JWS algorithms Atrium can sign tokens and events with. ML-DSA-65 (FIPS 204, NIST security category 3) is the
+ * quantum-safe one; RS256 is for verifiers that do not support it yet.
+ */
+export const TOKEN_SIGNING_ALGORITHMS = ["ML-DSA-65", "RS256"] as const;
+export type TokenSigningAlgorithm = (typeof TOKEN_SIGNING_ALGORITHMS)[number];

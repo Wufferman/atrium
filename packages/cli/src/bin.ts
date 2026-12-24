@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { checkSystem } from "./check.js";
 import { formatReport } from "./report.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 const HELP = `atrium ${VERSION}: tools for systems that integrate with Atrium
 

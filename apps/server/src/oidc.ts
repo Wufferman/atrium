@@ -9,7 +9,7 @@
  *   (RFC 8707 resource indicator, JWT, scope "mcp") after the person consents on Atrium's consent page.
  */
 import type { FastifyInstance } from "fastify";
-import { createLocalJWKSet, exportJWK, generateKeyPair, jwtVerify } from "jose";
+import { exportJWK, generateKeyPair } from "jose";
 import Provider, {
   errors,
   type Adapter,
@@ -109,11 +109,8 @@ function adapterFactory(db: Db, registry: Registry) {
 
     async find(id: string): Promise<AdapterPayload | undefined> {
       if (this.kind === "Client" && !isMcpClient(id)) {
-        const [m, c] = await Promise.all([
-          registry.activeManifest(id),
-          db.selectFrom("oidc_clients").select("secret").where("system_id", "=", id).executeTakeFirst(),
-        ]);
-        return m && c ? clientFor(m, c.secret) : undefined;
+        const [m, secrets] = await Promise.all([registry.activeManifest(id), registry.clientSecrets(id)]);
+        return m && secrets[0] ? clientFor(m, secrets[0]) : undefined;
       }
       return this.read(
         db
@@ -224,8 +221,9 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
             return {
               scope: "mcp",
               audience: mcpResource,
-              accessTokenFormat: "jwt",
-              jwt: { sign: { alg: "RS256" } },
+              // Opaque: a random reference Atrium looks up, since only Atrium reads these tokens. Nothing to forge,
+              // quantum computer or not, and revoking a grant ends its tokens at once.
+              accessTokenFormat: "opaque",
             };
           },
         },
@@ -450,7 +448,18 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
       clientId: id,
       secretCreatedAt: row?.created_at ?? null,
       secretCreatedBy: row?.created_by ?? null,
+      // Without a created secret, the system's connect token gives it one: nothing to copy.
+      secretFromConnectToken: !row && (await registry.clientSecrets(id)).length > 0,
     };
+  });
+
+  // Back to the secret that follows from the connect token: the system then needs no ATRIUM_CLIENT_SECRET.
+  app.delete("/api/admin/systems/:id/oidc/secret", { preHandler: requireAdmin }, async (req, reply) => {
+    const { id } = idParam.parse(req.params);
+    const r = await db.deleteFrom("oidc_clients").where("system_id", "=", id).executeTakeFirst();
+    if (!r.numDeletedRows) throw new HttpError(404, `"${id}" has no created client secret.`);
+    await audit(db, { actor: req.user!.email, action: "oidc.client-secret-remove", target: id });
+    return reply.code(204).send();
   });
 
   app.post("/api/admin/systems/:id/oidc/secret", { preHandler: requireAdmin }, async (req) => {
@@ -492,9 +501,6 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
     app.get(`/.well-known/openid-configuration${OIDC_PATH}`, metadata);
   }
 
-  const publicKeys = createLocalJWKSet({
-    keys: keys.map(({ kty, n, e, kid, alg }) => ({ kty, n, e, kid, alg, use: "sig" })),
-  });
   const grantOwner = async (grantId: string) => {
     const row = await db
       .selectFrom("oidc_store")
@@ -508,22 +514,21 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
 
   /** The person and app behind an OAuth access token for /mcp, or null when it is not one (or no longer valid). */
   async function verifyMcpToken(token: string): Promise<{ userId: string; clientId: string } | null> {
-    if (!config.mcpOAuth) return null;
+    if (!config.mcpOAuth || token.length > 200 || token.includes(".")) return null;
     try {
-      const { payload } = await jwtVerify(token, publicKeys, {
-        issuer,
-        audience: mcpResource,
-        typ: "at+jwt",
-        algorithms: ["RS256"],
-      });
-      const scopes = String(payload.scope ?? "").split(" ");
-      const clientId = String(payload.client_id ?? "");
-      if (!scopes.includes("mcp") || !isMcpClient(clientId) || typeof payload.sub !== "string") return null;
+      const at = await (await current()).AccessToken.find(token);
+      if (!at || at.isExpired) return null;
+      const audience = (at as unknown as { aud?: string | string[] }).aud;
+      const forMcp = Array.isArray(audience) ? audience.includes(mcpResource) : audience === mcpResource;
+      const scopes = String(at.scope ?? "").split(" ");
+      const clientId = String(at.clientId ?? "");
+      if (!forMcp || !scopes.includes("mcp") || !isMcpClient(clientId) || typeof at.accountId !== "string")
+        return null;
       // Disconnecting the app removes its grant; its tokens stop working at once.
-      const grant = typeof payload.grant === "string" ? await grantOwner(payload.grant) : undefined;
-      if (!grant || grant.accountId !== payload.sub || grant.clientId !== clientId) return null;
-      return { userId: payload.sub, clientId };
-    } catch {
+      const grant = at.grantId ? await grantOwner(at.grantId) : undefined;
+      if (!grant || grant.accountId !== at.accountId || grant.clientId !== clientId) return null;
+      return { userId: at.accountId, clientId };
+    } catch (e) {
       return null;
     }
   }

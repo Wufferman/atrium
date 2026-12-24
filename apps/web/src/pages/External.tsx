@@ -1,9 +1,22 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api.js";
 import type { SystemDetail } from "../types.js";
+import { Icon } from "../icons.js";
 import { ErrorBox, useAction } from "../ui.js";
 
 type Json = Record<string, unknown>;
+
+/** What Atrium found at an address (POST /api/admin/probe). */
+interface Probe {
+  url: string;
+  reachable: boolean;
+  error?: string;
+  status?: number;
+  title?: string;
+  icon?: string;
+  framing?: { allowed: boolean; reason: string };
+  signIn?: boolean;
+}
 
 const idOf = (name: string) =>
   name
@@ -59,8 +72,37 @@ export function ExternalForm({
       .map((r) => (typeof r === "string" ? r : r.id))
       .join(", "),
   );
+  const [icon, setIcon] = useState(initial?.icon as string | undefined);
   const save = useAction();
   const editing = !!initial;
+  const [probe, setProbe] = useState<Probe>();
+  const [probing, setProbing] = useState(false);
+  const [tested, setTested] = useState("");
+
+  // Reads the address as Atrium's server sees it, and fills in what it learns.
+  const test = async () => {
+    const url = baseUrl.trim();
+    if (!url || probing) return;
+    setProbing(true);
+    setTested(url);
+    try {
+      const p = await api.post<Probe>("/api/admin/probe", { url });
+      setProbe(p);
+      if (!p.reachable) return;
+      if (
+        p.url !== url &&
+        new URL(p.url).origin !== new URL(url.includes("://") ? url : `https://${url}`).origin
+      )
+        setBaseUrl(new URL(p.url).origin);
+      if (!name.trim() && p.title) setName(p.title.split(/\s[-|·–]\s/)[0]!.slice(0, 64));
+      if (p.framing) setFramed(p.framing.allowed);
+      if (!icon && p.icon) setIcon(p.icon);
+    } catch (err) {
+      setProbe({ url, reachable: false, error: (err as Error).message });
+    } finally {
+      setProbing(false);
+    }
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -77,6 +119,7 @@ export function ExternalForm({
     else delete manifest.description;
     if (health.trim()) manifest.health = health.trim();
     else delete manifest.health;
+    if (icon) manifest.icon = icon;
     // Sign-in through Atrium: the product's OpenID Connect callback, and the roles Atrium hands it.
     const redirectUris = redirect.split(/\s+/).filter(Boolean);
     if (redirectUris.length) manifest.auth = { ...(initial?.auth as Json), oidc: { ...oidc, redirectUris } };
@@ -122,14 +165,51 @@ export function ExternalForm({
       </label>
       <label className="wide">
         Address
-        <input
-          type="url"
-          value={baseUrl}
-          onChange={(e) => setBaseUrl(e.target.value)}
-          placeholder="https://grafana.example.com"
-          required
-        />
+        <span className="address-row">
+          <input
+            type="url"
+            value={baseUrl}
+            onChange={(e) => setBaseUrl(e.target.value)}
+            onBlur={() => {
+              if (!editing && baseUrl.trim() && baseUrl.trim() !== tested) void test();
+            }}
+            placeholder="https://grafana.example.com"
+            required
+          />
+          <button type="button" onClick={() => void test()} disabled={probing || !baseUrl.trim()}>
+            {probing ? "Testing…" : "Test the address"}
+          </button>
+        </span>
       </label>
+      {probe && (
+        <div
+          className={`wide probe ${!probe.reachable ? "bad" : probe.framing?.allowed ? "good" : "warn"}`}
+          role="status"
+        >
+          {!probe.reachable ? (
+            <p>{probe.error}</p>
+          ) : (
+            <>
+              <p>
+                {icon && <img src={icon} alt="" className="probe-icon" onError={() => setIcon(undefined)} />}
+                <strong>{probe.title ?? new URL(probe.url).host}</strong>{" "}
+                <span className="faint">answered {probe.status}</span>
+              </p>
+              <p>
+                <Icon name={probe.framing?.allowed ? "check" : "external"} />{" "}
+                {probe.framing?.allowed ? "Can be shown inside Atrium. " : "Opens in a new tab. "}
+                <span className="faint">{probe.framing?.reason}</span>
+              </p>
+              {probe.signIn && (
+                <p className="faint">
+                  It asks people to sign in. If it supports OpenID Connect, fill in its callback path below,
+                  and people sign in to it through Atrium.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <label className="wide">
         Description <span className="faint">(optional)</span>
         <input value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -159,8 +239,11 @@ export function ExternalForm({
         <input type="checkbox" checked={framed} onChange={(e) => setFramed(e.target.checked)} />
         Show inside Atrium{" "}
         <span className="faint">
-          (only if the product allows being shown inside other sites; many do not by default, such as Grafana
-          without <code>allow_embedding</code>. Otherwise leave this off: it opens in a new tab.)
+          {probe?.framing
+            ? probe.framing.allowed
+              ? "(the address test found it may be)"
+              : "(the address test found it refuses: it would show an empty frame)"
+            : "(only if the product allows being shown inside other sites; test the address to find out)"}
         </span>
       </label>
       <div className="wide external-actions">

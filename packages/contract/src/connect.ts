@@ -49,18 +49,34 @@ export async function connectTokenHash(token: string): Promise<string> {
  * Atrium computes it from the stored hash; the system from its token.
  */
 export async function confirmProof(tokenHash: string, challenge: ConfirmChallenge): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(tokenHash),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
   const message = [
     "atrium-confirm/1",
     normalizeAtriumUrl(challenge.atrium),
     challenge.system,
     challenge.nonce,
   ].join("\n");
-  return base64url(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
+  return base64url(await hmac(tokenHash, message));
+}
+
+async function hmac(keyText: string, message: string): Promise<ArrayBuffer> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(keyText),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  return crypto.subtle.sign("HMAC", key, encoder.encode(message));
+}
+
+/**
+ * The client secret that follows from a connect token, so a system needs only ATRIUM_URL and ATRIUM_CONNECT_TOKEN:
+ * `atr_cs_` + base64url HMAC-SHA256, keyed with the token's SHA-256 (hex), over `atrium-client-secret/1`, the
+ * normalized Atrium URL, one per line. Atrium computes it from the hash it stores, the system from its token; Atrium
+ * never sends it. A connect token belongs to one system, so the secret does too, and it differs per Atrium. A client
+ * secret an administrator creates (or pre-shares) replaces it.
+ */
+export async function clientSecretFromConnectToken(tokenHash: string, atrium: string | URL): Promise<string> {
+  const message = ["atrium-client-secret/1", normalizeAtriumUrl(atrium)].join("\n");
+  return `atr_cs_${base64url(await hmac(tokenHash, message))}`;
 }

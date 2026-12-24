@@ -14,6 +14,7 @@
     "start:prod": "node dist/main.js"
   },
   "dependencies": {
+    "@atrium/cli": "workspace:^",
     "@atrium/contract": "workspace:^",
     "@fastify/cookie": "^11.0.0",
     "@fastify/helmet": "^13.0.0",

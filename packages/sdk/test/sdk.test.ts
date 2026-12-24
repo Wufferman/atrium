@@ -155,3 +155,22 @@ describe("mcpServer annotations", () => {
     expect(JSON.parse(r.body).result.tools[0].annotations).toEqual({ readOnlyHint: true });
   });
 });
+
+describe("the client secret that follows from the connect token", () => {
+  it("is what Atrium computes from the stored hash, and ATRIUM_CLIENT_SECRET wins over it", async () => {
+    const { clientSecretFromConnectToken, connectTokenHash } = await import("@atrium/contract");
+    const token = "atr_con_" + "x".repeat(40);
+    const s = atriumSettings({ ATRIUM_URL: "https://atrium.example.com/", ATRIUM_CONNECT_TOKEN: token });
+    expect(s.clientSecretDerived).toBe(true);
+    expect(s.clientSecret).toBe(
+      await clientSecretFromConnectToken(await connectTokenHash(token), "https://ATRIUM.example.com"),
+    );
+    const set = atriumSettings({
+      ATRIUM_URL: "https://atrium.example.com",
+      ATRIUM_CONNECT_TOKEN: token,
+      ATRIUM_CLIENT_SECRET: "atr_cs_set",
+    });
+    expect(set).toMatchObject({ clientSecret: "atr_cs_set" });
+    expect(set.clientSecretDerived).toBeUndefined();
+  });
+});

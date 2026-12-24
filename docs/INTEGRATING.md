@@ -9,7 +9,70 @@ repository instead.
 
 **Everything is opt-in.** With `ATRIUM_URL` unset, the system must behave exactly as it did before.
 
-## What is available now
+## Quick start
+
+Most systems need three settings, one call and a few lines in their router.
+
+**1. Install** the SDK (TypeScript or JavaScript on Node; other languages: see "Other languages" below):
+
+```bash
+npm install https://github.com/wufferman/atrium/releases/latest/download/atrium-contract.tgz \
+            https://github.com/wufferman/atrium/releases/latest/download/atrium-sdk.tgz
+```
+
+Pin a version in production (`releases/download/v0.2.0/atrium-sdk-0.2.0.tgz`), or `npm install @atrium/sdk` once
+it is on npm.
+
+**2. Describe the system and hand Atrium's endpoints to the SDK:**
+
+```ts
+import { createAtrium, defineManifest } from "@atrium/sdk";
+
+const atrium = createAtrium({
+  manifest: defineManifest({
+    atrium: 1,
+    id: "shop", // permanent: it prefixes your names
+    name: "Shop",
+    version: process.env.APP_VERSION ?? "dev",
+    baseUrl: process.env.PUBLIC_URL!, // where people reach the system
+    ui: { nav: [{ label: "Orders", path: "/orders" }] },
+    health: "/healthz",
+    tokenSigning: ["ML-DSA-65"], // quantum-safe tokens from Atrium (Node 24.7+); leave out for RS256
+  }),
+  onEvent: async (event) => {}, // only if the manifest subscribes to events
+  mcp: { tools: [] }, // only if the manifest has "mcp"
+});
+
+// Express, Connect, node:http (before any body parser):
+app.use((req, res, next) => void atrium.node(req, res, next));
+// Fastify:   app.addHook("onRequest", async (req, reply) => { if (await atrium.node(req.raw, reply.raw)) reply.hijack(); });
+// Hono, Next.js, Bun, Deno:   const r = await atrium.handle(request); if (r) return r;
+
+server.listen(port, () => void atrium.start()); // registers with Atrium; never throws
+```
+
+It serves the manifest and the connect challenge, verifies event signatures and MCP tokens, and does nothing at all
+while `ATRIUM_URL` is unset. In your pages' `Content-Security-Policy`, use `frame-ancestors ${atrium.frameAncestors}`.
+In a capability endpoint, `await atrium.authorize(req.headers.authorization, "search@1")` checks Atrium's token (it
+throws `AtriumTokenError`: answer 401). `atrium.emit(...)` and `atrium.notify(...)` send events and notifications and
+never throw.
+
+**3. Connect it.** In Atrium, under Connect tokens, create a token for the system's id. Give the system:
+
+```sh
+ATRIUM_URL=https://atrium.example.com
+ATRIUM_CONNECT_TOKEN=atr_con_…   # keep it like a password; it is never sent anywhere
+```
+
+That is all: the system's client secret, for sign-in, events, notifications and capabilities, follows from the connect
+token, so there is nothing else to copy. Start the system, approve it in Atrium, and press **Run the check** on its
+page to see anything left to fix.
+
+The rest of this guide is the detail behind each step, and what to do without the SDK.
+
+## The steps in detail
+
+### What is available now
 
 Atrium is being built in milestones ([ROADMAP.md](ROADMAP.md)). Steps marked with a milestone can be prepared now,
 but Atrium uses them only from that milestone.
@@ -24,7 +87,7 @@ but Atrium uses them only from that milestone.
 | 5. Capabilities you use     | Using other systems                           | now       |
 | 6. Sign-in through Atrium   | Single sign-on and roles                      | now       |
 | 7. Events                   | Reacting to other systems                     | now       |
-| 8. MCP server               | AI clients reaching your tools through Atrium | M7        |
+| 8. MCP server               | AI clients reaching your tools through Atrium | now       |
 | 9. Check                    | Proof that it works                           | now       |
 
 ## Checklist
@@ -80,7 +143,8 @@ ATRIUM_URL=https://atrium.example.com
 ATRIUM_CONNECT_TOKEN=atr_con_…   # keep it like a password; it is never sent anywhere
 ```
 
-Answer Atrium's challenge, and optionally register at start-up:
+With `createAtrium`, steps 1a and the routes of 1, 7 and 8 are done. Without it, answer Atrium's challenge, and
+optionally register at start-up:
 
 ```ts
 import { confirmPath, confirmResponse, registerWithAtrium } from "@atrium/sdk";
@@ -147,7 +211,7 @@ instead of configuring another system's URL and API key. The system must keep wo
 ```ts
 import { atriumClient, atriumSettings } from "@atrium/sdk";
 
-const atrium = atriumClient(atriumSettings(), "fathom"); // reads ATRIUM_URL and ATRIUM_CLIENT_SECRET
+const atrium = atriumClient(atriumSettings(), "fathom"); // ATRIUM_URL, and the secret from ATRIUM_CONNECT_TOKEN
 const res = await atrium.call("inventory.sbom@1", { params: { scope: "production" } });
 // On behalf of a signed-in person, with their Atrium access token:
 await atrium.call("search@1", { params: { q }, onBehalfOf: accessToken });
@@ -164,8 +228,9 @@ already support OIDC sign-in only need configuration:
 
 1. Declare the callback paths in `auth.oidc.redirectUris` (and `postLogoutRedirectUris`), and the claim your system
    reads roles from in `roleClaim` if it is not `roles`.
-2. After an administrator approves the system, they create its client secret on the system's page in Atrium. The
-   client id is the system's id; the client authenticates with `client_secret_basic`.
+2. The client id is the system's id; the client authenticates with `client_secret_basic`. The client secret is
+   `atriumSettings().clientSecret`, which follows from the connect token; or an administrator creates a separate one
+   on the system's page, which the system then sets as `ATRIUM_CLIENT_SECRET`.
 3. Ask for the scopes `openid email profile roles`, and use PKCE.
 4. Send no `prompt`, or `login`, `consent` or `none`: Atrium rejects `select_account`.
 
@@ -198,7 +263,7 @@ const event = await verifyAtriumEvent(
 Answer 2xx once handled; Atrium retries anything else for about 15 hours. Deliveries can repeat, so handle each event
 `id` once.
 
-### 8. MCP server (M7)
+### 8. MCP server
 
 If the system has an MCP server (Streamable HTTP), declare it as `"mcp": { "url": "/mcp" }`. Atrium's gateway calls
 it on behalf of a person with a 5-minute token of scope `mcp`; verify it and use the person's roles, exactly as for a
@@ -229,10 +294,18 @@ reply.status(r.status).headers(r.headers).send(r.body);
 
 ### 9. Check
 
-Run the conformance check against the running system, the way Atrium will see it:
+In Atrium, open the system's page and press **Run the check**: Atrium checks the system the way it sees it, and says
+what to fix. Or run the same check from a terminal or CI, with nothing to install but Docker:
 
 ```bash
-npx @atrium/cli check https://archlens.example.com --atrium-origin https://atrium.example.com --token "$API_TOKEN"
+docker run --rm ghcr.io/wufferman/atrium atrium check https://archlens.example.com --atrium-origin https://atrium.example.com
+```
+
+or with Node:
+
+```bash
+npx https://github.com/wufferman/atrium/releases/latest/download/atrium-cli.tgz check https://archlens.example.com \
+  --atrium-origin https://atrium.example.com --token "$API_TOKEN"
 ```
 
 It exits 0 when nothing failed, prints what to fix otherwise, and `--json` gives a report for CI. Paste its output
@@ -250,12 +323,15 @@ Integrate this repository with Atrium, the parent application (https://github.co
 2. Write a short plan before coding: which pages go in the shell, which capabilities this system provides (reuse
    registry names before inventing "<id>.<what>@1"), which it uses (always optional), which events it emits and
    subscribes to, which roles it defines, and whether it has an MCP server.
-3. Implement with @atrium/sdk: the manifest at /.well-known/atrium.json, the connect challenge at
-   /.well-known/atrium-confirm (confirmResponse with ATRIUM_CONNECT_TOKEN), health, frame-ancestors for the Atrium origin only, protected capability endpoints, and the later steps the guide marks as available.
+3. Implement with createAtrium from @atrium/sdk (the guide's quick start): it serves the manifest, the connect
+   challenge, events and MCP. Add health, frame-ancestors from atrium.frameAncestors, atrium.authorize in each
+   capability endpoint, and "tokenSigning": ["ML-DSA-65"] if the system runs on Node 24.7 or later. The only settings
+   are ATRIUM_URL and ATRIUM_CONNECT_TOKEN.
 4. Everything stays off unless ATRIUM_URL is set. With it unset the system must behave exactly as before; prove it
    with the existing test suite.
-5. Add tests, document the new settings in this repository's deployment docs, and run
-   `npx @atrium/cli check <local URL>` until it passes. Paste its output in the PR.
+5. Add tests, document the two settings in this repository's deployment docs, and run the check
+   (`docker run --rm ghcr.io/wufferman/atrium atrium check <URL>`, or "Run the check" on the system's page in
+   Atrium) until nothing fails. Paste its output in the PR.
 ```
 
 ## Keeping it correct: a snippet for AGENTS.md or CLAUDE.md
@@ -272,18 +348,21 @@ docs/CONTRACT.md.
   same change.
 - Calls to other systems go through a capability lookup (@atrium/sdk), never a hard-coded URL, and must work when
   the capability is absent.
+- Atrium's endpoints go through createAtrium; capability endpoints check atrium.authorize. Keep "tokenSigning":
+  ["ML-DSA-65"] (quantum-safe tokens) unless the system must run on a Node older than 24.7.
 - A breaking change to a capability's response needs a new major version ("@2"); keep serving "@1" until its
   consumers have moved.
 - Keep MCP tool names, input schemas and annotations (readOnlyHint, destructiveHint) accurate: Atrium shows them to
   every AI client as <id>__<tool>.
 - Everything Atrium-related stays off unless ATRIUM_URL is set.
-- Before finishing, run `npx @atrium/cli check <local URL>`.
+- Before finishing, run the check: `docker run --rm ghcr.io/wufferman/atrium atrium check <local URL>`.
 ```
 
 ## Example
 
 [`examples/hello-system`](../examples/hello-system) is the smallest complete system: one page, one own capability,
-`search@1`, health and an event, in about 150 lines of plain `node:http`. Run it and check it:
+`search@1`, health, an event and an MCP tool, in plain `node:http` with `createAtrium`, accepting quantum-safe tokens
+only. Run it and check it:
 
 ```bash
 pnpm hello

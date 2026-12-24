@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { atriumSettings, registerWithAtrium } from "@atrium/sdk";
+import { atriumSettings } from "@atrium/sdk";
 import { startHello } from "./app.js";
 
 // Calls through Atrium carry tokens from Atrium's broker. HELLO_TOKEN is for calling hello directly.
@@ -18,4 +18,4 @@ console.log(`  manifest: ${hello.url}/.well-known/atrium.json`);
 if (!process.env.HELLO_TOKEN) console.log(`  capability token (set HELLO_TOKEN to choose one): ${token}`);
 
 // Registers with Atrium when ATRIUM_URL and ATRIUM_CONNECT_TOKEN are set; does nothing otherwise.
-await registerWithAtrium(atrium, hello.manifest);
+await hello.atrium.start();

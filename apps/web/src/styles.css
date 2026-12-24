@@ -3270,3 +3270,71 @@ button.nav-link.nav-folder:focus-visible {
 .peek-item.still:hover {
   background: transparent;
 }
+.external-form .address-row {
+  display: flex;
+  gap: 8px;
+}
+.external-form .address-row > input {
+  flex: 1;
+  min-width: 0;
+}
+.probe {
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.probe p {
+  margin: 4px 0;
+}
+.probe.good {
+  border-left-color: var(--ok);
+}
+.probe.warn {
+  border-left-color: var(--warn);
+}
+.probe.bad {
+  border-left-color: var(--bad);
+}
+.probe-icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: -4px;
+  margin-right: 6px;
+  border-radius: 4px;
+}
+.check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.check-list li {
+  border-left: 3px solid var(--line);
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.check-list li.pass {
+  border-left-color: var(--ok);
+}
+.check-list li.warn {
+  border-left-color: var(--warn);
+}
+.check-list li.fail {
+  border-left-color: var(--bad);
+}
+.check-list .fix {
+  margin-top: 2px;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.panel-head h2 {
+  margin: 0;
+}

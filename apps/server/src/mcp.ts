@@ -270,7 +270,8 @@ export function registerMcp(
   /** The person behind a personal MCP token or an OAuth access token. */
   async function personOf(req: FastifyRequest): Promise<Person | null> {
     const header = req.headers.authorization ?? "";
-    if (opts.oauth && header.startsWith("Bearer ey")) {
+    // Personal tokens start with atr_mcp_; anything else may be an (opaque) OAuth access token from an MCP client.
+    if (opts.oauth && header.startsWith("Bearer ") && !header.startsWith("Bearer atr_mcp_")) {
       const found = await opts.oauth.verify(header.slice(7).trim());
       if (!found) return null;
       const user = await db

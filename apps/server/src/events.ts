@@ -40,7 +40,7 @@ const emitBody = z.object({
   id: z.string().min(1).max(100).optional(),
 });
 
-type SigningKey = () => Promise<{ key: Parameters<SignJWT["sign"]>[0]; kid: string }>;
+type SigningKey = (m: Manifest) => Promise<{ key: Parameters<SignJWT["sign"]>[0]; kid: string; alg: string }>;
 
 export function registerEvents(
   app: FastifyInstance,
@@ -102,13 +102,13 @@ export function registerEvents(
       error = `${target} is no longer active or no longer subscribes to ${row.type}`;
     } else {
       const body = JSON.stringify(envelope(row));
-      const { key, kid } = await opts.signingKey();
+      const { key, kid, alg } = await opts.signingKey(m);
       const token = await new SignJWT({
         event_id: row.id,
         event_type: row.type,
         body_sha256: createHash("sha256").update(body).digest("base64url"),
       })
-        .setProtectedHeader({ alg: "RS256", kid, typ: "atrium-event+jwt" })
+        .setProtectedHeader({ alg, kid, typ: "atrium-event+jwt" })
         .setIssuer(opts.issuer)
         .setAudience(target)
         .setSubject(row.source)

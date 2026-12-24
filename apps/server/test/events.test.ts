@@ -75,7 +75,11 @@ beforeAll(async () => {
     if (path === "/.well-known/atrium.json") return [200, manifests.chat];
     if (path !== "/hooks/atrium") return [404, {}];
     try {
-      const e = await verifyAtriumEvent(settings, { authorization: auth, body }, { systemId: "chat" });
+      const e = await verifyAtriumEvent(
+        settings,
+        { authorization: auth, body },
+        { systemId: "chat", algorithms: ["ML-DSA-65"] },
+      );
       if (chatAnswers >= 300) return [chatAnswers, {}];
       received.push({ type: e.type, sender: e.sender, data: e.data });
       return [204];
@@ -90,6 +94,8 @@ beforeAll(async () => {
     version: "1",
     baseUrl: chatUrl,
     events: { subscribes: ["tickets.opened@1"], endpoint: "/hooks/atrium" },
+    // Event signatures for chat are quantum safe (and chat refuses any other).
+    tokenSigning: ["ML-DSA-65"],
   } as Manifest;
 
   atrium = await buildApp({

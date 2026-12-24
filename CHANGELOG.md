@@ -7,6 +7,16 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Integrating made simple (M13).** A system needs two settings, `ATRIUM_URL` and `ATRIUM_CONNECT_TOKEN`: its
+  client secret now follows from the connect token (a separate one can still be created). `createAtrium` in the SDK
+  serves the manifest, connect challenge, events and MCP in a few lines for any framework. Role ids may contain `_`.
+  A system's page runs the conformance check with what to fix; adding an external product tests its address and
+  fills in name, icon and whether it can be shown inside Atrium. Packages 0.2.0 are released as installable files
+  (and to npm when configured); the image carries the `atrium` CLI. The guide starts with a quick start.
+- **Quantum safety.** Tokens and event signatures to systems are signed with ML-DSA-65 (FIPS 204) for every system
+  that lists it in `tokenSigning`; Atrium publishes its keys at `/.well-known/atrium-jwks.json`. MCP clients get
+  opaque tokens. Node 24 throughout, which negotiates the hybrid X25519MLKEM768 key exchange. OpenID Connect sign-in
+  to other products stays RS256 for now. See docs/QUANTUM-SAFETY.md.
 - Fixes from going through every click: a folder holding the open system can be closed again (it was held open);
   clicking a folder in the collapsed sidebar shows its systems (the click closed what hovering opened); external
   systems in the demo open at their real address (they showed "Unknown sample system"), and their frame says
