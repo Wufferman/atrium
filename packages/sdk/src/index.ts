@@ -38,26 +38,31 @@ export interface DefineManifestOptions extends ValidateOptions {
 
 /**
  * Validates a manifest when the system starts, so a broken manifest fails fast in development and CI
- * instead of at registration. Returns the manifest unchanged.
+ * instead of at registration. Returns the manifest unchanged, except that `ML-DSA-65` is left out of `tokenSigning`
+ * on a Node that cannot verify it (before 24.7), when another algorithm is listed.
  */
 export function defineManifest<M extends Manifest>(manifest: M, options: DefineManifestOptions = {}): M {
   const result = validateManifest(manifest, options);
+  // ML-DSA-65 only where this runtime can verify it: otherwise Atrium would sign tokens the system refuses.
+  let served = manifest;
   if (result.ok && manifest.tokenSigning?.includes("ML-DSA-65") && !mlDsaHere()) {
+    const rest = manifest.tokenSigning.filter((a) => a !== "ML-DSA-65");
     result.issues.push({
-      severity: manifest.tokenSigning.length === 1 ? "error" : "warning",
+      severity: rest.length ? "warning" : "error",
       path: "tokenSigning",
       message: `ML-DSA-65 needs Node 24.7 or later (this is ${process.version})${
-        manifest.tokenSigning.length === 1
-          ? ": upgrade Node, or add RS256 until you can"
-          : "; until then only RS256 tokens are accepted"
+        rest.length
+          ? `; the manifest lists only ${rest.join(", ")} until then`
+          : ": upgrade Node, or add RS256 until you can"
       }`,
     });
-    if (manifest.tokenSigning.length === 1) result.ok = false;
+    if (rest.length) served = { ...manifest, tokenSigning: rest };
+    else result.ok = false;
   }
   if (!result.ok) throw new ManifestError(result.issues);
   const warn = options.onWarning ?? ((i: Issue) => console.warn(`[atrium] ${i.path}: ${i.message}`));
   result.issues.filter((i) => i.severity === "warning").forEach((i) => warn(i));
-  return manifest;
+  return served;
 }
 
 let mlDsa: boolean | undefined;

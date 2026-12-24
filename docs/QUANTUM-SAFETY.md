@@ -46,7 +46,9 @@ defineManifest({ /* … */ tokenSigning: ["ML-DSA-65"] });
 Atrium then signs every capability token, MCP call and event for the system with ML-DSA-65, and `createAtrium` (or
 `verifyAtriumToken` and `verifyAtriumEvent` given `algorithms: manifest.tokenSigning`) refuses anything else.
 `defineManifest` fails at start-up on an older Node, rather than refusing every token later. While moving over, list
-both, `["ML-DSA-65", "RS256"]`: Atrium signs ML-DSA-65 and the system still accepts RS256. Without `tokenSigning`, a
+both, `["ML-DSA-65", "RS256"]`: on Node 24.7 or later Atrium signs ML-DSA-65 (and the system still accepts RS256); on
+an older Node, `defineManifest` leaves ML-DSA-65 out of the manifest it serves, so Atrium signs RS256 until the system
+runs on a Node that can verify ML-DSA-65. Without `tokenSigning`, a
 system gets RS256 as before, so existing systems keep working.
 
 Atrium publishes both public keys at `<ATRIUM_URL>/.well-known/atrium-jwks.json`; the SDK reads them there. An
