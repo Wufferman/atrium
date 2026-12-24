@@ -51,6 +51,10 @@ an older Node, `defineManifest` leaves ML-DSA-65 out of the manifest it serves, 
 runs on a Node that can verify ML-DSA-65. Without `tokenSigning`, a
 system gets RS256 as before, so existing systems keep working.
 
+In ASP.NET Core ([Atrium.AspNetCore](../sdks/dotnet/README.md)), ML-DSA-65 needs .NET 10 from Microsoft and
+OpenSSL 3.5 or later on Linux, such as the `mcr.microsoft.com/dotnet/aspnet:10.0-alpine` image; it behaves the same
+way as the Node SDK (`AtriumAlgorithms.MlDsaSupported` says which applies). Its tests run the ML-DSA-65 path in that image.
+
 Atrium publishes both public keys at `<ATRIUM_URL>/.well-known/atrium-jwks.json`; the SDK reads them there. An
 ML-DSA-65 token is about 4.4 KB instead of about 0.7 KB, which fits within the request header limits of common servers
 (8 to 16 KB).

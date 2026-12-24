@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- In your own system: <PackageReference Include="Atrium.AspNetCore" Version="0.2.0" /> -->
+    <ProjectReference Include="../../sdks/dotnet/src/Atrium.AspNetCore/Atrium.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -24,6 +24,9 @@ jobs:
       - name: Lint GitHub workflows
         run: pipx run --spec actionlint-py==1.7.12.25 actionlint
       - run: pnpm run typecheck
+      # The server's tests include an ASP.NET Core system joining Atrium (skipped without .NET).
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "10.0.x" }
       - run: pnpm run test
 
   packages:
@@ -36,3 +39,20 @@ jobs:
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: ./scripts/smoke-packages.sh
+
+  dotnet:
+    name: ASP.NET Core SDK (sdks/dotnet)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x\n10.0.x" }
+      - name: Build for .NET 8 and .NET 10 (warnings are errors)
+        run: dotnet build sdks/dotnet -c Release
+      - name: Tests (RS256, as this runner's OpenSSL predates ML-DSA)
+        run: dotnet test sdks/dotnet -c Release --no-build
+      - name: Tests with quantum-safe tokens (ML-DSA-65; Alpine has OpenSSL 3.5)
+        run: >-
+          docker run --rm -v "$PWD:/src" -w /src -e ATRIUM_EXPECT_MLDSA=1 mcr.microsoft.com/dotnet/sdk:10.0-alpine
+          sh -c "openssl version || true; dotnet test sdks/dotnet/test/Atrium.AspNetCore.Tests"
+      - run: dotnet pack sdks/dotnet/src/Atrium.AspNetCore -c Release -o packs

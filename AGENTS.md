@@ -21,6 +21,8 @@ Atrium is the parent application for independent systems. Read `docs/adr/002-sel
 - `pnpm gen` after changing capabilities or the manifest schema; `pnpm gen:check` verifies generated files.
 - `pnpm hello` runs the example system; `pnpm atrium check <url>` checks one.
 - `./scripts/smoke-packages.sh` installs the packed packages in an empty project and runs them.
+- `dotnet test sdks/dotnet` tests the ASP.NET Core SDK; keep it in step with `@atrium/sdk` (same protocol, same
+  defaults). The server's `test/aspnet.test.ts` runs `examples/hello-aspnet` against a real Atrium when .NET is installed.
 
 ## Integrating another system
 

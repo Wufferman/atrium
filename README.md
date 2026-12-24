@@ -50,9 +50,11 @@ npx @atrium/cli check https://your-system.example.com --atrium-origin https://at
 | Path                    | What                                                                                                       |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `packages/contract`     | `@atrium/contract`: the manifest schema, the validator and the capability registry (`capabilities/*.json`) |
-| `packages/sdk`          | `@atrium/sdk`: helpers for systems (`defineManifest`, `atriumSettings`, `frameAncestors`, ...)             |
+| `packages/sdk`          | `@atrium/sdk`: `createAtrium` and helpers for systems on Node                                              |
 | `packages/cli`          | `@atrium/cli`: `atrium check`                                                                              |
+| `sdks/dotnet`           | `Atrium.AspNetCore`: the same for ASP.NET Core (.NET 8 and 10)                                             |
 | `examples/hello-system` | The smallest complete system                                                                               |
+| `examples/hello-aspnet` | The same in ASP.NET Core                                                                                   |
 | `apps/server`           | The host: Fastify, Kysely and SQLite                                                                       |
 | `apps/web`              | The admin UI (React); `--mode demo` builds the GitHub Pages demo                                           |
 | `docs/`                 | Contract, guide, roadmap, ADRs and milestone plans                                                         |

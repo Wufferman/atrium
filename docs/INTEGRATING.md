@@ -13,7 +13,9 @@ repository instead.
 
 Most systems need three settings, one call and a few lines in their router.
 
-**1. Install** the SDK (TypeScript or JavaScript on Node; other languages: see "Other languages" below):
+**1. Install** the SDK. TypeScript or JavaScript on Node is shown here; for ASP.NET Core, use
+[Atrium.AspNetCore](../sdks/dotnet/README.md) (`builder.Services.AddAtrium(...)`, `app.MapAtrium()`,
+`.RequireAtrium("search@1")`), which works the same way. Other languages: see "Other languages" below.
 
 ```bash
 npm install https://github.com/wufferman/atrium/releases/latest/download/atrium-contract.tgz \
@@ -121,9 +123,16 @@ app.get(manifestPath, (_req, reply) => {
 });
 ```
 
+ASP.NET Core: [Atrium.AspNetCore](../sdks/dotnet/README.md) does this step and the endpoints of steps 1, 6 and 7;
+[`examples/hello-aspnet`](../examples/hello-aspnet) is a complete system, tested against a real Atrium next to the
+Node example.
+
 Other languages: serve the same JSON by hand and validate it against
 [`manifest-1.schema.json`](../packages/contract/schema/manifest-1.schema.json); `atrium check` applies the remaining
-rules.
+rules. Everything is plain HTTP and JSON. The only cryptography to write is HMAC-SHA256 for the connect challenge and
+the client secret (docs/CONTRACT.md has the exact messages, and `packages/contract/src/connect.ts` and
+`sdks/dotnet/src/Atrium.AspNetCore/AtriumSettings.cs` are two short implementations), and checking Atrium's JWTs, which
+any JOSE library does for RS256.
 
 Choose names with care:
 

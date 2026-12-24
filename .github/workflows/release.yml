@@ -5,6 +5,7 @@ name: Release packages
 #   tag v1.2.3  -> a GitHub release with the packed packages, each under its versioned name
 #                  (atrium-sdk-1.2.3.tgz) and a stable one (atrium-sdk.tgz, for releases/latest/download/…),
 #                  and, when the NPM_TOKEN secret is set, the same packages published to npm.
+#                  Atrium.AspNetCore (sdks/dotnet) is attached as a .nupkg, and pushed to NuGet when NUGET_API_KEY is set.
 #
 # Install from a release (no registry needed):
 #   npm install https://github.com/wufferman/atrium/releases/download/v1.2.3/atrium-contract-1.2.3.tgz \
@@ -26,6 +27,8 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm, registry-url: "https://registry.npmjs.org" }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x\n10.0.x" }
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - name: Check the tag matches the packages
@@ -35,6 +38,8 @@ jobs:
             v=$(node -p "require('./packages/$p/package.json').version")
             [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "packages/$p is $v, the tag is $GITHUB_REF_NAME"; exit 1; }
           done
+          v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' sdks/dotnet/src/Atrium.AspNetCore/Atrium.AspNetCore.csproj)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Atrium.AspNetCore is $v, the tag is $GITHUB_REF_NAME"; exit 1; }
       - name: Pack
         run: |
           pnpm run build
@@ -42,7 +47,10 @@ jobs:
           for p in contract sdk cli; do (cd packages/$p && pnpm pack --pack-destination ../../packs); done
           cd packs
           for f in atrium-*.tgz; do cp "$f" "$(echo "$f" | sed -E 's/-[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?\.tgz$/.tgz/')"; done
-          ls -l
+          cd ..
+          dotnet test sdks/dotnet -c Release
+          dotnet pack sdks/dotnet/src/Atrium.AspNetCore -c Release -o packs
+          ls -l packs
       - name: Smoke test the packed packages
         run: ./scripts/smoke-packages.sh
       - name: GitHub release
@@ -50,10 +58,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" packs/*.tgz --title "$GITHUB_REF_NAME" --generate-notes \
-            || gh release upload "$GITHUB_REF_NAME" packs/*.tgz --clobber
+          gh release create "$GITHUB_REF_NAME" packs/*.tgz packs/*.nupkg --title "$GITHUB_REF_NAME" --generate-notes \
+            || gh release upload "$GITHUB_REF_NAME" packs/*.tgz packs/*.nupkg --clobber
       - name: npm
         if: startsWith(github.ref, 'refs/tags/') && env.NODE_AUTH_TOKEN != ''
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: for p in contract sdk cli; do (cd packages/$p && pnpm publish --access public --no-git-checks); done
+      - name: NuGet
+        if: startsWith(github.ref, 'refs/tags/') && env.NUGET_API_KEY != ''
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: dotnet nuget push "packs/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate

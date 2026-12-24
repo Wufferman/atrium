@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Atrium.AspNetCore/Atrium.AspNetCore.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/Atrium.AspNetCore.Tests/Atrium.AspNetCore.Tests.csproj" />
+  </Folder>
+  <Project Path="../../examples/hello-aspnet/HelloAspNet.csproj" />
+</Solution>

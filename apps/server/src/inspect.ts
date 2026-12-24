@@ -59,7 +59,7 @@ export function registerInspect(app: FastifyInstance, registry: Registry, opts: 
             ...(wanted.includes("RS256")
               ? {
                   detail: "It still accepts RS256 as well.",
-                  fix: 'Once it runs Node 24.7 or later everywhere, set "tokenSigning": ["ML-DSA-65"] to refuse RS256.',
+                  fix: 'Once every place it runs can verify ML-DSA-65 (Node 24.7 or later; .NET 10 with OpenSSL 3.5), set "tokenSigning": ["ML-DSA-65"] to refuse RS256.',
                 }
               : {}),
           }
@@ -72,7 +72,7 @@ export function registerInspect(app: FastifyInstance, registry: Registry, opts: 
               : "Its manifest has no tokenSigning, so Atrium signs RS256.",
             fix: wanted.includes("ML-DSA-65")
               ? "Run Atrium on Node 24.7 or later (the Docker image does)."
-              : 'Add "tokenSigning": ["ML-DSA-65"] to its manifest and run it on Node 24.7 or later. See docs/QUANTUM-SAFETY.md.',
+              : 'Add "tokenSigning": ["ML-DSA-65"] to its manifest; it needs Node 24.7 or later, or .NET 10 with OpenSSL 3.5. See docs/QUANTUM-SAFETY.md.',
           },
     );
     report.summary = { pass: 0, warn: 0, fail: 0, skip: 0 };

@@ -13,6 +13,10 @@ and the packages follow [Semantic Versioning](https://semver.org/).
   A system's page runs the conformance check with what to fix; adding an external product tests its address and
   fills in name, icon and whether it can be shown inside Atrium. Packages 0.2.0 are released as installable files
   (and to npm when configured); the image carries the `atrium` CLI. The guide starts with a quick start.
+- **ASP.NET Core systems.** `Atrium.AspNetCore` (sdks/dotnet, .NET 8 and 10) does for ASP.NET what `createAtrium`
+  does for Node: `AddAtrium`, `MapAtrium`, `RequireAtrium`, an `Atrium` authentication scheme, capability calls,
+  events and notifications, with quantum-safe tokens on .NET 10. `examples/hello-aspnet` is tested against a real
+  Atrium next to the Node example. Releases attach the NuGet package.
 - **Quantum safety.** Tokens and event signatures to systems are signed with ML-DSA-65 (FIPS 204) for every system
   that lists it in `tokenSigning`; Atrium publishes its keys at `/.well-known/atrium-jwks.json`. MCP clients get
   opaque tokens. Node 24 throughout, which negotiates the hybrid X25519MLKEM768 key exchange. OpenID Connect sign-in

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Atrium</RootNamespace>
+    <PackageId>Atrium.AspNetCore</PackageId>
+    <Version>0.2.0</Version>
+    <Authors>Atrium</Authors>
+    <Description>Integrate an ASP.NET Core system with Atrium: serves the manifest and the connect challenge, registers at start-up, checks Atrium's tokens and event signatures (ML-DSA-65 or RS256) and calls other systems' capabilities.</Description>
+    <PackageTags>atrium;integration;aspnetcore;ml-dsa;post-quantum</PackageTags>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/wufferman/atrium</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/wufferman/atrium</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- The capability registry, so a capability's scope is known without listing it in the manifest. -->
+    <EmbeddedResource Include="../../../../packages/contract/capabilities/*.json" LogicalName="capabilities/%(Filename)%(Extension)" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Atrium.AspNetCore.Tests" />
+  </ItemGroup>
+
+</Project>
