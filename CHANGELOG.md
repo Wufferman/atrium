@@ -7,6 +7,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A folder's icon can also be any [Material Design Icon](https://pictogrammers.com/library/mdi/) by name
+  (`rocket-launch`, stored as `mdi:rocket-launch`), with a preview and a check of the name. The icon set
+  (`@mdi/js`, Apache-2.0) is loaded only when one is used.
 - Folders in the sidebar can have an icon and a colour (Arrange → the folder's icon), shown also when the sidebar
   is collapsed. The collapse button moved to the top, next to the name (it was at the very bottom); `[` still works.
 - `deploy/stack`: Atrium, Fathom and archlens with Docker Compose behind Caddy. `./setup.sh` makes the tokens and

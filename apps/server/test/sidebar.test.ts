@@ -38,6 +38,7 @@ describe("sidebar layout", () => {
     const layout = {
       items: [
         folder("Security", [{ type: "system", id: "fathom" }, folder("Old")]),
+        { ...folder("Ops"), icon: "mdi:rocket-launch" },
         { type: "system", id: "crm" },
       ],
       hidden: ["wiki"],
@@ -64,6 +65,10 @@ describe("sidebar layout", () => {
     const nameless = { items: [{ ...folder("x"), name: " " }], hidden: [] };
     expect((await call("PUT", "/api/me/sidebar", nameless)).body.error).toMatch(
       /items\.0\.name: a folder needs a name/,
+    );
+    const badIcon = { items: [{ ...folder("x"), icon: "mdi:Rocket Launch" }], hidden: [] };
+    expect((await call("PUT", "/api/me/sidebar", badIcon)).body.error).toMatch(
+      /items\.0\.icon: an icon is a name/,
     );
     const badColor = { items: [{ ...folder("x"), color: "red" }], hidden: [] };
     expect((await call("PUT", "/api/me/sidebar", badColor)).body.error).toMatch(

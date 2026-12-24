@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@atrium/contract": "workspace:^",
+    "@mdi/js": "^7.4.47",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

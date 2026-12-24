@@ -2886,3 +2886,36 @@ button.nav-link.nav-folder:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.mdi-field {
+  display: grid;
+  gap: 4px;
+}
+.mdi-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.mdi-preview {
+  display: inline-flex;
+  color: var(--sidebar-text);
+}
+.mdi-row input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  padding: 4px 7px;
+  border-radius: 6px;
+}
+.mdi-row .side-btn {
+  padding: 3px 9px;
+}
+.mdi-row .side-btn:disabled {
+  opacity: 0.45;
+}
+.mdi-hint {
+  font-size: 11.5px;
+  color: var(--sidebar-faint);
+}
+.mdi-hint.bad {
+  color: #ff8787;
+}

@@ -16,7 +16,7 @@ export type SidebarItem =
       id: string;
       name: string;
       open: boolean;
-      /** An icon name from the web app's set, and a colour, so a folder is easy to tell apart (also collapsed). */
+      /** An icon (Atrium's by name, or "mdi:<name>"), and a colour, so a folder is easy to tell apart (also collapsed). */
       icon?: string;
       color?: string;
       items: SidebarItem[];
@@ -39,7 +39,12 @@ const item: z.ZodType<SidebarItem> = z.lazy(() =>
       open: z.boolean(),
       icon: z
         .string()
-        .regex(/^[a-z-]{1,24}$/, "an icon is a name such as shield or chart")
+        // Atrium's own icons by name, or Material Design Icons as "mdi:<name>" (pictogrammers.com/library/mdi).
+        .regex(
+          /^([a-z-]{1,24}|mdi:[a-z0-9]+(-[a-z0-9]+)*)$/,
+          "an icon is a name such as shield, or mdi:rocket-launch",
+        )
+        .max(80)
         .optional(),
       color: z
         .string()
