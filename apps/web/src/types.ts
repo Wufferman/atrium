@@ -32,6 +32,8 @@ export interface ShellSystem {
   roles: string[];
   pages: { label: string; path: string; url: string }[];
   settingsUrl?: string;
+  /** Described by an administrator, not connected: it may refuse to be shown in a frame. */
+  external?: true;
 }
 
 export interface Session {

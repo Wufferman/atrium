@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, isDemo } from "../api.js";
+import { copy } from "../contextmenu.js";
 import { Link } from "../router.js";
 import type { RegistrationToken } from "../types.js";
 import { ErrorBox, PageHead, useAction, useLoad, when } from "../ui.js";
@@ -78,9 +79,7 @@ export function TokensPage() {
               </code>
               <button
                 onClick={() =>
-                  void navigator.clipboard?.writeText(
-                    `ATRIUM_URL=${atriumUrl}\nATRIUM_CONNECT_TOKEN=${created.token}\n`,
-                  )
+                  void copy(`ATRIUM_URL=${atriumUrl}\nATRIUM_CONNECT_TOKEN=${created.token}\n`, "Settings")
                 }
               >
                 Copy

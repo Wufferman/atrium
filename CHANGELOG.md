@@ -7,6 +7,15 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Fixes from going through every click: a folder holding the open system can be closed again (it was held open);
+  clicking a folder in the collapsed sidebar shows its systems (the click closed what hovering opened); external
+  systems in the demo open at their real address (they showed "Unknown sample system"), and their frame says
+  once what to do if the product refuses to be framed; the shell marks such systems `external`; the phone top
+  bar's search and notifications links have labels (`Link` dropped `aria-label`); Copy buttons for MCP and connect
+  settings confirm and fall back when the clipboard is unavailable; a read notification without a link is no
+  longer a button; the branding preview's sample button is inert and "Back to Atrium's own" is off when nothing
+  would change; "Refresh list" confirms; the demo backend returns copies, so an automation's switch no longer
+  told the opposite of what it did and its Undo works.
 - Phones and tablets. On phones the sidebar is a drawer, opened from a new top bar (menu, name, search,
   notifications); it closes on a page, a tap beside it or Escape. Pages no longer grow wider than the screen
   (the main column could stretch to its widest table, so on a phone Status was 930px wide): tables scroll inside

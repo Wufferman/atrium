@@ -18,6 +18,8 @@ export interface ShellSystem {
   roles: string[];
   pages: { label: string; path: string; url: string }[];
   settingsUrl?: string;
+  /** Described by an administrator, not connected: it may refuse to be shown in a frame. */
+  external?: true;
 }
 
 /** What one person sees of one system: only pages their roles allow. */
@@ -51,6 +53,7 @@ export function registerShell(app: FastifyInstance, db: Db, registry: Registry, 
     const systems = (await registry.activeManifests())
       .filter((m) => canUse(m, assigned[m.id]))
       .map((m) => shellSystem(m, assigned[m.id], req.user!.isAdmin, choices.get(m.id)));
+    for (const s of systems) if (await registry.isExternal(s.id)) s.external = true;
     return { systems, issuer };
   });
 

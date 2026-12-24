@@ -157,7 +157,11 @@ export function ExternalForm({
       </label>
       <label className="check">
         <input type="checkbox" checked={framed} onChange={(e) => setFramed(e.target.checked)} />
-        Show inside Atrium <span className="faint">(the product must allow framing)</span>
+        Show inside Atrium{" "}
+        <span className="faint">
+          (only if the product allows being shown inside other sites; many do not by default, such as Grafana
+          without <code>allow_embedding</code>. Otherwise leave this off: it opens in a new tab.)
+        </span>
       </label>
       <div className="wide external-actions">
         <button className="primary" disabled={save.busy}>

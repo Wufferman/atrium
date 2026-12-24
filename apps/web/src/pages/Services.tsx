@@ -83,27 +83,31 @@ export function NotificationsPage({ onRead }: { onRead: () => void }) {
       )}
       <div className="panel flush">
         {data && !data.notifications.length && <p className="muted empty">Nothing yet.</p>}
-        {data?.notifications.map((n) => (
-          <button
-            key={n.id}
-            className={`notification${n.readAt ? "" : " unread"}`}
-            onClick={() => open(n)}
-            onContextMenu={contextMenu(() => notificationMenu(n, open, () => void read([n.id])), n.title)}
-          >
-            <SystemIcon id={n.system} name={n.systemName} />
-            <div className="grow">
-              <div className="n-head">
-                <strong>{n.title}</strong>
-                <span className={`badge ${SEVERITY_BADGE[n.severity]}`}>{n.severity}</span>
+        {data?.notifications.map((n) => {
+          // A read notification that links nowhere has nothing to do on a click, so it is not a button.
+          const Row = n.appPath || n.link || !n.readAt ? "button" : "div";
+          return (
+            <Row
+              key={n.id}
+              className={`notification${n.readAt ? "" : " unread"}${Row === "div" ? " still" : ""}`}
+              onClick={Row === "button" ? () => open(n) : undefined}
+              onContextMenu={contextMenu(() => notificationMenu(n, open, () => void read([n.id])), n.title)}
+            >
+              <SystemIcon id={n.system} name={n.systemName} />
+              <div className="grow">
+                <div className="n-head">
+                  <strong>{n.title}</strong>
+                  <span className={`badge ${SEVERITY_BADGE[n.severity]}`}>{n.severity}</span>
+                </div>
+                {n.body && <div className="muted">{n.body}</div>}
+                <div className="faint">
+                  {n.systemName} · {when(n.createdAt)}
+                  {(n.appPath || n.link) && " · open"}
+                </div>
               </div>
-              {n.body && <div className="muted">{n.body}</div>}
-              <div className="faint">
-                {n.systemName} · {when(n.createdAt)}
-                {(n.appPath || n.link) && " · open"}
-              </div>
-            </div>
-          </button>
-        ))}
+            </Row>
+          );
+        })}
       </div>
     </>
   );

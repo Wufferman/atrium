@@ -398,6 +398,7 @@ describe("external systems (M12)", () => {
     expect(added.body.system).toMatchObject({ id: "grafana", status: "active", registeredVia: "external" });
     const shell = await call("GET", "/api/shell");
     expect(JSON.stringify(shell.body)).toContain("Dashboards");
+    expect(shell.body.systems[0]).toMatchObject({ id: "grafana", external: true });
     // Refresh does not try to fetch a manifest it cannot have.
     const refreshed = await call("POST", "/api/admin/systems/grafana/refresh");
     expect(refreshed.status).toBe(200);

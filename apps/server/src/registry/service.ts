@@ -409,6 +409,13 @@ export class Registry {
   }
 
   /** The approved manifests of active systems: what the rest of Atrium works with. */
+  /** Active systems an administrator described (M12): products that cannot say whether they may be framed. */
+  private externalIds = new Set<string>();
+  async isExternal(id: string): Promise<boolean> {
+    await this.activeManifests();
+    return this.externalIds.has(id);
+  }
+
   async activeManifests(): Promise<Manifest[]> {
     if (this.active && Date.now() - this.active.at < Registry.ACTIVE_TTL_MS) return this.active.manifests;
     const manifests = this.readActive();
@@ -420,10 +427,11 @@ export class Registry {
   private async readActive(): Promise<Manifest[]> {
     const rows = await this.db
       .selectFrom("systems")
-      .select(["approved_manifest", "current_manifest"])
+      .select(["id", "approved_manifest", "current_manifest", "registered_via"])
       .where("status", "=", "active")
       .orderBy("id")
       .execute();
+    this.externalIds = new Set(rows.filter((r) => r.registered_via === "external").map((r) => r.id));
     return rows.map((r) =>
       withCosmetics(JSON.parse(r.approved_manifest!) as Manifest, JSON.parse(r.current_manifest) as Manifest),
     );

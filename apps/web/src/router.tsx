@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -36,26 +36,19 @@ export function match(pattern: string, path: string): Record<string, string> | n
   return params;
 }
 
+/** A link to an Atrium page, opened without reloading (other anchor attributes, such as aria-label, pass through). */
 export function Link({
   to,
   children,
-  className,
-  title,
-  onContextMenu,
-}: {
-  to: string;
-  children: ReactNode;
-  className?: string;
-  title?: string;
-  onContextMenu?: (e: MouseEvent) => void;
-}) {
+  ...rest
+}: { to: string; children: ReactNode } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "onClick">) {
   const onClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     navigate(to);
   };
   return (
-    <a href={base + to} onClick={onClick} className={className} title={title} onContextMenu={onContextMenu}>
+    <a {...rest} href={base + to} onClick={onClick}>
       {children}
     </a>
   );

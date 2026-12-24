@@ -56,7 +56,8 @@ function Preview({ b }: { b: Branding }) {
         <div className="nav-link">A system</div>
       </div>
       <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
-        <button className="primary" type="button">
+        {/* A picture of a button, not one to press. */}
+        <button className="primary preview-only" type="button" tabIndex={-1} aria-hidden>
           Primary button
         </button>
         <span className="badge change">A badge</span>
@@ -149,7 +150,13 @@ export function BrandingPage() {
           <button
             type="button"
             onClick={() => setForm({ ...DEFAULT_BRANDING, logo: form.logo })}
-            disabled={act.busy}
+            disabled={
+              act.busy ||
+              (Object.keys(DEFAULT_BRANDING) as (keyof Branding)[]).every(
+                (k) => (form[k] ?? "") === (DEFAULT_BRANDING[k] ?? ""),
+              )
+            }
+            title="Atrium's own name and colours (press Save to keep them)"
           >
             Back to Atrium's own
           </button>

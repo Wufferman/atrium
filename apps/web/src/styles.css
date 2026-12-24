@@ -3234,3 +3234,39 @@ button.nav-link.nav-folder:focus-visible {
     display: none;
   }
 }
+
+/* A note above the frame of a product that may refuse to be framed */
+.frame-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  font-size: 13px;
+  background: var(--warn-soft);
+  color: var(--text);
+  border-bottom: 1px solid color-mix(in srgb, var(--warn) 25%, transparent);
+}
+.frame-hint > .icon {
+  color: var(--warn);
+  flex: none;
+}
+.frame-hint span {
+  flex: 1;
+}
+
+.notification.still {
+  cursor: default;
+}
+.notification.still:hover {
+  background: transparent;
+}
+
+.preview-only {
+  pointer-events: none;
+}
+.peek-item.still {
+  cursor: default;
+}
+.peek-item.still:hover {
+  background: transparent;
+}

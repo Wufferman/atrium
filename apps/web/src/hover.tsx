@@ -16,7 +16,7 @@ export function HoverCard({
   className,
   variant = "card",
   disabled = false,
-  tapOpens = false,
+  clickOpens = false,
 }: {
   children: ReactNode;
   card: (close: () => void) => ReactNode;
@@ -28,13 +28,18 @@ export function HoverCard({
   variant?: "card" | "tip";
   /** Show only the children. */
   disabled?: boolean;
-  /** On a touch screen, which cannot hover, a tap opens and closes the card (for anchors that do nothing else). */
-  tapOpens?: boolean;
+  /**
+   * A click (or tap) on the anchor opens the card and keeps it open until a click elsewhere, a second click or
+   * Escape; for anchors that do nothing else, such as a folder in the collapsed sidebar.
+   */
+  clickOpens?: boolean;
 }) {
   const anchor = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const timer = useRef<number>(undefined);
   const [open, setOpen] = useState(false);
+  /** Opened by a click: leaving with the pointer does not close it. */
+  const pinned = useRef(false);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: -9999, top: 0 });
 
   const later = (fn: () => void, ms: number) => {
@@ -43,6 +48,7 @@ export function HoverCard({
   };
   const close = useCallback(() => {
     window.clearTimeout(timer.current);
+    pinned.current = false;
     setOpen(false);
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -66,7 +72,7 @@ export function HoverCard({
     const off = () => setOpen(false);
     const outside = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!anchor.current?.contains(t) && !panel.current?.contains(t)) setOpen(false);
+      if (!anchor.current?.contains(t) && !panel.current?.contains(t)) close();
     };
     window.addEventListener("pointerdown", outside, true);
     // Scrolling inside the card itself is fine.
@@ -88,7 +94,7 @@ export function HoverCard({
       ref={anchor}
       className={`hover-anchor${className ? ` ${className}` : ""}`}
       onMouseEnter={() => canHover() && later(() => setOpen(true), delay)}
-      onMouseLeave={() => later(() => setOpen(false), 160)}
+      onMouseLeave={() => !pinned.current && later(() => setOpen(false), 160)}
       onFocus={(e) => {
         // Keyboard focus (not a click) opens it too.
         if (e.target.matches(":focus-visible")) later(() => setOpen(true), 0);
@@ -106,8 +112,14 @@ export function HoverCard({
       }}
       onClick={(e) => {
         const inCard = panel.current?.contains(e.target as Node);
-        if (tapOpens && !inCard && !canHover()) {
-          setOpen((o) => !o);
+        if (clickOpens && !inCard) {
+          window.clearTimeout(timer.current);
+          // The first click keeps open what hovering showed (or opens it); the next one closes it.
+          if (open && pinned.current) close();
+          else {
+            pinned.current = true;
+            setOpen(true);
+          }
           return;
         }
         // Following a link inside closes the card.

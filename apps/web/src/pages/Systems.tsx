@@ -6,6 +6,7 @@ import { ExternalForm } from "./External.js";
 import { HoverCard } from "../hover.js";
 import { atriumUrl, contextMenu, copy, type MenuItem } from "../contextmenu.js";
 import { ApprovalPeek } from "../peeks.js";
+import { toast } from "../toast.js";
 import { ErrorBox, PageHead, StatusBadge, SystemIcon, useAction, useLoad, when } from "../ui.js";
 
 export function SystemsPage({ onChange }: { onChange: () => void }) {
@@ -159,7 +160,7 @@ export function SystemsPage({ onChange }: { onChange: () => void }) {
           </table>
         )}
       </div>
-      <button onClick={() => void reload()}>Refresh list</button>
+      <button onClick={() => void reload().then(() => toast("Systems list refreshed"))}>Refresh list</button>
     </>
   );
 }

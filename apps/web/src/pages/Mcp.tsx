@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, isDemo } from "../api.js";
+import { copy } from "../contextmenu.js";
 import { ErrorBox, SystemIcon, useAction, useLoad, when } from "../ui.js";
 
 interface McpView {
@@ -241,7 +242,7 @@ function ClientSetup({
           </p>
           <div className="secret">
             <code>{command}</code>
-            <button className="small-button" onClick={() => void navigator.clipboard?.writeText(command)}>
+            <button className="small-button" onClick={() => void copy(command, "Command")}>
               Copy
             </button>
           </div>
@@ -256,7 +257,7 @@ function ClientSetup({
           </p>
           <div className="secret">
             <code>{url}</code>
-            <button className="small-button" onClick={() => void navigator.clipboard?.writeText(url)}>
+            <button className="small-button" onClick={() => void copy(url, "Address")}>
               Copy
             </button>
           </div>

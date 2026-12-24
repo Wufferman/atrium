@@ -3,6 +3,7 @@ import { useState } from "react";
 import { atriumUrl, contextMenu, copy, systemMenu, useShell, type MenuItem } from "../contextmenu.js";
 import type { ShellSystem, User } from "../types.js";
 import { PageHead, SystemIcon } from "../ui.js";
+import { Icon } from "../icons.js";
 
 export function appPath(s: ShellSystem, pagePath = s.pages[0]?.path ?? "/") {
   return `/apps/${s.id}${pagePath === "/" ? "" : pagePath}`;
@@ -121,6 +122,10 @@ export function AppFrame({
   const [reloads, setReloads] = useState(0);
   // Which frame has finished loading: a bar runs along its top until then.
   const [loaded, setLoaded] = useState("");
+  // A product added by an administrator may refuse to be shown inside other sites, and a page cannot tell that a
+  // frame was refused. So its frame says, once, what to do if it stays empty.
+  const hintKey = `atrium.frame-hint.${system.id}`;
+  const [hint, setHint] = useState(() => !!system.external && !localStorage.getItem(hintKey));
   const page = system.pages.find((p) => p.path === path) ?? system.pages[0];
   if (!page) return <p className="muted">{system.name} has no pages you can open.</p>;
   const url = page.path === path ? page.url : new URL(path, system.baseUrl).href;
@@ -175,6 +180,34 @@ export function AppFrame({
           </a>
         </div>
       </div>
+      {hint && (
+        <div className="frame-hint" role="note">
+          <Icon name="alert" />
+          <span>
+            Empty, or “refused to connect”? {system.name} may not allow being shown inside other sites.{" "}
+            <a href={url} target="_blank" rel="noreferrer">
+              Open it in a new tab ↗
+            </a>
+            {shell.isAdmin && (
+              <>
+                {" "}
+                · or <Link to={`/admin/systems/${system.id}`}>set it to always open in a new tab</Link>
+              </>
+            )}
+          </span>
+          <button
+            className="icon-btn"
+            aria-label="Hide this note"
+            title="Hide this note"
+            onClick={() => {
+              localStorage.setItem(hintKey, "1");
+              setHint(false);
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
       {loaded !== `${url}#${reloads}` && (
         <div className="frame-loading" role="status" aria-label={`Loading ${system.name}`} />
       )}

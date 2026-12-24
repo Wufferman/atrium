@@ -89,23 +89,27 @@ export function NotificationsPeek({ onChanged }: { onChanged: () => void }) {
       </div>
       {data && !list.length && <p className="faint peek-empty">Nothing yet.</p>}
       <ul className="peek-list">
-        {list.map((n) => (
-          <li key={n.id}>
-            <button
-              className={`peek-item notice${n.readAt ? "" : " unread"}`}
-              onClick={() => open(n)}
-              onContextMenu={contextMenu(() => notificationMenu(n, open, () => void read([n.id])), n.title)}
-            >
-              <span className={`dot ${DOT[n.severity]}`} aria-label={n.severity} />
-              <span className="grow">
-                <span className="notice-title">{n.title}</span>
-                <span className="faint">
-                  {n.systemName} · {when(n.createdAt)}
+        {list.map((n) => {
+          // A read notification that links nowhere has nothing to do on a click, so it is not a button.
+          const Row = n.appPath || n.link || !n.readAt ? "button" : "div";
+          return (
+            <li key={n.id}>
+              <Row
+                className={`peek-item notice${n.readAt ? "" : " unread"}${Row === "div" ? " still" : ""}`}
+                onClick={Row === "button" ? () => open(n) : undefined}
+                onContextMenu={contextMenu(() => notificationMenu(n, open, () => void read([n.id])), n.title)}
+              >
+                <span className={`dot ${DOT[n.severity]}`} aria-label={n.severity} />
+                <span className="grow">
+                  <span className="notice-title">{n.title}</span>
+                  <span className="faint">
+                    {n.systemName} · {when(n.createdAt)}
+                  </span>
                 </span>
-              </span>
-            </button>
-          </li>
-        ))}
+              </Row>
+            </li>
+          );
+        })}
       </ul>
       <div className="peek-foot">
         {!!data?.unread && (

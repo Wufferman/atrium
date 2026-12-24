@@ -290,7 +290,12 @@ const detail = (r: SystemRow): SystemDetail => ({
 });
 
 type Result = { status: number; body: unknown };
-const ok = (body: unknown, status = 200): Result => ({ status, body });
+// A copy, as a real server's JSON would be: the page must never hold the demo's own state, or changing it changes
+// what the page still shows (an automation's switch then told the opposite of what it did, and Undo undid nothing).
+const ok = (body: unknown, status = 200): Result => ({
+  status,
+  body: body === undefined ? body : JSON.parse(JSON.stringify(body)),
+});
 const fail = (status: number, error: string): Result => ({ status, body: { error } });
 
 async function readManifest(
@@ -901,10 +906,15 @@ function shell(): ShellSystem[] {
       const m = r.approved!;
       const declared = (m.roles ?? []).map(roleIdOf);
       const roles = (me.roles[m.id] ?? []).filter((x) => declared.includes(x));
-      return { m, roles, open: !declared.length || roles.length > 0 };
+      return {
+        m,
+        roles,
+        open: !declared.length || roles.length > 0,
+        external: r.registeredVia === "external",
+      };
     })
     .filter((x) => x.open)
-    .map(({ m, roles }) => ({
+    .map(({ m, roles, external }) => ({
       id: m.id,
       name: r_name(m.id) ?? m.name,
       description: m.description,
@@ -912,15 +922,19 @@ function shell(): ShellSystem[] {
       iconColor: iconChoices()[m.id]?.color,
       baseUrl: m.baseUrl,
       embed: effective(m).embed,
+      ...(external ? { external: true as const } : {}),
       roles,
       pages: (m.ui?.nav ?? [])
         .filter((n) => !n.roles?.length || n.roles.some((x) => roles.includes(x)))
         .map((n) => ({
           label: labelText(n.label),
           path: n.path,
-          url: LIVE_DEMOS[m.id]
-            ? `${LIVE_DEMOS[m.id]}${n.path}`
-            : `${location.origin}${import.meta.env.BASE_URL}demo-systems/page.html?system=${m.id}&path=${encodeURIComponent(n.path)}`,
+          // A product an administrator added is opened at its real address, as Atrium would; samples have pages here.
+          url: external
+            ? new URL(n.path.replace(/^\//, ""), m.baseUrl.endsWith("/") ? m.baseUrl : `${m.baseUrl}/`).href
+            : LIVE_DEMOS[m.id]
+              ? `${LIVE_DEMOS[m.id]}${n.path}`
+              : `${location.origin}${import.meta.env.BASE_URL}demo-systems/page.html?system=${m.id}&path=${encodeURIComponent(n.path)}`,
         })),
     }));
 }

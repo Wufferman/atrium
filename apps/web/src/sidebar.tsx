@@ -216,6 +216,10 @@ export function SystemTree(props: {
 }) {
   const holds = (n: SidebarNode): boolean =>
     n.type === "system" ? n.system.id === props.activeId : n.items.some(holds);
+  // A closed folder opens to show the system open now; closing it again is the person's word, until they go to
+  // another page.
+  const [shut, setShut] = useState<Set<string>>(() => new Set());
+  useEffect(() => setShut(new Set()), [props.activeId]);
   const walk = (nodes: SidebarNode[], depth: number): ReactNode =>
     nodes.map((n) => {
       if (n.type === "system")
@@ -236,7 +240,7 @@ export function SystemTree(props: {
         return (
           <HoverCard
             key={`f:${f.id}`}
-            tapOpens
+            clickOpens
             card={(close) => (
               <div className="folder-card">
                 <div className="peek-title with-icon">
@@ -253,13 +257,26 @@ export function SystemTree(props: {
           </HoverCard>
         );
       // A folder holding the page open now shows it, without changing what the person chose.
-      const open = f.open || active;
+      const open = f.open || (active && !shut.has(f.id));
+      const toggle = () => {
+        if (open) {
+          setShut((x) => new Set(x).add(f.id));
+          if (f.open) props.onToggle(f.id);
+        } else {
+          setShut((x) => {
+            const y = new Set(x);
+            y.delete(f.id);
+            return y;
+          });
+          props.onToggle(f.id);
+        }
+      };
       return (
         <div key={`f:${f.id}`} className="tree-folder" style={{ "--depth": depth } as React.CSSProperties}>
           <button
             className={`nav-link nav-folder${active && !open ? " holds-active" : ""}`}
             aria-expanded={open}
-            onClick={() => props.onToggle(f.id)}
+            onClick={toggle}
           >
             <span className={`chev${open ? " down" : ""}`} aria-hidden>
               ›
