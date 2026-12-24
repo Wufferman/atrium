@@ -16,6 +16,7 @@ export function HoverCard({
   className,
   variant = "card",
   disabled = false,
+  tapOpens = false,
 }: {
   children: ReactNode;
   card: (close: () => void) => ReactNode;
@@ -27,6 +28,8 @@ export function HoverCard({
   variant?: "card" | "tip";
   /** Show only the children. */
   disabled?: boolean;
+  /** On a touch screen, which cannot hover, a tap opens and closes the card (for anchors that do nothing else). */
+  tapOpens?: boolean;
 }) {
   const anchor = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -57,10 +60,15 @@ export function HoverCard({
     setPos({ left, top });
   }, [open, placement]);
 
-  // Close when the page scrolls or the window resizes: the anchor has moved.
+  // Close when the page scrolls or the window resizes: the anchor has moved. And on a tap or click elsewhere.
   useEffect(() => {
     if (!open) return;
     const off = () => setOpen(false);
+    const outside = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!anchor.current?.contains(t) && !panel.current?.contains(t)) setOpen(false);
+    };
+    window.addEventListener("pointerdown", outside, true);
     // Scrolling inside the card itself is fine.
     const scrolled = (e: Event) => {
       if (!panel.current?.contains(e.target as Node)) setOpen(false);
@@ -68,6 +76,7 @@ export function HoverCard({
     window.addEventListener("resize", off);
     window.addEventListener("scroll", scrolled, true);
     return () => {
+      window.removeEventListener("pointerdown", outside, true);
       window.removeEventListener("resize", off);
       window.removeEventListener("scroll", scrolled, true);
     };
@@ -96,6 +105,11 @@ export function HoverCard({
         }
       }}
       onClick={(e) => {
+        const inCard = panel.current?.contains(e.target as Node);
+        if (tapOpens && !inCard && !canHover()) {
+          setOpen((o) => !o);
+          return;
+        }
         // Following a link inside closes the card.
         if ((e.target as HTMLElement).closest("a, button")) close();
       }}

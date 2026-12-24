@@ -7,6 +7,15 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Phones and tablets. On phones the sidebar is a drawer, opened from a new top bar (menu, name, search,
+  notifications); it closes on a page, a tap beside it or Escape. Pages no longer grow wider than the screen
+  (the main column could stretch to its widest table, so on a phone Status was 930px wide): tables scroll inside
+  their panel with a shadow at the edge, page actions wrap under the title, Status keeps the columns that fit,
+  and "side by side" is not offered where two systems cannot fit. Touch screens: a long press opens the same
+  menus as a right-click (iPhones and iPads send none themselves), a tap opens a collapsed folder, each row in
+  Arrange has a handle with Move up / down / into / out of, controls that hovering would show are shown, inputs
+  use 16px text so iPhones do not zoom in, and hints speak of taps rather than keys. On tablets, picking a
+  person scrolls to their details, and the system page's columns stack below 900px.
 - Systems can use Material Design Icons too: a manifest may declare `icon: "mdi:<name>"` (contract change, all
   existing manifests stay valid), and an administrator can pick an icon and tile colour for any system from its
   page (click its icon), shown everywhere for everyone in place of its logo. "Use its own icon" puts it back.

@@ -6,6 +6,19 @@ import { toast, type ToastOptions } from "./toast.js";
 
 export type ToastArgs = [string, ToastOptions];
 
+/** Whether a CSS media query matches now, following changes (a phone turned, a window resized). */
+export function useMediaQuery(query: string): boolean {
+  const subscribe = useCallback(
+    (cb: () => void) => {
+      const m = window.matchMedia(query);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    [query],
+  );
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
+}
+
 /** Grey lines that shimmer where content is on its way. */
 export function Loading({ lines = 3 }: { lines?: number }) {
   return (

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { labelText, roleIdOf } from "@atrium/contract";
 import { api } from "../api.js";
 import type { Person, SystemDetail, SystemView } from "../types.js";
@@ -36,6 +36,7 @@ async function loadAll() {
 export function PeoplePage({ me }: { me: string }) {
   const { data, error, reload } = useLoad(loadAll);
   const [selected, setSelected] = useState<string>();
+  const detailRef = useRef<HTMLDivElement>(null);
   const [find, setFind] = useState("");
   const [only, setOnly] = useState("");
   const [form, setForm] = useState({ name: "", email: "", isAdmin: false });
@@ -179,7 +180,14 @@ export function PeoplePage({ me }: { me: string }) {
               <button
                 key={p.id}
                 className={`person-row${p.id === person?.id ? " active" : ""}`}
-                onClick={() => setSelected(p.id)}
+                onClick={() => {
+                  setSelected(p.id);
+                  // Narrow screens show the details below the list: go there.
+                  if (window.matchMedia("(max-width: 1000px)").matches)
+                    requestAnimationFrame(() =>
+                      detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                    );
+                }}
               >
                 <SystemIcon id={p.id} name={p.name} person />
                 <div className="grow">
@@ -204,7 +212,7 @@ export function PeoplePage({ me }: { me: string }) {
           {data && !shown.length && <p className="muted empty">Nobody matches.</p>}
         </div>
         {person && (
-          <div className="panel person-detail">
+          <div className="panel person-detail" ref={detailRef}>
             <div className="sys" style={{ marginBottom: 12 }}>
               <SystemIcon id={person.id} name={person.name} person big />
               <div>

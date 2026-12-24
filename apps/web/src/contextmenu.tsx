@@ -101,7 +101,9 @@ export function systemMenu(
   if (page && framed) {
     const here = appPathOf(s, page.path);
     items.push({ label: "Open", icon: "open", run: () => navigate(here) });
-    if (shell.current && shell.current.id !== s.id && shell.current.embed === "iframe")
+    // Not on a phone: two systems side by side do not fit.
+    const roomForTwo = !window.matchMedia("(max-width: 760px)").matches;
+    if (roomForTwo && shell.current && shell.current.id !== s.id && shell.current.embed === "iframe")
       items.push({
         label: `Open beside ${shell.current.name}`,
         icon: "split",
@@ -141,6 +143,64 @@ export function ContextMenuHost() {
   const [pos, setPos] = useState({ left: -9999, top: 0 });
   const box = useRef<HTMLDivElement>(null);
   const returnTo = useRef<Element | null>(null);
+
+  // A long press opens the same menus on touch screens. Android sends "contextmenu" for it already; iPhones and iPads
+  // do not, so after a still press Atrium sends one itself, where the finger is.
+  useEffect(() => {
+    let timer: number | undefined;
+    let start: { x: number; y: number; target: EventTarget | null } | null = null;
+    let suppressClickUntil = 0;
+    const cancel = () => {
+      window.clearTimeout(timer);
+      start = null;
+    };
+    const down = (e: TouchEvent) => {
+      cancel();
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0]!;
+      start = { x: t.clientX, y: t.clientY, target: e.target };
+      timer = window.setTimeout(() => {
+        if (!start?.target) return;
+        suppressClickUntil = Date.now() + 800;
+        start.target.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: start.x,
+            clientY: start.y,
+          }),
+        );
+        start = null;
+      }, 550);
+    };
+    const move = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (start && t && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 10) cancel();
+    };
+    // The browser's own long-press menu came first (Android): leave it at that.
+    const native = (e: Event) => e.isTrusted && cancel();
+    const click = (e: Event) => {
+      if (Date.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("touchstart", down, { passive: true });
+    window.addEventListener("touchmove", move, { passive: true });
+    window.addEventListener("touchend", cancel);
+    window.addEventListener("touchcancel", cancel);
+    window.addEventListener("contextmenu", native, true);
+    window.addEventListener("click", click, true);
+    return () => {
+      cancel();
+      window.removeEventListener("touchstart", down);
+      window.removeEventListener("touchmove", move);
+      window.removeEventListener("touchend", cancel);
+      window.removeEventListener("touchcancel", cancel);
+      window.removeEventListener("contextmenu", native, true);
+      window.removeEventListener("click", click, true);
+    };
+  }, []);
 
   useEffect(() => {
     show = (o) => {

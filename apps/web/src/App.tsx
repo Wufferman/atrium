@@ -14,7 +14,7 @@ import { ConsentPage, LoginPage, SetupPage } from "./pages/Auth.js";
 import { AppFrame, HomePage, PageLink, appPath } from "./pages/Home.js";
 import { Link, match, navigate, usePath } from "./router.js";
 import type { Session, ShellSystem, SystemView } from "./types.js";
-import { Loading, PageBoundary, SystemIcon, iconOfView, setSystemIcons } from "./ui.js";
+import { Loading, PageBoundary, SystemIcon, iconOfView, setSystemIcons, useMediaQuery } from "./ui.js";
 import { Icon, type IconName } from "./icons.js";
 import { Brand, loadBranding, useBranding } from "./branding.js";
 import { HoverCard } from "./hover.js";
@@ -120,10 +120,15 @@ export function App() {
   const [arranging, setArranging] = useState(false);
   /** The sidebar shrunk to icons; remembered in this browser. */
   // Without a choice yet, narrow windows start with it collapsed.
-  const [collapsed, setCollapsed] = useState(() => {
+  const [collapsedChoice, setCollapsed] = useState(() => {
     const stored = localStorage.getItem(COLLAPSED_KEY);
     return stored === null ? window.innerWidth < 900 : stored === "1";
   });
+  // On a phone the sidebar is a drawer, opened from the top bar, always with names: icons alone would take a sixth of
+  // the screen for good, and with names there would be no room left for the page.
+  const phone = useMediaQuery("(max-width: 760px)");
+  const [drawer, setDrawer] = useState(false);
+  const collapsed = collapsedChoice && !phone;
   const toggleSidebar = useCallback(() => {
     setCollapsed((c) => {
       localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
@@ -152,6 +157,14 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSidebar]);
   const path = usePath();
+  // The drawer closes when a page is picked in it, and with Escape.
+  useEffect(() => setDrawer(false), [path]);
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
   const appMatch = path.match(/^\/apps\/([a-z][a-z0-9-]*)(\/.*)?$/);
   const appId = appMatch?.[1];
   const appPage = appMatch?.[2] ?? "";
@@ -351,7 +364,7 @@ export function App() {
     const current = appMatch?.[2] ?? s.pages[0]?.path ?? "/";
     // A framed system can be shown beside the one open now.
     const besideOf =
-      appSystem && appSystem.id !== s.id && appSystem.embed === "iframe" && s.embed === "iframe"
+      !phone && appSystem && appSystem.id !== s.id && appSystem.embed === "iframe" && s.embed === "iframe"
         ? appSystem
         : undefined;
     return (
@@ -441,20 +454,58 @@ export function App() {
             </button>
           </div>
         )}
-        <div className={`layout${collapsed ? " collapsed" : ""}`}>
-          <aside className="sidebar" aria-label="Navigation">
+        {phone && (
+          <header className="topbar">
+            <button
+              className="topbar-btn"
+              aria-label="Open the menu"
+              aria-expanded={drawer}
+              aria-controls="sidebar"
+              onClick={() => setDrawer(true)}
+            >
+              <Icon name="menu" />
+            </button>
+            <Link to="/" className="topbar-brand">
+              <Brand />
+            </Link>
+            <Link to="/search" className="topbar-btn" aria-label="Search">
+              <Icon name="search" />
+            </Link>
+            <Link to="/notifications" className="topbar-btn" aria-label={`Notifications, ${unread} unread`}>
+              <Icon name="bell" />
+              {unread > 0 && <span className="topbar-count">{unread > 99 ? "99+" : unread}</span>}
+            </Link>
+          </header>
+        )}
+        <div className={`layout${collapsed ? " collapsed" : ""}${phone ? " phone" : ""}`}>
+          {phone && drawer && (
+            <div className="drawer-backdrop" onClick={() => setDrawer(false)} aria-hidden />
+          )}
+          <aside
+            id="sidebar"
+            className={`sidebar${phone && drawer ? " open" : ""}`}
+            aria-label="Navigation"
+            // Off screen, the closed drawer is out of the tab order and hidden from screen readers.
+            inert={phone && !drawer ? true : undefined}
+          >
             {/* The toggle sits by the name, where it is seen; "[" does the same from the keyboard. */}
             <div className="sidebar-head">
               <Brand />
-              <button
-                className="collapse-btn"
-                onClick={toggleSidebar}
-                title={collapsed ? "Show names (press [)" : "Only icons (press [)"}
-                aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar to icons"}
-                aria-expanded={!collapsed}
-              >
-                <Icon name={collapsed ? "expand" : "sidebar"} />
-              </button>
+              {phone ? (
+                <button className="collapse-btn" onClick={() => setDrawer(false)} aria-label="Close the menu">
+                  <Icon name="close" />
+                </button>
+              ) : (
+                <button
+                  className="collapse-btn"
+                  onClick={toggleSidebar}
+                  title={collapsed ? "Show names (press [)" : "Only icons (press [)"}
+                  aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar to icons"}
+                  aria-expanded={!collapsed}
+                >
+                  <Icon name={collapsed ? "expand" : "sidebar"} />
+                </button>
+              )}
             </div>
             <SearchBox />
             {collapsed && (
@@ -553,7 +604,7 @@ export function App() {
             </div>
           </aside>
           <main
-            className={`main${framed ? " framed" : ""}${framed && side && side !== appSystem?.id ? " split" : ""}`}
+            className={`main${framed ? " framed" : ""}${framed && side && side !== appSystem?.id && !phone ? " split" : ""}`}
           >
             <div className="page" ref={pageRef}>
               <PageBoundary resetKey={path}>
@@ -564,30 +615,32 @@ export function App() {
               const s = systems.find((x) => x.id === id);
               if (!s) return null;
               const main = appSystem?.id === id;
-              const beside = !!appSystem && side === id && !main;
+              const beside = !!appSystem && side === id && !main && !phone;
               const others = systems.filter((x) => x.id !== id && x.embed === "iframe" && x.pages.length);
-              const tools = main ? (
-                <select
-                  aria-label="Show another system side by side"
-                  value={side && side !== id ? side : ""}
-                  onChange={(e) => {
-                    const other = e.target.value || null;
-                    if (other) setOpenApps((open) => (other in open ? open : { ...open, [other]: "" }));
-                    setSide(other);
-                  }}
-                >
-                  <option value="">Side by side…</option>
-                  {others.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              ) : beside ? (
-                <button className="small" onClick={() => setSide(null)}>
-                  Close
-                </button>
-              ) : null;
+              // Two systems side by side do not fit on a phone.
+              const tools =
+                main && !phone ? (
+                  <select
+                    aria-label="Show another system side by side"
+                    value={side && side !== id ? side : ""}
+                    onChange={(e) => {
+                      const other = e.target.value || null;
+                      if (other) setOpenApps((open) => (other in open ? open : { ...open, [other]: "" }));
+                      setSide(other);
+                    }}
+                  >
+                    <option value="">Side by side…</option>
+                    {others.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : beside ? (
+                  <button className="small" onClick={() => setSide(null)}>
+                    Close
+                  </button>
+                ) : null;
               return (
                 <div
                   key={id}

@@ -34,6 +34,10 @@ const paths: Record<string, string> = {
   pencil: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
   trash: "M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13",
   sidebar: "M4 5h16v14H4zM9.5 5v14",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  up: "M12 19V5M6 11l6-6 6 6",
+  down: "M12 5v14M6 13l6 6 6-6",
+  close: "M6 6l12 12M18 6L6 18",
   // Folder icons a person can pick.
   shield: "M12 3.5 5 6v5.5c0 4.2 3 7.6 7 9 4-1.4 7-4.8 7-9V6z",
   chart: "M4 20h16M7 16v-5M12 16V7M17 16v-8",

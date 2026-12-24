@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { api } from "./api.js";
 import { HoverCard } from "./hover.js";
 import { Icon, type IconName } from "./icons.js";
+import { contextMenu } from "./contextmenu.js";
 import { MdiField, MdiIcon, isMdi } from "./mdi.js";
 import { Link } from "./router.js";
 import { toast } from "./toast.js";
@@ -235,6 +236,7 @@ export function SystemTree(props: {
         return (
           <HoverCard
             key={`f:${f.id}`}
+            tapOpens
             card={(close) => (
               <div className="folder-card">
                 <div className="peek-title with-icon">
@@ -392,21 +394,58 @@ export function ArrangeSidebar(props: {
     parent: Folder | null,
   ) => {
     if (!e.altKey) return;
+    const dir = ({ ArrowUp: "up", ArrowDown: "down", ArrowRight: "in", ArrowLeft: "out" } as const)[
+      e.key as "ArrowUp"
+    ];
+    const step = dir && moves(item, siblings, parent).find((m) => m.dir === dir);
+    if (step) {
+      e.preventDefault();
+      step.run();
+      focusKey.current = keyOf(item);
+    }
+  };
+  /** Where an item can move one step: the same moves from Alt + arrow keys, and from the grip's menu (touch). */
+  const moves = (item: SidebarItem, siblings: SidebarItem[], parent: Folder | null) => {
     const visible = siblings.filter((x) => x.type === "folder" || byId.get(x.id)?.pages.length);
     const i = visible.findIndex((x) => keyOf(x) === keyOf(item));
     const key = keyOf(item);
-    let done = true;
-    if (e.key === "ArrowUp" && i > 0) doMove(key, "before", keyOf(visible[i - 1]!));
-    else if (e.key === "ArrowDown" && i < visible.length - 1) doMove(key, "after", keyOf(visible[i + 1]!));
-    else if (e.key === "ArrowRight" && i > 0 && visible[i - 1]!.type === "folder")
-      doMove(key, "into", keyOf(visible[i - 1]!));
-    else if (e.key === "ArrowLeft" && parent) doMove(key, "after", keyOf(parent));
-    else done = false;
-    if (done) {
-      e.preventDefault();
-      focusKey.current = key;
-    }
+    const above = visible[i - 1];
+    const list: { dir: "up" | "down" | "in" | "out"; label: string; icon: IconName; run: () => void }[] = [];
+    if (above)
+      list.push({
+        dir: "up",
+        label: "Move up",
+        icon: "up",
+        run: () => doMove(key, "before", keyOf(above)),
+      });
+    if (i < visible.length - 1)
+      list.push({
+        dir: "down",
+        label: "Move down",
+        icon: "down",
+        run: () => doMove(key, "after", keyOf(visible[i + 1]!)),
+      });
+    if (above?.type === "folder")
+      list.push({
+        dir: "in",
+        label: `Into ${above.name}`,
+        icon: "folder",
+        run: () => doMove(key, "into", keyOf(above)),
+      });
+    if (parent)
+      list.push({
+        dir: "out",
+        label: `Out of ${parent.name}`,
+        icon: "folder",
+        run: () => doMove(key, "after", keyOf(parent)),
+      });
+    return list;
   };
+  const gripMenu = (item: SidebarItem, siblings: SidebarItem[], parent: Folder | null, name: string) =>
+    contextMenu(
+      () => moves(item, siblings, parent).map(({ label, icon, run }) => ({ label, icon, run })),
+      `Move ${name}`,
+    );
 
   const dragProps = (key: string, isFolder: boolean) => ({
     draggable: renaming === null,
@@ -454,9 +493,15 @@ export function ArrangeSidebar(props: {
             onKeyDown={(e) => onKey(e, item, items, parent)}
             {...dragProps(key, false)}
           >
-            <span className="grip" aria-hidden>
+            <button
+              className="grip"
+              tabIndex={-1}
+              title="Drag, or tap for a menu"
+              aria-hidden
+              onClick={(e) => gripMenu(item, items, parent, s.name)(e)}
+            >
               <Icon name="grip" />
-            </span>
+            </button>
             <SystemIcon id={s.id} name={s.name} />
             <span className="nav-label">{s.name}</span>
             <button
@@ -484,9 +529,15 @@ export function ArrangeSidebar(props: {
             }}
             {...dragProps(key, true)}
           >
-            <span className="grip" aria-hidden>
+            <button
+              className="grip"
+              tabIndex={-1}
+              title="Drag, or tap for a menu"
+              aria-hidden
+              onClick={(e) => gripMenu(item, items, parent, item.name)(e)}
+            >
               <Icon name="grip" />
-            </span>
+            </button>
             <button
               className="row-btn icon-pick"
               title="Icon and colour"
@@ -614,7 +665,12 @@ export function ArrangeSidebar(props: {
           Done
         </button>
       </div>
-      <p className="arrange-hint">Drag to reorder or into a folder. Alt + arrow keys move the focused row.</p>
+      <p className="arrange-hint">
+        <span className="for-pointer">
+          Drag to reorder or into a folder. Alt + arrow keys move the focused row.
+        </span>
+        <span className="for-touch">Tap a row's handle to move it up, down or into a folder.</span>
+      </p>
       {walk(work.items, 0, null)}
       {/* Dropping below the list puts the item at the top level, last. */}
       <div
