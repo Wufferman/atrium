@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "./api.js";
 import { HoverCard } from "./hover.js";
-import { Icon } from "./icons.js";
+import { Icon, type IconName } from "./icons.js";
 import { Link } from "./router.js";
 import { toast } from "./toast.js";
 import type { ShellSystem } from "./types.js";
@@ -11,7 +11,16 @@ import { SystemIcon } from "./ui.js";
 /** How a person arranges their sidebar. Kept by Atrium per person (GET/PUT /api/me/sidebar). */
 export type SidebarItem =
   | { type: "system"; id: string }
-  | { type: "folder"; id: string; name: string; open: boolean; items: SidebarItem[] };
+  | {
+      type: "folder";
+      id: string;
+      name: string;
+      open: boolean;
+      /** One of FOLDER_ICONS, and a colour (#rrggbb), to tell folders apart; also when the sidebar is collapsed. */
+      icon?: string;
+      color?: string;
+      items: SidebarItem[];
+    };
 export interface SidebarLayout {
   items: SidebarItem[];
   hidden: string[];
@@ -21,6 +30,43 @@ type Folder = Extract<SidebarItem, { type: "folder" }>;
 /** What the sidebar shows: the layout's systems that the person can use, then any not placed yet. */
 export type SidebarNode =
   { type: "system"; system: ShellSystem } | { type: "folder"; folder: Folder; items: SidebarNode[] };
+
+export const FOLDER_ICONS: IconName[] = [
+  "folder",
+  "shield",
+  "lock",
+  "chart",
+  "code",
+  "server",
+  "cloud",
+  "globe",
+  "book",
+  "briefcase",
+  "wrench",
+  "people",
+  "star",
+  "heart",
+];
+export const FOLDER_COLORS = [
+  "#4c6ef5",
+  "#12b886",
+  "#fab005",
+  "#fd7e14",
+  "#e03131",
+  "#be4bdb",
+  "#15aabf",
+  "#868e96",
+];
+
+/** A folder's own icon in its own colour (the plain folder icon until one is picked). */
+export function FolderIcon({ folder }: { folder: { icon?: string; color?: string } }) {
+  const name = FOLDER_ICONS.includes(folder.icon as IconName) ? (folder.icon as IconName) : "folder";
+  return (
+    <span className="folder-icon" style={folder.color ? { color: folder.color } : undefined}>
+      <Icon name={name} />
+    </span>
+  );
+}
 
 const keyOf = (i: SidebarItem) => `${i.type}:${i.id}`;
 const MAX_DEPTH = 4;
@@ -186,14 +232,16 @@ export function SystemTree(props: {
             key={`f:${f.id}`}
             card={(close) => (
               <div className="folder-card">
-                <div className="peek-title">{f.name}</div>
+                <div className="peek-title with-icon">
+                  <FolderIcon folder={f} /> {f.name}
+                </div>
                 <FlatList nodes={n.items} depth={0} onPick={close} activeId={props.activeId} />
                 {!count && <p className="faint small">Empty</p>}
               </div>
             )}
           >
             <button className={`nav-link nav-folder${active ? " holds-active" : ""}`} aria-label={f.name}>
-              <Icon name="folder" />
+              <FolderIcon folder={f} />
             </button>
           </HoverCard>
         );
@@ -209,7 +257,7 @@ export function SystemTree(props: {
             <span className={`chev${open ? " down" : ""}`} aria-hidden>
               ›
             </span>
-            <Icon name="folder" />
+            <FolderIcon folder={f} />
             <span className="nav-label">{f.name}</span>
             {!open && <span className="faint small folder-count">{count}</span>}
           </button>
@@ -253,7 +301,7 @@ function FlatList(props: { nodes: SidebarNode[]; depth: number; onPick: () => vo
         ) : (
           <div key={n.folder.id}>
             <div className="faint small folder-sub" style={{ paddingLeft: 8 + props.depth * 14 }}>
-              <Icon name="folder" /> {n.folder.name}
+              <FolderIcon folder={n.folder} /> {n.folder.name}
             </div>
             <FlatList
               nodes={n.items}
@@ -284,6 +332,7 @@ export function ArrangeSidebar(props: {
   const [drag, setDrag] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ key: string; place: Place } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
   const focusKey = useRef<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
@@ -308,6 +357,15 @@ export function ArrangeSidebar(props: {
     apply((l) => void l.items.unshift({ type: "folder", id, name: "New folder", open: true, items: [] }));
     setRenaming(id);
   };
+  const setFolder = (id: string, change: { icon?: string; color?: string }) =>
+    apply((l) => {
+      const loc = locate(l.items, `folder:${id}`);
+      if (!loc) return;
+      const f = loc[0][loc[1]] as Folder;
+      for (const [k, v] of Object.entries(change) as ["icon" | "color", string | undefined][])
+        if (v === undefined) delete f[k];
+        else f[k] = v;
+    });
   const removeFolder = (id: string) =>
     apply((l) => {
       const loc = locate(l.items, `folder:${id}`);
@@ -424,7 +482,15 @@ export function ArrangeSidebar(props: {
             <span className="grip" aria-hidden>
               <Icon name="grip" />
             </span>
-            <Icon name="folder" />
+            <button
+              className="row-btn icon-pick"
+              title="Icon and colour"
+              aria-label={`Icon and colour of ${item.name}`}
+              aria-expanded={picking === item.id}
+              onClick={() => setPicking((p) => (p === item.id ? null : item.id))}
+            >
+              <FolderIcon folder={item} />
+            </button>
             {renaming === item.id ? (
               <input
                 className="rename"
@@ -471,6 +537,49 @@ export function ArrangeSidebar(props: {
               <Icon name="trash" />
             </button>
           </div>
+          {picking === item.id && (
+            <div
+              className="folder-picker"
+              style={{ "--depth": depth } as React.CSSProperties}
+              onKeyDown={(e) => e.key === "Escape" && setPicking(null)}
+            >
+              <div className="picker-icons" role="group" aria-label="Icon">
+                {FOLDER_ICONS.map((icon) => (
+                  <button
+                    key={icon}
+                    className={(item.icon ?? "folder") === icon ? "on" : ""}
+                    aria-pressed={(item.icon ?? "folder") === icon}
+                    aria-label={icon}
+                    title={icon}
+                    style={item.color ? { color: item.color } : undefined}
+                    onClick={() => setFolder(item.id, { icon: icon === "folder" ? undefined : icon })}
+                  >
+                    <Icon name={icon} />
+                  </button>
+                ))}
+              </div>
+              <div className="picker-colors" role="group" aria-label="Colour">
+                <button
+                  className={`swatch none${!item.color ? " on" : ""}`}
+                  aria-pressed={!item.color}
+                  aria-label="No colour"
+                  title="No colour"
+                  onClick={() => setFolder(item.id, { color: undefined })}
+                />
+                {FOLDER_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    className={`swatch${item.color === c ? " on" : ""}`}
+                    aria-pressed={item.color === c}
+                    aria-label={c}
+                    title={c}
+                    style={{ background: c }}
+                    onClick={() => setFolder(item.id, { color: c })}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
           {walk(item.items, depth + 1, item)}
           {!item.items.length && (
             <div

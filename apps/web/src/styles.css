@@ -1531,11 +1531,6 @@ button.nav-link {
   text-align: left;
   cursor: pointer;
 }
-.collapse-toggle {
-  margin-top: 10px;
-  color: var(--sidebar-faint);
-  font-size: 13px;
-}
 .layout.collapsed {
   grid-template-columns: 64px 1fr;
 }
@@ -1580,10 +1575,6 @@ button.nav-link {
   .layout {
     transition: none;
   }
-}
-.layout:not(.collapsed) .sidebar-foot .collapse-toggle {
-  margin-left: -10px;
-  width: calc(100% + 20px);
 }
 
 /* External systems (M12) */
@@ -2767,4 +2758,131 @@ button.nav-link.nav-folder:focus-visible {
   height: 20px;
   font-size: 10px;
   border-radius: 5px;
+}
+
+/* The sidebar's head: name and the collapse toggle */
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 14px;
+}
+.sidebar-head .brand {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.collapse-btn {
+  all: unset;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  cursor: pointer;
+  color: var(--sidebar-faint);
+}
+.collapse-btn:hover {
+  color: var(--sidebar-strong);
+  background: color-mix(in srgb, var(--sidebar-strong) 9%, transparent);
+}
+.collapse-btn:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.layout.collapsed .sidebar-head {
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+.layout.collapsed .sidebar-head .brand {
+  flex: none;
+  padding: 4px 0 0;
+}
+
+/* Folder icons and their picker */
+.folder-icon {
+  display: inline-flex;
+  color: var(--sidebar-faint);
+}
+.nav-folder .folder-icon .icon,
+.arrange-row .folder-icon .icon {
+  color: inherit;
+}
+.folder-card .folder-icon {
+  color: var(--muted);
+}
+.peek-title.with-icon {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.arrange-row .icon-pick {
+  opacity: 1;
+}
+.folder-picker {
+  margin: 2px 6px 6px calc(6px + var(--depth, 0) * 16px);
+  padding: 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sidebar-strong) 7%, transparent);
+  display: grid;
+  gap: 8px;
+  animation: page-in 0.15s ease-out;
+}
+.picker-icons {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.picker-icons button {
+  all: unset;
+  display: inline-flex;
+  justify-content: center;
+  padding: 4px 0;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--sidebar-text);
+}
+.picker-icons button .icon {
+  width: 16px;
+  height: 16px;
+}
+.picker-icons button:hover,
+.picker-icons button:focus-visible {
+  background: color-mix(in srgb, var(--sidebar-strong) 12%, transparent);
+}
+.picker-icons button.on {
+  background: color-mix(in srgb, var(--sidebar-strong) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sidebar-strong) 35%, transparent);
+}
+.picker-colors {
+  display: grid;
+  grid-template-columns: repeat(9, 16px);
+  justify-content: space-between;
+}
+.swatch {
+  all: unset;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+.swatch.none {
+  background: repeating-linear-gradient(
+    45deg,
+    transparent 0 3px,
+    color-mix(in srgb, var(--sidebar-strong) 35%, transparent) 3px 4px
+  );
+}
+.swatch.on {
+  outline: 2px solid var(--sidebar-strong);
+  outline-offset: 2px;
+}
+.swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

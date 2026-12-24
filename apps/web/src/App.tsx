@@ -441,7 +441,19 @@ export function App() {
         )}
         <div className={`layout${collapsed ? " collapsed" : ""}`}>
           <aside className="sidebar" aria-label="Navigation">
-            <Brand />
+            {/* The toggle sits by the name, where it is seen; "[" does the same from the keyboard. */}
+            <div className="sidebar-head">
+              <Brand />
+              <button
+                className="collapse-btn"
+                onClick={toggleSidebar}
+                title={collapsed ? "Show names (press [)" : "Only icons (press [)"}
+                aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar to icons"}
+                aria-expanded={!collapsed}
+              >
+                <Icon name={collapsed ? "expand" : "sidebar"} />
+              </button>
+            </div>
             <SearchBox />
             {collapsed && (
               <NavLink to="/search" active={path === "/search"} icon="search" label="Search (/)" tip />
@@ -536,16 +548,6 @@ export function App() {
                   </button>
                 </>
               )}
-              <button
-                className="nav-link collapse-toggle"
-                onClick={toggleSidebar}
-                title={collapsed ? "Expand the sidebar ([)" : "Collapse to icons ([)"}
-                aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
-                aria-expanded={!collapsed}
-              >
-                <Icon name={collapsed ? "expand" : "collapse"} />
-                <span className="nav-label">Collapse</span>
-              </button>
             </div>
           </aside>
           <main

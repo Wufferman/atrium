@@ -7,6 +7,8 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Folders in the sidebar can have an icon and a colour (Arrange → the folder's icon), shown also when the sidebar
+  is collapsed. The collapse button moved to the top, next to the name (it was at the very bottom); `[` still works.
 - `deploy/stack`: Atrium, Fathom and archlens with Docker Compose behind Caddy. `./setup.sh` makes the tokens and
   secrets; the systems join by themselves. Optional sign-in through your identity provider (`ATRIUM_SSO_*`, or a
   local Dex to try it) and HTTPS for real domains.

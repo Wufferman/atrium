@@ -11,7 +11,16 @@ import { HttpError, now } from "./util.js";
  */
 export type SidebarItem =
   | { type: "system"; id: string }
-  | { type: "folder"; id: string; name: string; open: boolean; items: SidebarItem[] };
+  | {
+      type: "folder";
+      id: string;
+      name: string;
+      open: boolean;
+      /** An icon name from the web app's set, and a colour, so a folder is easy to tell apart (also collapsed). */
+      icon?: string;
+      color?: string;
+      items: SidebarItem[];
+    };
 
 const MAX_DEPTH = 4;
 const MAX_ITEMS = 1000;
@@ -28,6 +37,14 @@ const item: z.ZodType<SidebarItem> = z.lazy(() =>
         .min(1, "a folder needs a name")
         .max(60, "a folder name has at most 60 characters"),
       open: z.boolean(),
+      icon: z
+        .string()
+        .regex(/^[a-z-]{1,24}$/, "an icon is a name such as shield or chart")
+        .optional(),
+      color: z
+        .string()
+        .regex(/^#[0-9a-f]{6}$/i, "a colour is #rrggbb")
+        .optional(),
       items: z.array(item),
     }),
   ]),

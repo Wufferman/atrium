@@ -65,6 +65,10 @@ describe("sidebar layout", () => {
     expect((await call("PUT", "/api/me/sidebar", nameless)).body.error).toMatch(
       /items\.0\.name: a folder needs a name/,
     );
+    const badColor = { items: [{ ...folder("x"), color: "red" }], hidden: [] };
+    expect((await call("PUT", "/api/me/sidebar", badColor)).body.error).toMatch(
+      /items\.0\.color: a colour is #rrggbb/,
+    );
     expect((await call("GET", "/api/me/sidebar", undefined, false)).status).toBe(401);
   });
 });
