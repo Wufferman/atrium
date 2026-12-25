@@ -1,5 +1,5 @@
 #!/bin/sh
-# Writes .env from .env.example with fresh connect tokens and client secrets. Keeps an existing .env.
+# Writes .env from .env.example with fresh connect tokens and secrets. Keeps an existing .env.
 set -eu
 cd "$(dirname "$0")"
 if [ -e .env ]; then
@@ -10,7 +10,6 @@ rand() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
 while IFS= read -r line; do
   case "$line" in
     *=atr_con_change-me) echo "${line%%=*}=atr_con_$(rand)" ;;
-    *=atr_cs_change-me) echo "${line%%=*}=atr_cs_$(rand)" ;;
     *=change-me) echo "${line%%=*}=$(rand)" ;;
     *) echo "$line" ;;
   esac

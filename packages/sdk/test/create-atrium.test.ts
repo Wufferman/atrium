@@ -9,6 +9,7 @@ const ATRIUM = "https://atrium.example.com";
 const TOKEN = "atr_con_" + "k".repeat(40);
 let jwks: ReturnType<typeof createLocalJWKSet>;
 let key: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"];
+let publicKey: Awaited<ReturnType<typeof generateKeyPair>>["publicKey"];
 
 const manifest: Manifest = defineManifest({
   atrium: 1,
@@ -22,9 +23,10 @@ const manifest: Manifest = defineManifest({
 });
 
 beforeAll(async () => {
-  const pair = await generateKeyPair("RS256");
+  const pair = await generateKeyPair("ML-DSA-65"); // what Atrium signs with by default
   key = pair.privateKey;
-  jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), alg: "RS256", kid: "k" }] });
+  publicKey = pair.publicKey;
+  jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(pair.publicKey)), alg: "ML-DSA-65", kid: "k" }] });
 });
 
 const accessToken = (scope: string, person?: { email: string; roles: string[] }) =>
@@ -34,7 +36,7 @@ const accessToken = (scope: string, person?: { email: string; roles: string[] })
     cap: "search@1",
     ...(person ? { act: { sub: "desk" }, email: person.email, roles: person.roles } : {}),
   })
-    .setProtectedHeader({ alg: "RS256", typ: "at+jwt", kid: "k" })
+    .setProtectedHeader({ alg: "ML-DSA-65", typ: "at+jwt", kid: "k" })
     .setIssuer(`${ATRIUM}/oidc`)
     .setAudience("shop")
     .setSubject(person ? "p1" : "desk")
@@ -48,7 +50,7 @@ const signedEvent = async (event: object) => {
     event_id: (event as { id: string }).id,
     event_type: (event as { type: string }).type,
   })
-    .setProtectedHeader({ alg: "RS256", typ: "atrium-event+jwt", kid: "k" })
+    .setProtectedHeader({ alg: "ML-DSA-65", typ: "atrium-event+jwt", kid: "k" })
     .setIssuer(`${ATRIUM}/oidc`)
     .setAudience("shop")
     .setSubject("crm")
@@ -192,32 +194,33 @@ describe("createAtrium", () => {
 });
 
 describe("quantum-safe tokens (ML-DSA-65)", () => {
-  it("accepts ML-DSA-65, and refuses RS256 once the manifest lists ML-DSA-65 alone", async () => {
-    const pq = await generateKeyPair("ML-DSA-65");
+  it("accepts only ML-DSA-65 by default, and RS256 only where the manifest lists it", async () => {
+    const rs = await generateKeyPair("RS256");
     const keys = createLocalJWKSet({
       keys: [
-        { ...(await exportJWK(pq.publicKey)), alg: "ML-DSA-65", kid: "pq" },
-        { ...(await exportJWK((await generateKeyPair("RS256")).publicKey)), alg: "RS256", kid: "k" },
+        { ...(await exportJWK(publicKey)), alg: "ML-DSA-65", kid: "k" },
+        { ...(await exportJWK(rs.publicKey)), alg: "RS256", kid: "rs" },
       ],
     });
-    const pqToken = await new SignJWT({ scope: "search", client_id: "desk", cap: "search@1" })
-      .setProtectedHeader({ alg: "ML-DSA-65", typ: "at+jwt", kid: "pq" })
+    const rsToken = await new SignJWT({ scope: "search", client_id: "desk", cap: "search@1" })
+      .setProtectedHeader({ alg: "RS256", typ: "at+jwt", kid: "rs" })
       .setIssuer(`${ATRIUM}/oidc`)
       .setAudience("shop")
       .setSubject("desk")
       .setExpirationTime("5m")
-      .sign(pq.privateKey);
-    const only = createAtrium({
-      manifest: defineManifest({ ...manifest, tokenSigning: ["ML-DSA-65"] }),
+      .sign(rs.privateKey);
+    const byDefault = make({ jwks: keys }).atrium;
+    expect(await byDefault.authorize(`Bearer ${await accessToken("search")}`, "search@1")).toMatchObject({
+      caller: "desk",
+    });
+    // An RS256 token, even a valid one, is refused unless the manifest lists RS256.
+    await expect(byDefault.authorize(`Bearer ${rsToken}`, "search@1")).rejects.toThrow(/alg/);
+    const withRsa = createAtrium({
+      manifest: defineManifest({ ...manifest, tokenSigning: ["ML-DSA-65", "RS256"] }),
       settings: atriumSettings({ ATRIUM_URL: ATRIUM }),
       jwks: keys,
       log: () => {},
     });
-    expect(await only.authorize(`Bearer ${pqToken}`, "search@1")).toMatchObject({ caller: "desk" });
-    // An RS256 token, even a valid one, is not accepted any more.
-    const rsa = make({ jwks: keys }).atrium;
-    await expect(only.authorize(`Bearer ${await accessToken("search")}`, "search@1")).rejects.toThrow(/alg/);
-    // A system that lists both (or nothing) accepts either while it moves over.
-    expect(await rsa.authorize(`Bearer ${pqToken}`, "search@1")).toMatchObject({ caller: "desk" });
+    expect(await withRsa.authorize(`Bearer ${rsToken}`, "search@1")).toMatchObject({ caller: "desk" });
   });
 });

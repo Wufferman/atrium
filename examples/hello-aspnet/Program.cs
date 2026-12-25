@@ -24,7 +24,7 @@ builder.Services.AddAtrium(o =>
         baseUrl = publicUrl,
         health = "/healthz",
         ui = new { nav = new[] { new { label = "Home", path = "/" } } },
-        // Quantum-safe tokens from Atrium where this runtime can verify them, RS256 elsewhere (see the SDK's README).
+        // ML-DSA-65 (quantum safe) is the default; RS256 as well only because CI runs Ubuntu's OpenSSL 3.0, which lacks it.
         tokenSigning = new[] { "ML-DSA-65", "RS256" },
         provides = new[] { new { capability = "search@1", href = "/api/atrium/search?q={q}" } },
         requires = new[] { new { capability = "hello.greeting@1", optional = true } },

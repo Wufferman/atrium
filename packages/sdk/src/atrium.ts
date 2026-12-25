@@ -12,7 +12,7 @@
  * nothing, `authorize` refuses, so the system behaves exactly as before.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { registry, type Manifest } from "@atrium/contract";
+import { MANIFEST_DEFAULTS, registry, type Manifest } from "@atrium/contract";
 import type { jwtVerify } from "jose";
 import {
   atriumClient,
@@ -130,7 +130,11 @@ export function createAtrium(options: CreateAtriumOptions) {
           event = await verifyAtriumEvent(
             settings,
             { authorization: headers.get("authorization"), body },
-            { systemId: manifest.id, jwks: options.jwks, algorithms: manifest.tokenSigning },
+            {
+              systemId: manifest.id,
+              jwks: options.jwks,
+              algorithms: manifest.tokenSigning ?? MANIFEST_DEFAULTS.tokenSigning,
+            },
           );
         } catch (err) {
           if (err instanceof AtriumTokenError) return unauthorized(err.message);
@@ -178,7 +182,7 @@ export function createAtrium(options: CreateAtriumOptions) {
       systemId: manifest.id,
       scope,
       jwks: options.jwks,
-      algorithms: manifest.tokenSigning,
+      algorithms: manifest.tokenSigning ?? MANIFEST_DEFAULTS.tokenSigning,
     });
   }
 

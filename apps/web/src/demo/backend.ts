@@ -1082,20 +1082,26 @@ function demoCheck(m: Manifest) {
       ? [{ id: "mcp", title: "The MCP server refuses calls without a token", status: "pass" } as R]
       : []),
   ];
-  const pq = (m.tokenSigning ?? ["RS256"])[0] === "ML-DSA-65";
+  const wanted = m.tokenSigning ?? ["ML-DSA-65"];
   results.push(
-    pq
+    wanted[0] === "ML-DSA-65"
       ? {
           id: "atrium.quantum-safe",
           title: "Tokens and events for it are signed with ML-DSA-65 (quantum safe)",
-          status: "pass",
+          status: wanted.includes("RS256") ? "warn" : "pass",
+          ...(wanted.includes("RS256")
+            ? {
+                detail: "It still accepts RS256 as well.",
+                fix: 'Once every place it runs can verify ML-DSA-65, take "RS256" out of its tokenSigning.',
+              }
+            : {}),
         }
       : {
           id: "atrium.quantum-safe",
           title: "Tokens and events for it are signed with RS256 (not quantum safe)",
           status: "warn",
-          detail: "Its manifest has no tokenSigning, so Atrium signs RS256.",
-          fix: 'Add "tokenSigning": ["ML-DSA-65"] to its manifest and run it on Node 24.7 or later. See docs/QUANTUM-SAFETY.md.',
+          detail: "Its tokenSigning puts RS256 first.",
+          fix: "Leave tokenSigning out (ML-DSA-65 is the default). See docs/QUANTUM-SAFETY.md.",
         },
   );
   const summary = { pass: 0, warn: 0, fail: 0, skip: 0 };

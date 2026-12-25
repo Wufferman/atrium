@@ -7,6 +7,7 @@ import {
   normalizeAtriumUrl,
   expandHref,
   isLocalUrl,
+  MANIFEST_DEFAULTS,
   manifestUrlFor,
   validateManifest,
   WELL_KNOWN_PATH,
@@ -34,6 +35,8 @@ export class ManifestError extends Error {
 export interface DefineManifestOptions extends ValidateOptions {
   /** Called with each warning. Defaults to `console.warn`; pass `() => {}` to silence. */
   onWarning?: (issue: Issue) => void;
+  /** Where ATRIUM_URL is read, to tell whether the integration is on. Defaults to `process.env`. */
+  env?: Record<string, string | undefined>;
 }
 
 /**
@@ -45,19 +48,22 @@ export function defineManifest<M extends Manifest>(manifest: M, options: DefineM
   const result = validateManifest(manifest, options);
   // ML-DSA-65 only where this runtime can verify it: otherwise Atrium would sign tokens the system refuses.
   let served = manifest;
-  if (result.ok && manifest.tokenSigning?.includes("ML-DSA-65") && !mlDsaHere()) {
-    const rest = manifest.tokenSigning.filter((a) => a !== "ML-DSA-65");
+  const signing = manifest.tokenSigning ?? MANIFEST_DEFAULTS.tokenSigning;
+  if (result.ok && signing.includes("ML-DSA-65") && !mlDsaHere()) {
+    const rest = signing.filter((a) => a !== "ML-DSA-65");
+    // Only an error with the integration on (ATRIUM_URL): without it the system must start exactly as before.
+    const on = !!(options.env ?? process.env).ATRIUM_URL?.trim();
     result.issues.push({
-      severity: rest.length ? "warning" : "error",
+      severity: rest.length || !on ? "warning" : "error",
       path: "tokenSigning",
-      message: `ML-DSA-65 needs Node 24.7 or later (this is ${process.version})${
+      message: `ML-DSA-65${manifest.tokenSigning ? "" : " (the default)"} needs Node 24.7 or later (this is ${process.version})${
         rest.length
           ? `; the manifest lists only ${rest.join(", ")} until then`
-          : ": upgrade Node, or add RS256 until you can"
+          : ': upgrade Node, or set "tokenSigning": ["RS256"] (not quantum safe) until you can'
       }`,
     });
     if (rest.length) served = { ...manifest, tokenSigning: rest };
-    else result.ok = false;
+    else if (on) result.ok = false;
   }
   if (!result.ok) throw new ManifestError(result.issues);
   const warn = options.onWarning ?? ((i: Issue) => console.warn(`[atrium] ${i.path}: ${i.message}`));
@@ -298,23 +304,11 @@ const jwksCache = new Map<string, KeySource>();
 /** Where Atrium publishes the keys it signs tokens and events for systems with (ML-DSA-65 and RS256). */
 export const ATRIUM_JWKS_PATH = "/.well-known/atrium-jwks.json";
 
-/**
- * Atrium's keys: its JWKS for systems, and for an Atrium older than that, the OIDC provider's (RS256 only).
- */
-function atriumKeys(settings: AtriumSettings, issuer: string): KeySource {
-  const hit = jwksCache.get(issuer);
-  if (hit) return hit;
-  const primary = createRemoteJWKSet(new URL(ATRIUM_JWKS_PATH, settings.url));
-  const fallback = createRemoteJWKSet(new URL(`${issuer}/jwks`));
-  const keys = (async (header: Parameters<typeof primary>[0], token: Parameters<typeof primary>[1]) => {
-    try {
-      return await primary(header, token);
-    } catch (err) {
-      if (header?.alg === "RS256") return fallback(header, token);
-      throw err;
-    }
-  }) as unknown as KeySource;
-  jwksCache.set(issuer, keys);
+/** Atrium's keys for systems (ML-DSA-65 and RS256), from its JWKS. */
+function atriumKeys(settings: AtriumSettings): KeySource {
+  const url = new URL(ATRIUM_JWKS_PATH, settings.url).href;
+  let keys = jwksCache.get(url);
+  if (!keys) jwksCache.set(url, (keys = createRemoteJWKSet(new URL(url)) as unknown as KeySource));
   return keys;
 }
 
@@ -344,7 +338,7 @@ export async function verifyAtriumToken(
 ): Promise<AtriumToken> {
   const issuer = oidcIssuer(settings);
   if (!issuer) throw new AtriumTokenError("Atrium is not configured (ATRIUM_URL)");
-  const keys = expected.jwks ?? atriumKeys(settings, issuer);
+  const keys = expected.jwks ?? atriumKeys(settings);
   try {
     const { payload } = await jwtVerify(token, keys as Parameters<typeof jwtVerify>[1] & object, {
       issuer,
@@ -546,7 +540,7 @@ export async function verifyAtriumEvent<T = unknown>(
   if (!issuer) throw new AtriumTokenError("Atrium is not configured (ATRIUM_URL)");
   const token = (request.authorization ?? "").replace(/^Bearer /, "");
   if (!token) throw new AtriumTokenError("an Atrium event signature (Authorization: Bearer) is required");
-  const keys = expected.jwks ?? atriumKeys(settings, issuer);
+  const keys = expected.jwks ?? atriumKeys(settings);
   let payload;
   try {
     ({ payload } = await jwtVerify(token, keys as Parameters<typeof jwtVerify>[1] & object, {

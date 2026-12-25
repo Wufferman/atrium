@@ -28,6 +28,7 @@ import { registerSso } from "./sso.js";
 import { registerAutomations } from "./automations.js";
 import { HttpError } from "./util.js";
 import { registerInspect } from "./inspect.js";
+import { requireMlDsa } from "./signing.js";
 import { createRequire } from "node:module";
 import { prune } from "./prune.js";
 
@@ -55,6 +56,7 @@ export interface Atrium {
 }
 
 export async function buildApp({ config, db, fetch, logger = false }: AppOptions): Promise<Atrium> {
+  await requireMlDsa();
   const app = Fastify({ logger, trustProxy: true, bodyLimit: 1024 * 1024 });
   await writePreshared(db, config.preshared, (msg) => app.log.info(msg));
   const registry = new Registry(
@@ -130,7 +132,6 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     atriumOrigin: config.publicUrl.origin,
     allowHttp: config.allowHttp,
     fetch,
-    signingAlgorithms: broker.signingAlgorithms,
   });
   registerLogos(app, registry, fetch);
   registerBranding(app, db);

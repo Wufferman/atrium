@@ -39,7 +39,6 @@ const atrium = createAtrium({
     baseUrl: process.env.PUBLIC_URL!, // where people reach the system
     ui: { nav: [{ label: "Orders", path: "/orders" }] },
     health: "/healthz",
-    tokenSigning: ["ML-DSA-65"], // quantum-safe tokens from Atrium (Node 24.7+); leave out for RS256
   }),
   onEvent: async (event) => {}, // only if the manifest subscribes to events
   mcp: { tools: [] }, // only if the manifest has "mcp"
@@ -334,7 +333,7 @@ Integrate this repository with Atrium, the parent application (https://github.co
    subscribes to, which roles it defines, and whether it has an MCP server.
 3. Implement with createAtrium from @atrium/sdk (the guide's quick start): it serves the manifest, the connect
    challenge, events and MCP. Add health, frame-ancestors from atrium.frameAncestors, atrium.authorize in each
-   capability endpoint, and "tokenSigning": ["ML-DSA-65"] if the system runs on Node 24.7 or later. The only settings
+   capability endpoint. Tokens from Atrium are quantum safe (ML-DSA-65) by default on Node 24.7 or later. The only settings
    are ATRIUM_URL and ATRIUM_CONNECT_TOKEN.
 4. Everything stays off unless ATRIUM_URL is set. With it unset the system must behave exactly as before; prove it
    with the existing test suite.
@@ -357,8 +356,8 @@ docs/CONTRACT.md.
   same change.
 - Calls to other systems go through a capability lookup (@atrium/sdk), never a hard-coded URL, and must work when
   the capability is absent.
-- Atrium's endpoints go through createAtrium; capability endpoints check atrium.authorize. Keep "tokenSigning":
-  ["ML-DSA-65"] (quantum-safe tokens) unless the system must run on a Node older than 24.7.
+- Atrium's endpoints go through createAtrium; capability endpoints check atrium.authorize. Leave "tokenSigning" out
+  (quantum-safe ML-DSA-65); add "RS256" only for a runtime that cannot verify ML-DSA-65.
 - A breaking change to a capability's response needs a new major version ("@2"); keep serving "@1" until its
   consumers have moved.
 - Keep MCP tool names, input schemas and annotations (readOnlyHint, destructiveHint) accurate: Atrium shows them to

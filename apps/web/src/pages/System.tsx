@@ -530,14 +530,14 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
               <>
                 <dt>Signatures</dt>
                 <dd>
-                  {(s.manifest.tokenSigning ?? ["RS256"])[0] === "ML-DSA-65" ? (
+                  {(s.manifest.tokenSigning ?? ["ML-DSA-65"])[0] === "ML-DSA-65" ? (
                     <>
                       ML-DSA-65 <span className="badge active">quantum safe</span>
                     </>
                   ) : (
-                    <span title='The system can ask for ML-DSA-65 with "tokenSigning" in its manifest (docs/QUANTUM-SAFETY.md).'>
+                    <span title='ML-DSA-65 is the default; its manifest puts RS256 first in "tokenSigning" (docs/QUANTUM-SAFETY.md).'>
                       RS256{" "}
-                      <span className="faint">(not quantum safe; the system can ask for ML-DSA-65)</span>
+                      <span className="faint">(not quantum safe: its tokenSigning puts RS256 first)</span>
                     </span>
                   )}
                 </dd>

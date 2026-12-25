@@ -23,7 +23,6 @@ export interface InspectOptions {
   atriumOrigin: string;
   allowHttp: boolean;
   fetch?: typeof fetch;
-  signingAlgorithms: () => Promise<TokenSigningAlgorithm[]>;
 }
 
 const MAX_PAGE = 512 * 1024;
@@ -48,8 +47,7 @@ export function registerInspect(app: FastifyInstance, registry: Registry, opts: 
     });
     // What only Atrium knows: how it signs what it sends this system.
     const wanted: TokenSigningAlgorithm[] = system.manifest.tokenSigning ?? MANIFEST_DEFAULTS.tokenSigning;
-    const can = await opts.signingAlgorithms();
-    const used = wanted.find((a) => can.includes(a));
+    const used = wanted[0];
     report.results.push(
       used === "ML-DSA-65"
         ? {
@@ -59,7 +57,7 @@ export function registerInspect(app: FastifyInstance, registry: Registry, opts: 
             ...(wanted.includes("RS256")
               ? {
                   detail: "It still accepts RS256 as well.",
-                  fix: 'Once every place it runs can verify ML-DSA-65 (Node 24.7 or later; .NET 10 with OpenSSL 3.5), set "tokenSigning": ["ML-DSA-65"] to refuse RS256.',
+                  fix: 'Once every place it runs can verify ML-DSA-65 (Node 24.7 or later; .NET 10 with OpenSSL 3.5), take "RS256" out of its tokenSigning.',
                 }
               : {}),
           }
@@ -67,12 +65,8 @@ export function registerInspect(app: FastifyInstance, registry: Registry, opts: 
             id: "atrium.quantum-safe",
             title: "Tokens and events for it are signed with RS256 (not quantum safe)",
             status: "warn",
-            detail: wanted.includes("ML-DSA-65")
-              ? "It asks for ML-DSA-65, but this Atrium cannot sign with it: Atrium runs on a Node without ML-DSA."
-              : "Its manifest has no tokenSigning, so Atrium signs RS256.",
-            fix: wanted.includes("ML-DSA-65")
-              ? "Run Atrium on Node 24.7 or later (the Docker image does)."
-              : 'Add "tokenSigning": ["ML-DSA-65"] to its manifest; it needs Node 24.7 or later, or .NET 10 with OpenSSL 3.5. See docs/QUANTUM-SAFETY.md.',
+            detail: "Its tokenSigning puts RS256 first.",
+            fix: "Leave tokenSigning out (ML-DSA-65 is the default), on Node 24.7 or later or .NET 10 with OpenSSL 3.5. See docs/QUANTUM-SAFETY.md.",
           },
     );
     report.summary = { pass: 0, warn: 0, fail: 0, skip: 0 };

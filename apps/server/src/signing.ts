@@ -2,15 +2,15 @@
  * How Atrium signs what it sends to systems: capability tokens, MCP gateway tokens and event signatures.
  *
  * Two keys: RS256 (the OIDC provider's key, which every library verifies) and ML-DSA-65 (FIPS 204, quantum safe).
- * Each system says in its manifest (`tokenSigning`) which it verifies, preferred first; Atrium signs for it with the
- * first it has. Both public keys are at `/.well-known/atrium-jwks.json`, which the SDK reads. The OIDC provider's own
+ * Each system says in its manifest (`tokenSigning`) which it verifies, preferred first (default ML-DSA-65); Atrium
+ * signs for it with the first. Both public keys are at `/.well-known/atrium-jwks.json`, which the SDK reads. The OIDC provider's own
  * JWKS (`/oidc/jwks`) stays RS256 only, because sign-in libraries in other products reject keys they do not know.
  */
 import { exportJWK, generateKeyPair, importJWK, type JWK } from "jose";
 import { MANIFEST_DEFAULTS, type Manifest, type TokenSigningAlgorithm } from "@atrium/contract";
 import type { Db } from "./db.js";
 import { signingKeys } from "./oidc.js";
-import { HttpError, now, secret } from "./util.js";
+import { now, secret } from "./util.js";
 
 export const JWKS_PATH = "/.well-known/atrium-jwks.json";
 
@@ -38,15 +38,22 @@ export async function mlDsaAvailable(): Promise<boolean> {
   }
 }
 
-/** The ML-DSA-65 key, made at first use and kept with the server's other secrets; undefined without ML-DSA. */
-async function mlDsaKey(db: Db): Promise<JWK | undefined> {
+/** Atrium signs quantum-safe tokens, so it needs a Node with ML-DSA; it refuses to start without one. */
+export async function requireMlDsa(): Promise<void> {
+  if (!(await mlDsaAvailable()))
+    throw new Error(
+      `Atrium needs Node 24.7 or later, for quantum-safe (ML-DSA-65) signatures; this is ${process.version}. The Docker image has it.`,
+    );
+}
+
+/** The ML-DSA-65 key, made at first use and kept with the server's other secrets. */
+async function mlDsaKey(db: Db): Promise<JWK> {
   const row = await db
     .selectFrom("server_secrets")
     .select("value")
     .where("name", "=", "signing-key.ml-dsa-65")
     .executeTakeFirst();
   if (row) return JSON.parse(row.value) as JWK;
-  if (!(await mlDsaAvailable())) return undefined;
   const { privateKey } = await generateKeyPair("ML-DSA-65", { extractable: true });
   const jwk = { ...(await exportJWK(privateKey)), alg: "ML-DSA-65", use: "sig", kid: `mldsa-${secret(6)}` };
   await db
@@ -61,39 +68,25 @@ export function signers(db: Db) {
   let loaded: Promise<{ signers: Map<TokenSigningAlgorithm, Signer>; jwks: JWK[] }> | undefined;
   const load = () =>
     (loaded ??= (async () => {
-      const map = new Map<TokenSigningAlgorithm, Signer>();
-      const jwks: JWK[] = [];
-      const [rs] = await signingKeys(db);
-      map.set("RS256", { alg: "RS256", kid: rs!.kid!, key: await importJWK(rs!, "RS256") });
-      jwks.push(...(await signingKeys(db)).map((k) => publicOf(k)));
       const pq = await mlDsaKey(db);
-      if (pq && (await mlDsaAvailable())) {
-        map.set("ML-DSA-65", { alg: "ML-DSA-65", kid: pq.kid!, key: await importJWK(pq, "ML-DSA-65") });
-        jwks.unshift(publicOf(pq));
-      }
-      return { signers: map, jwks };
+      const rsa = await signingKeys(db);
+      const rs = rsa[0]!;
+      const map = new Map<TokenSigningAlgorithm, Signer>([
+        ["ML-DSA-65", { alg: "ML-DSA-65", kid: pq.kid!, key: await importJWK(pq, "ML-DSA-65") }],
+        ["RS256", { alg: "RS256", kid: rs.kid!, key: await importJWK(rs, "RS256") }],
+      ]);
+      return { signers: map, jwks: [publicOf(pq), ...rsa.map((k) => publicOf(k))] };
     })());
 
   return {
-    /** The signer for tokens and events a system receives: the first of its `tokenSigning` that Atrium has. */
-    async for(m: Pick<Manifest, "id" | "tokenSigning"> | null | undefined): Promise<Signer> {
-      const { signers } = await load();
-      const wanted = m?.tokenSigning ?? MANIFEST_DEFAULTS.tokenSigning;
-      for (const alg of wanted) {
-        const s = signers.get(alg);
-        if (s) return s;
-      }
-      throw new HttpError(
-        503,
-        `"${m?.id}" accepts only ${wanted.join(", ")}, which this Atrium cannot sign with: run Atrium on Node 24.7 or later (the Docker image does), or add "RS256" to its tokenSigning.`,
-      );
+    /** The signer for tokens and events a system receives: the first algorithm of its `tokenSigning`. */
+    async for(m: Pick<Manifest, "tokenSigning"> | null | undefined): Promise<Signer> {
+      const alg = (m?.tokenSigning ?? MANIFEST_DEFAULTS.tokenSigning)[0]!;
+      return (await load()).signers.get(alg)!;
     },
-    /** The public keys systems verify with: ML-DSA-65 (when available) and RS256. */
+    /** The public keys systems verify with: ML-DSA-65 and RS256. */
     async jwks(): Promise<{ keys: JWK[] }> {
       return { keys: (await load()).jwks };
-    },
-    async algorithms(): Promise<TokenSigningAlgorithm[]> {
-      return [...(await load()).signers.keys()];
     },
   };
 }

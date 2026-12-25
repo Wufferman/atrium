@@ -43,7 +43,6 @@ services:
       ATRIUM_ALLOW_HTTP: ${ALLOW_HTTP:-0}
       # The same values Fathom and archlens get below, so they can ask to join without copying tokens around.
       ATRIUM_CONNECT_TOKENS: fathom=${FATHOM_CONNECT_TOKEN:?run ./setup.sh first},archlens=${ARCHLENS_CONNECT_TOKEN:?run ./setup.sh first}
-      ATRIUM_CLIENT_SECRETS: fathom=${FATHOM_CLIENT_SECRET:?run ./setup.sh first},archlens=${ARCHLENS_CLIENT_SECRET:?run ./setup.sh first}
       # Sign-in through an external OpenID Connect provider; off while ATRIUM_SSO_ISSUER is empty.
       ATRIUM_SSO_ISSUER: ${ATRIUM_SSO_ISSUER:-}
       ATRIUM_SSO_CLIENT_ID: ${ATRIUM_SSO_CLIENT_ID:-}
@@ -69,7 +68,6 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}
       ATRIUM_URL: ${ATRIUM_URL}
       ATRIUM_CONNECT_TOKEN: ${FATHOM_CONNECT_TOKEN}
-      ATRIUM_CLIENT_SECRET: ${FATHOM_CLIENT_SECRET}
     volumes: ["fathom-data:/data"]
     # Fathom asks to join when it starts, so Atrium must be up by then.
     depends_on:
@@ -85,7 +83,6 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}
       ATRIUM_URL: ${ATRIUM_URL}
       ATRIUM_CONNECT_TOKEN: ${ARCHLENS_CONNECT_TOKEN}
-      ATRIUM_CLIENT_SECRET: ${ARCHLENS_CLIENT_SECRET}
     volumes: ["archlens-data:/data"]
     depends_on:
       atrium: { condition: service_healthy }

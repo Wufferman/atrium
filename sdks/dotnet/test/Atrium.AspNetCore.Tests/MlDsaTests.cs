@@ -77,4 +77,21 @@ public class MlDsaTests
         // The manifest lists ML-DSA-65 alone, so an RS256 token is refused even with a valid signature.
         Assert.Equal(HttpStatusCode.Unauthorized, await Call(Jwt("RS256", d => rsa.SignData(d, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))));
     }
+
+    [Fact]
+    public void DefaultsToMlDsa65()
+    {
+        AtriumService Make(string? url) => new(new AtriumOptions
+        {
+            Settings = AtriumSettings.From(n => n == "ATRIUM_URL" ? url : null),
+            Manifest = new { atrium = 1, id = "shop", name = "Shop", version = "1", baseUrl = "https://shop.example.com" },
+        }, new HttpClient(), Microsoft.Extensions.Logging.Abstractions.NullLogger<AtriumService>.Instance);
+
+        // Without ATRIUM_URL the system starts whatever its runtime.
+        Assert.False(Make(null).Enabled);
+        if (AtriumAlgorithms.MlDsaSupported)
+            Assert.Equal(["ML-DSA-65"], Make(AtriumUrl).TokenSigning);
+        else
+            Assert.Contains("(the default)", Assert.Throws<AtriumConfigurationException>(() => Make(AtriumUrl)).Message);
+    }
 }

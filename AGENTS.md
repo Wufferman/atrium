@@ -6,8 +6,10 @@ Atrium is the parent application for independent systems. Read `docs/adr/002-sel
 
 - **Never add code for a specific system** (no `if (system.id === "fathom")`, no adapters, no per-system config in
   Atrium). If a system needs something Atrium lacks, extend the contract generically.
-- The contract is public API. Any change to `packages/contract` must keep existing valid manifests valid, unless it
-  is a new contract version (ADR-003). Update `docs/CONTRACT.md` and run `pnpm gen` in the same change.
+- The contract is public API. Nobody uses Atrium or its systems yet, so for now a change may break existing
+  manifests when that makes the contract simpler: no fallbacks for older versions. Once there are users, a change must
+  keep existing valid manifests valid, unless it is a new contract version (ADR-003). Update `docs/CONTRACT.md` and
+  run `pnpm gen` in the same change.
 - Every validation rule lives in `validateManifest` (or the Zod schema), so the SDK, the CLI and the host agree.
   `atrium check` adds only checks that need a running system.
 - Work milestone by milestone (`docs/ROADMAP.md`). Start with `docs/plans/Mn.md`, end by updating it with what was

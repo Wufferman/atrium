@@ -39,7 +39,6 @@ builder.Services.AddAtrium(o =>
         baseUrl = builder.Configuration["PUBLIC_URL"], // where people reach the system
         health = "/healthz",
         ui = new { nav = new[] { new { label = "Orders", path = "/orders" } } },
-        tokenSigning = new[] { "ML-DSA-65", "RS256" }, // quantum-safe where the runtime can verify it
         provides = new[] { new { capability = "search@1", href = "/api/search?q={q}" } },
         events = new { subscribes = new[] { "fathom.cve.matched@1" } },
     };
@@ -141,12 +140,13 @@ builder.Services.AddAuthentication(o => { o.DefaultScheme = "Cookies"; o.Default
 
 ## Quantum safety
 
-Atrium signs the tokens and events it sends the system with the first algorithm in `tokenSigning` it can sign with.
-ML-DSA-65 (FIPS 204) needs .NET 10 from Microsoft and OpenSSL 3.5 or later on Linux, such as the
-`mcr.microsoft.com/dotnet/aspnet:10.0-alpine` image (Windows: a recent Windows with ML-DSA). Where the runtime
-cannot verify it, `AddAtrium` leaves ML-DSA-65 out of the manifest it serves, with a warning in the log, so Atrium
-signs RS256 there; a manifest that lists ML-DSA-65 alone fails at start-up instead. `AtriumAlgorithms.MlDsaSupported`
-says which applies. Linux distributions' own .NET builds may not have ML-DSA even with OpenSSL 3.5.
+By default Atrium signs the tokens and events it sends the system with ML-DSA-65 (FIPS 204), and the system accepts
+nothing else. That needs .NET 10 from Microsoft and OpenSSL 3.5 or later on Linux, such as the
+`mcr.microsoft.com/dotnet/aspnet:10.0-alpine` image (Windows: a recent Windows with ML-DSA). Elsewhere, with
+`ATRIUM_URL` set, `AddAtrium` stops at start-up and says so; list RS256 as well there,
+`tokenSigning = new[] { "ML-DSA-65", "RS256" }`, and it leaves ML-DSA-65 out of the manifest it serves until the
+runtime has it. `AtriumAlgorithms.MlDsaSupported` says which applies. Linux distributions' own .NET builds may not
+have ML-DSA even with OpenSSL 3.5.
 
 ## Develop
 

@@ -29,8 +29,8 @@ to Atrium. Sample data is on (`SEED_DEMO=true` in `.env`).
 - The systems are subdomains of Atrium's address on purpose: the browser then treats them as one site and sends their
   sign-in cookies inside Atrium's frame. Keep that with real domains too (`atrium.example.com`,
   `fathom.example.com`, …).
-- `setup.sh` makes one connect token and one client secret per system. Atrium gets them through
-  `ATRIUM_CONNECT_TOKENS` and `ATRIUM_CLIENT_SECRETS`, each system its own. A token only lets a system _ask_ to join;
+- `setup.sh` makes one connect token per system. Atrium gets them through `ATRIUM_CONNECT_TOKENS`, each system its
+  own; each system's client secret follows from its token, so there is nothing else to share. A token only lets a system _ask_ to join;
   an administrator still approves it.
 
 ## Sign in with your identity provider (optional)

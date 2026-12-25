@@ -5,6 +5,11 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Quantum safe by default.** `tokenSigning` defaults to `["ML-DSA-65"]`, and Atrium needs Node 24.7 or later. The
+  SDKs no longer fall back to `/oidc/jwks`; the compose stack no longer pre-shares client secrets.
+
 ### Added
 
 - **Integrating made simple (M13).** A system needs two settings, `ATRIUM_URL` and `ATRIUM_CONNECT_TOKEN`: its

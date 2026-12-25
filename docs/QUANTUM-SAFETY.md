@@ -35,21 +35,16 @@ a key type they do not know. An ID token is used once, within a minute of being 
 attacker nothing later; the risk is forgery once quantum computers exist. Atrium will offer ML-DSA ID tokens per
 system (through the manifest, like `tokenSigning`) once sign-in libraries support them.
 
-## For a system: accept only quantum-safe tokens
+## For a system: quantum-safe tokens by default
 
-List the algorithm in the manifest and run Node 24.7 or later:
+Nothing to configure: without `tokenSigning`, a system gets ML-DSA-65 only. Atrium signs every capability token, MCP
+call and event for it with ML-DSA-65, and `createAtrium` refuses anything else. It needs Node 24.7 or later;
+`defineManifest` fails at start-up on an older Node (with `ATRIUM_URL` set), rather than refusing every token later.
 
-```ts
-defineManifest({ /* … */ tokenSigning: ["ML-DSA-65"] });
-```
-
-Atrium then signs every capability token, MCP call and event for the system with ML-DSA-65, and `createAtrium` (or
-`verifyAtriumToken` and `verifyAtriumEvent` given `algorithms: manifest.tokenSigning`) refuses anything else.
-`defineManifest` fails at start-up on an older Node, rather than refusing every token later. While moving over, list
-both, `["ML-DSA-65", "RS256"]`: on Node 24.7 or later Atrium signs ML-DSA-65 (and the system still accepts RS256); on
-an older Node, `defineManifest` leaves ML-DSA-65 out of the manifest it serves, so Atrium signs RS256 until the system
-runs on a Node that can verify ML-DSA-65. Without `tokenSigning`, a
-system gets RS256 as before, so existing systems keep working.
+Only where the runtime cannot verify ML-DSA-65 yet, list RS256 as well, `["ML-DSA-65", "RS256"]`: there
+`defineManifest` leaves ML-DSA-65 out of the manifest it serves, so Atrium signs RS256 until the runtime can, and
+Atrium's check warns that the system is not quantum safe. `["RS256"]` alone is for a system whose JOSE library has no
+ML-DSA at all.
 
 In ASP.NET Core ([Atrium.AspNetCore](../sdks/dotnet/README.md)), ML-DSA-65 needs .NET 10 from Microsoft and
 OpenSSL 3.5 or later on Linux, such as the `mcr.microsoft.com/dotnet/aspnet:10.0-alpine` image; it behaves the same
@@ -60,12 +55,12 @@ ML-DSA-65 token is about 4.4 KB instead of about 0.7 KB, which fits within the r
 (8 to 16 KB).
 
 Systems in other languages need a JOSE library with ML-DSA (for example jose for JavaScript, or libraries built on
-liboqs); until they have one, they leave `tokenSigning` out.
+liboqs); until they have one, they set `"tokenSigning": ["RS256"]`.
 
 ## For an operator
 
-- **Run Atrium on Node 24.7 or later.** The Docker image does. On an older Node, Atrium cannot make its ML-DSA-65 key,
-  signs RS256 for everyone, and refuses to sign for a system that accepts ML-DSA-65 only (it says so in the error).
+- **Run Atrium on Node 24.7 or later.** The Docker image does. Atrium refuses to start on an older Node, which cannot
+  sign ML-DSA-65.
 - **Use a TLS proxy that negotiates X25519MLKEM768.** Caddy 2.10 and later (the compose stack's `caddy:2-alpine`),
   Traefik built with Go 1.24 or later, and nginx or HAProxy with OpenSSL 3.5 or later do it by default. Check a site with
   `openssl s_client -connect atrium.example.com:443 -groups X25519MLKEM768` (OpenSSL 3.5+), or in Chrome's developer

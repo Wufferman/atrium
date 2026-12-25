@@ -52,7 +52,6 @@ export function helloManifest(baseUrl: string): Manifest {
     health: "/api/health",
     mcp: { url: "/mcp", description: "Greets people by name." },
     // Accept only quantum-safe signatures from Atrium (needs Node 24.7 or later).
-    tokenSigning: ["ML-DSA-65"],
   });
 }
 

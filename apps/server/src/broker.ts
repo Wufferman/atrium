@@ -223,7 +223,6 @@ export function registerBroker(
     caller,
     signingKey,
     /** The algorithms this Atrium can sign with (ML-DSA-65 needs Node 24.7+). */
-    signingAlgorithms: () => keys.algorithms(),
     sign,
     /** Active providers of a capability, as the broker sees them. */
     providersOf: (capability: string) => providersOf(capability, ""),

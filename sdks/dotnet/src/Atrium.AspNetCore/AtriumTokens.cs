@@ -131,7 +131,7 @@ internal sealed class AtriumJwt(AtriumSettings settings, AtriumKeys keys, TimePr
     }
 }
 
-/// <summary>Atrium's public keys: its JWKS for systems, and, for RS256 from an older Atrium, the OIDC provider's.</summary>
+/// <summary>Atrium's public keys for systems (ML-DSA-65 and RS256), from its JWKS.</summary>
 internal sealed class AtriumKeys(AtriumSettings settings, HttpClient http, TimeProvider clock)
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -167,21 +167,15 @@ internal sealed class AtriumKeys(AtriumSettings settings, HttpClient http, TimeP
     private async Task<List<AtriumKey>> LoadAsync(CancellationToken ct)
     {
         if (Fixed is not null) return Parse(Fixed);
-        var keys = new List<AtriumKey>();
-        foreach (var path in new[] { AtriumProtocol.JwksPath, "/oidc/jwks" })
+        try
         {
-            try
-            {
-                var json = await http.GetFromJsonAsync<JsonObject>(new Uri(settings.Url!, path), ct);
-                if (json is not null) keys.AddRange(Parse(json));
-            }
-            catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException)
-            {
-                // The OIDC keys are only a fallback, for an Atrium older than atrium-jwks.json.
-            }
-            if (keys.Count > 0) break;
+            var json = await http.GetFromJsonAsync<JsonObject>(new Uri(settings.Url!, AtriumProtocol.JwksPath), ct);
+            return json is null ? [] : Parse(json);
         }
-        return keys;
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            return []; // tried again on the next unknown key, at most every 30 seconds
+        }
     }
 
     internal static List<AtriumKey> Parse(JsonObject jwks)

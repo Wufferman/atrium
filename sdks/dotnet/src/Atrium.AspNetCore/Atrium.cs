@@ -61,7 +61,7 @@ public sealed class AtriumService
                 $"the manifest's \"baseUrl\" must be the URL people reach the system at, such as https://shop.example.com (it is \"{baseUrl}\")");
         BaseUrl = b;
         var signing = Manifest["tokenSigning"]?.AsArray().Select(x => x!.GetValue<string>()).ToArray();
-        TokenSigning = signing ?? [AtriumAlgorithms.Rs256];
+        TokenSigning = signing ?? [AtriumAlgorithms.MlDsa65];
         _jwt = new AtriumJwt(Settings, new AtriumKeys(Settings, http, _clock) { Fixed = options.Jwks }, _clock);
         var subscribes = Manifest["events"]?["subscribes"]?.AsArray().Count > 0;
         EventsPath = options.OnEvent is not null && subscribes
@@ -97,14 +97,17 @@ public sealed class AtriumService
         var node = manifest as JsonObject ?? JsonSerializer.SerializeToNode(manifest, Json)?.AsObject()
             ?? throw new AtriumConfigurationException("the manifest is empty");
         node = node.DeepClone().AsObject();
-        if (node["tokenSigning"] is JsonArray signing && signing.Any(a => a?.GetValue<string>() == AtriumAlgorithms.MlDsa65) &&
-            !AtriumAlgorithms.MlDsaSupported)
+        var listed = node["tokenSigning"] is JsonArray;
+        var signing = listed ? node["tokenSigning"]!.AsArray().Select(a => a!.GetValue<string>()).ToArray() : [AtriumAlgorithms.MlDsa65];
+        // Only with the integration on: without ATRIUM_URL the system must start exactly as before.
+        if (Settings.Enabled && signing.Contains(AtriumAlgorithms.MlDsa65) && !AtriumAlgorithms.MlDsaSupported)
         {
-            var rest = signing.Select(a => a!.GetValue<string>()).Where(a => a != AtriumAlgorithms.MlDsa65).ToArray();
+            var rest = signing.Where(a => a != AtriumAlgorithms.MlDsa65).ToArray();
             if (rest.Length == 0)
                 throw new AtriumConfigurationException(
-                    "tokenSigning: ML-DSA-65 needs .NET 10 or later on a platform that has it (OpenSSL 3.5 or later on Linux): " +
-                    "add \"RS256\" until then");
+                    $"tokenSigning: ML-DSA-65{(listed ? "" : " (the default)")} needs .NET 10 from Microsoft on a platform that has it " +
+                    "(OpenSSL 3.5 or later on Linux, such as the aspnet:10.0-alpine image): use one, or set tokenSigning = new[] { \"RS256\" } " +
+                    "(not quantum safe) until you can");
             _log.LogWarning("[atrium] ML-DSA-65 is not available here (.NET 10 with OpenSSL 3.5 or later on Linux); tokenSigning is {Rest} until then",
                 string.Join(", ", rest));
             node["tokenSigning"] = new JsonArray(rest.Select(r => (JsonNode)r!).ToArray());

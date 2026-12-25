@@ -144,7 +144,7 @@ export const manifestSchema = z.looseObject({
   /**
    * The JWS algorithms the system verifies Atrium's tokens and event signatures with, preferred first. Atrium signs
    * for this system with the first it supports. `ML-DSA-65` (FIPS 204) is quantum safe; list it alone to refuse
-   * anything else. Defaults to `["RS256"]`.
+   * anything else. Defaults to `["ML-DSA-65"]`; list `RS256` only for a runtime that cannot verify ML-DSA-65.
    */
   tokenSigning: z
     .array(z.enum(TOKEN_SIGNING_ALGORITHMS))
@@ -163,7 +163,7 @@ export type Label = NavItem["label"];
 
 /** Defaults the contract applies when a field is left out. */
 export const MANIFEST_DEFAULTS = {
-  tokenSigning: ["RS256"] as TokenSigningAlgorithm[],
+  tokenSigning: ["ML-DSA-65"] as TokenSigningAlgorithm[],
   embed: "iframe",
   eventsEndpoint: "/api/atrium/events",
   roleClaim: "roles",
