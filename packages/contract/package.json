@@ -1,6 +1,6 @@
 {
   "name": "@atrium/contract",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The Atrium integration contract: manifest schema, capability registry and validation.",
   "license": "Apache-2.0",
   "type": "module",

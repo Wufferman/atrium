@@ -1,6 +1,6 @@
 {
   "name": "@atrium/sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Integrate a system with Atrium: createAtrium serves the manifest, connect challenge, events and MCP, checks Atrium's tokens (ML-DSA-65 or RS256) and calls other systems.",
   "license": "Apache-2.0",
   "type": "module",

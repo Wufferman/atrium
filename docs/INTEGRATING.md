@@ -22,7 +22,7 @@ npm install https://github.com/wufferman/atrium/releases/latest/download/atrium-
             https://github.com/wufferman/atrium/releases/latest/download/atrium-sdk.tgz
 ```
 
-Pin a version in production (`releases/download/v0.2.0/atrium-sdk-0.2.0.tgz`), or `npm install @atrium/sdk` once
+Pin a version in production (`releases/download/v0.3.0/atrium-sdk-0.3.0.tgz`), or `npm install @atrium/sdk` once
 it is on npm.
 
 **2. Describe the system and hand Atrium's endpoints to the SDK:**
