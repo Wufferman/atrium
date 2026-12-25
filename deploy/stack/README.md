@@ -1,6 +1,7 @@
-# Atrium with Fathom and archlens (Docker Compose)
+# Atrium with Fathom, archlens and Watchkeeper (Docker Compose)
 
-Atrium, [Fathom](https://github.com/wufferman/fathom) and [archlens](https://github.com/wufferman/archlens) behind one
+Atrium, [Fathom](https://github.com/wufferman/fathom), [archlens](https://github.com/wufferman/archlens) and
+[Watchkeeper](https://github.com/wufferman/watchkeeper) behind one
 reverse proxy ([Caddy](https://caddyserver.com)). The systems join Atrium by themselves; you approve them once.
 
 ```bash
@@ -9,20 +10,22 @@ docker compose up -d
 ```
 
 1. Open http://atrium.localhost:8080 and create the administrator.
-2. **Systems**: Fathom and archlens are waiting. Open each, check what it asks for, and **Approve**.
+2. **Systems**: Fathom, archlens and Watchkeeper are waiting. Open each, check what it asks for, and **Approve**.
 3. **People**: give yourself (and others) a role in each. They now appear in the sidebar.
-4. Open Fathom or archlens and choose **Sign in with Atrium**: one sign-in, every system.
+4. Open any of them and choose **Sign in with Atrium**: one sign-in, every system.
 
 Fathom's CVE watch reads archlens's software inventory through Atrium, and both send their notifications and events
-to Atrium. Sample data is on (`SEED_DEMO=true` in `.env`).
+to Atrium. In Watchkeeper, **Settings → Discovery** proposes monitors for archlens's services, with their
+dependencies; an incident's **Record** button logs it in Fathom's incident log. Sample data is on (`SEED_DEMO=true` in `.env`).
 
 ## How it fits together
 
-| Address (from `.env`)                                | Container  | What                          |
-| ---------------------------------------------------- | ---------- | ----------------------------- |
-| `ATRIUM_URL` http://atrium.localhost:8080            | `atrium`   | Atrium                        |
-| `FATHOM_URL` http://fathom.atrium.localhost:8080     | `fathom`   | Fathom (SQLite in a volume)   |
-| `ARCHLENS_URL` http://archlens.atrium.localhost:8080 | `archlens` | archlens (SQLite in a volume) |
+| Address (from `.env`)                                      | Container     | What                             |
+| ---------------------------------------------------------- | ------------- | -------------------------------- |
+| `ATRIUM_URL` http://atrium.localhost:8080                  | `atrium`      | Atrium                           |
+| `FATHOM_URL` http://fathom.atrium.localhost:8080           | `fathom`      | Fathom (SQLite in a volume)      |
+| `ARCHLENS_URL` http://archlens.atrium.localhost:8080       | `archlens`    | archlens (SQLite in a volume)    |
+| `WATCHKEEPER_URL` http://watchkeeper.atrium.localhost:8080 | `watchkeeper` | Watchkeeper (SQLite in a volume) |
 
 - `*.localhost` reaches your own machine without DNS. Inside the Compose network the proxy answers to the same names,
   so every container uses the addresses people use.

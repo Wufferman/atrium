@@ -12,3 +12,6 @@ services:
   fathom:
     environment:
       COOKIE_SECURE: "true"
+  watchkeeper:
+    environment:
+      COOKIE_SECURE: "true"

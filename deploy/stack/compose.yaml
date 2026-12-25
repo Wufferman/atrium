@@ -1,4 +1,4 @@
-# Atrium with Fathom and archlens, behind one reverse proxy (Caddy).
+# Atrium with Fathom, archlens and Watchkeeper, behind one reverse proxy (Caddy).
 #
 #   ./setup.sh               # writes .env with fresh connect tokens and client secrets (once)
 #   docker compose up -d     # then open http://atrium.localhost:8080
@@ -26,13 +26,21 @@ services:
       ATRIUM_URL: ${ATRIUM_URL}
       FATHOM_URL: ${FATHOM_URL}
       ARCHLENS_URL: ${ARCHLENS_URL}
+      WATCHKEEPER_URL: ${WATCHKEEPER_URL}
       DEX_URL: ${DEX_URL:-http://dex.atrium.localhost:8080}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     networks:
       default:
-        aliases: ["${ATRIUM_HOST}", "${FATHOM_HOST}", "${ARCHLENS_HOST}", "${DEX_HOST:-dex.atrium.localhost}"]
+        aliases:
+          [
+            "${ATRIUM_HOST}",
+            "${FATHOM_HOST}",
+            "${ARCHLENS_HOST}",
+            "${WATCHKEEPER_HOST}",
+            "${DEX_HOST:-dex.atrium.localhost}",
+          ]
 
   atrium:
     <<: *hardened
@@ -41,8 +49,8 @@ services:
       ATRIUM_PUBLIC_URL: ${ATRIUM_URL:?run ./setup.sh first, or copy .env.example to .env}
       # Plain http only for *.localhost; leave it at 0 with https URLs.
       ATRIUM_ALLOW_HTTP: ${ALLOW_HTTP:-0}
-      # The same values Fathom and archlens get below, so they can ask to join without copying tokens around.
-      ATRIUM_CONNECT_TOKENS: fathom=${FATHOM_CONNECT_TOKEN:?run ./setup.sh first},archlens=${ARCHLENS_CONNECT_TOKEN:?run ./setup.sh first}
+      # The same values the systems get below, so they can ask to join without copying tokens around.
+      ATRIUM_CONNECT_TOKENS: fathom=${FATHOM_CONNECT_TOKEN:?run ./setup.sh first},archlens=${ARCHLENS_CONNECT_TOKEN:?run ./setup.sh first},watchkeeper=${WATCHKEEPER_CONNECT_TOKEN:?run ./setup.sh first}
       # Sign-in through an external OpenID Connect provider; off while ATRIUM_SSO_ISSUER is empty.
       ATRIUM_SSO_ISSUER: ${ATRIUM_SSO_ISSUER:-}
       ATRIUM_SSO_CLIENT_ID: ${ATRIUM_SSO_CLIENT_ID:-}
@@ -87,8 +95,25 @@ services:
     depends_on:
       atrium: { condition: service_healthy }
 
+  watchkeeper:
+    <<: *hardened
+    image: ${WATCHKEEPER_IMAGE:-ghcr.io/wufferman/watchkeeper:latest}
+    read_only: true
+    tmpfs: ["/tmp"]
+    # Ping checks need raw sockets.
+    cap_add: ["NET_RAW"]
+    environment:
+      WATCHKEEPER_URL: ${WATCHKEEPER_URL}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ATRIUM_URL: ${ATRIUM_URL}
+      ATRIUM_CONNECT_TOKEN: ${WATCHKEEPER_CONNECT_TOKEN}
+    volumes: ["watchkeeper-data:/data"]
+    depends_on:
+      atrium: { condition: service_healthy }
+
 volumes:
   caddy-data:
   atrium-data:
   fathom-data:
   archlens-data:
+  watchkeeper-data:

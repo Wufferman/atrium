@@ -16,6 +16,10 @@
 	reverse_proxy archlens:8080
 }
 
+{$WATCHKEEPER_URL} {
+	reverse_proxy watchkeeper:4300
+}
+
 # Only answers with compose.dex.yaml (the local identity provider for trying sign-in).
 {$DEX_URL} {
 	reverse_proxy dex:5556
