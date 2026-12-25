@@ -156,6 +156,137 @@ export const capabilityDefinitions: readonly CapabilityDefinition[] = [
     }
   },
   {
+    "name": "incident.create@1",
+    "title": "Record an incident",
+    "description": "Records an incident in a system that keeps them, such as an ISMS (Fathom), for evidence and follow-up: NIS2 and ISO 27001 want incidents logged and reviewed. Calling again with the same source updates the record (resolution, postmortem) instead of making a second one.",
+    "status": "stable",
+    "providedBy": "systems",
+    "method": "POST",
+    "scope": "incident:write",
+    "body": {
+      "type": "object",
+      "required": [
+        "title",
+        "severity",
+        "startedAt",
+        "source"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "severity": {
+          "enum": [
+            "critical",
+            "major",
+            "minor"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 10000
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "acknowledgedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "maxItems": 100,
+          "description": "Names of the affected services."
+        },
+        "timeline": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "required": [
+              "at",
+              "text"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "postmortem": {
+          "type": "string",
+          "maxLength": 100000,
+          "description": "Markdown."
+        },
+        "source": {
+          "type": "object",
+          "required": [
+            "system",
+            "ref"
+          ],
+          "properties": {
+            "system": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "ref": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "The incident's id in the caller."
+            },
+            "url": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "response": {
+      "contentType": "application/json",
+      "schema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The record's id in the provider."
+          },
+          "url": {
+            "type": "string",
+            "description": "The record in the provider's pages."
+          },
+          "created": {
+            "type": "boolean",
+            "description": "False when an earlier record was updated."
+          }
+        }
+      }
+    }
+  },
+  {
     "name": "inventory.sbom@1",
     "title": "Software inventory (SBOM)",
     "description": "The software a provider knows is in use (services, packages, container images), as a CycloneDX 1.4 or later document. Vulnerability watchers such as Fathom use it to know what to check. A provider with several workspaces returns all those the caller's token can see, or one when the caller passes scope.",
@@ -216,6 +347,110 @@ export const capabilityDefinitions: readonly CapabilityDefinition[] = [
                 },
                 "cpe": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "inventory.services@1",
+    "title": "Running services",
+    "description": "The services a provider knows are running, where they answer, and what each depends on. Uptime monitors such as Watchkeeper propose checks from it, with dependencies so that one failure opens one incident. A service appears once per environment it runs in. A provider with several workspaces returns all those the caller's token can see, or one when the caller passes scope.",
+    "status": "stable",
+    "providedBy": "systems",
+    "method": "GET",
+    "scope": "inventory:read",
+    "params": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "A provider-defined workspace id. Leave out for everything."
+        },
+        "environment": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Only services in this environment, by the provider's name for it (such as production)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "response": {
+      "contentType": "application/json",
+      "schema": {
+        "type": "object",
+        "required": [
+          "services"
+        ],
+        "properties": {
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "dependsOn"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "Stable across calls."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "description": "Such as app, store (a database or queue), system or external."
+                },
+                "group": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "Such as the workspace or system it is part of."
+                },
+                "environment": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "url": {
+                  "type": "string",
+                  "maxLength": 2000,
+                  "description": "Where it answers: an http(s) URL, or scheme://host:port for anything else (postgres://, tcp://)."
+                },
+                "health": {
+                  "type": "string",
+                  "maxLength": 2000,
+                  "description": "An http(s) URL that answers in health@1's shape, when the service has one."
+                },
+                "dependsOn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100,
+                  "description": "Ids of services in this answer that it needs."
+                },
+                "technologies": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 30
+                },
+                "link": {
+                  "type": "string",
+                  "maxLength": 2000,
+                  "description": "The service in the provider's own pages."
                 }
               }
             }
@@ -378,6 +613,160 @@ export const capabilityDefinitions: readonly CapabilityDefinition[] = [
                 "updatedAt": {
                   "type": "string",
                   "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "uptime.status@1",
+    "title": "Uptime status",
+    "description": "Whether the services a provider watches are up, and the incidents open now, so other systems can show it next to their own records: an architecture tool next to its services, matched by source. A caller passes system and ref to ask only about the monitors made from its own inventory.",
+    "status": "stable",
+    "providedBy": "systems",
+    "method": "GET",
+    "scope": "uptime:read",
+    "params": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Only monitors made from this system's inventory (the source system id)."
+        },
+        "ref": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "With system: only the monitor for this service id."
+        }
+      },
+      "additionalProperties": false
+    },
+    "response": {
+      "contentType": "application/json",
+      "schema": {
+        "type": "object",
+        "required": [
+          "status",
+          "monitors",
+          "incidents"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "operational",
+              "degraded",
+              "outage",
+              "maintenance",
+              "unknown"
+            ]
+          },
+          "monitors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "status"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "group": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "up",
+                    "degraded",
+                    "down",
+                    "pending",
+                    "paused",
+                    "maintenance"
+                  ]
+                },
+                "since": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "uptime30d": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Percent of the last 30 days it was up."
+                },
+                "source": {
+                  "type": "object",
+                  "required": [
+                    "system",
+                    "ref"
+                  ],
+                  "properties": {
+                    "system": {
+                      "type": "string"
+                    },
+                    "ref": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "link": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "incidents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "status",
+                "openedAt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "open",
+                    "acknowledged"
+                  ]
+                },
+                "severity": {
+                  "enum": [
+                    "critical",
+                    "major",
+                    "minor"
+                  ]
+                },
+                "openedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "monitors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "link": {
+                  "type": "string"
                 }
               }
             }

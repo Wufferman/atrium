@@ -1,0 +1,76 @@
+{
+  "$schema": "../schema/capability-1.schema.json",
+  "name": "uptime.status@1",
+  "title": "Uptime status",
+  "description": "Whether the services a provider watches are up, and the incidents open now, so other systems can show it next to their own records: an architecture tool next to its services, matched by source. A caller passes system and ref to ask only about the monitors made from its own inventory.",
+  "status": "stable",
+  "providedBy": "systems",
+  "method": "GET",
+  "scope": "uptime:read",
+  "params": {
+    "type": "object",
+    "properties": {
+      "system": {
+        "type": "string",
+        "maxLength": 64,
+        "description": "Only monitors made from this system's inventory (the source system id)."
+      },
+      "ref": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "With system: only the monitor for this service id."
+      }
+    },
+    "additionalProperties": false
+  },
+  "response": {
+    "contentType": "application/json",
+    "schema": {
+      "type": "object",
+      "required": ["status", "monitors", "incidents"],
+      "properties": {
+        "status": { "enum": ["operational", "degraded", "outage", "maintenance", "unknown"] },
+        "monitors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "status"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "group": { "type": "string" },
+              "status": { "enum": ["up", "degraded", "down", "pending", "paused", "maintenance"] },
+              "since": { "type": "string", "format": "date-time" },
+              "uptime30d": {
+                "type": ["number", "null"],
+                "description": "Percent of the last 30 days it was up."
+              },
+              "source": {
+                "type": "object",
+                "required": ["system", "ref"],
+                "properties": { "system": { "type": "string" }, "ref": { "type": "string" } }
+              },
+              "link": { "type": "string" }
+            }
+          }
+        },
+        "incidents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "status", "openedAt"],
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "status": { "enum": ["open", "acknowledged"] },
+              "severity": { "enum": ["critical", "major", "minor"] },
+              "openedAt": { "type": "string", "format": "date-time" },
+              "monitors": { "type": "array", "items": { "type": "string" } },
+              "link": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

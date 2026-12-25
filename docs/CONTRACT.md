@@ -136,15 +136,18 @@ A capability is an HTTP endpoint with a registered meaning. The registry entry d
 | `providedBy` | `systems`, `atrium` or `both`.                                                                                                                                   |
 | `status`     | `draft`, `stable` or `deprecated`.                                                                                                                               |
 
-The first registry:
+The registry:
 
-| Capability                                                                    | Method | Usually provided by | What it is                                                                  |
-| ----------------------------------------------------------------------------- | ------ | ------------------- | --------------------------------------------------------------------------- |
-| [`inventory.sbom@1`](../packages/contract/capabilities/inventory.sbom@1.json) | GET    | systems             | The software in use, as CycloneDX 1.4 or later.                             |
-| [`search@1`](../packages/contract/capabilities/search@1.json)                 | GET    | systems             | Search results for `q`, merged into Atrium's global search.                 |
-| [`audit@1`](../packages/contract/capabilities/audit@1.json)                   | GET    | systems             | Audit events after a cursor, for Atrium's shared timeline.                  |
-| [`notify@1`](../packages/contract/capabilities/notify@1.json)                 | POST   | Atrium              | Notify people through Atrium's channels.                                    |
-| [`health@1`](../packages/contract/capabilities/health@1.json)                 | GET    | systems             | The body of the manifest's `health` endpoint (not listed under `provides`). |
+| Capability                                                                            | Method | Usually provided by | What it is                                                                  |
+| ------------------------------------------------------------------------------------- | ------ | ------------------- | --------------------------------------------------------------------------- |
+| [`inventory.sbom@1`](../packages/contract/capabilities/inventory.sbom@1.json)         | GET    | systems             | The software in use, as CycloneDX 1.4 or later.                             |
+| [`search@1`](../packages/contract/capabilities/search@1.json)                         | GET    | systems             | Search results for `q`, merged into Atrium's global search.                 |
+| [`audit@1`](../packages/contract/capabilities/audit@1.json)                           | GET    | systems             | Audit events after a cursor, for Atrium's shared timeline.                  |
+| [`notify@1`](../packages/contract/capabilities/notify@1.json)                         | POST   | Atrium              | Notify people through Atrium's channels.                                    |
+| [`inventory.services@1`](../packages/contract/capabilities/inventory.services@1.json) | GET    | systems             | Running services, where they answer and what they depend on.                |
+| [`uptime.status@1`](../packages/contract/capabilities/uptime.status@1.json)           | GET    | systems             | Which watched services are up, and the open incidents.                      |
+| [`incident.create@1`](../packages/contract/capabilities/incident.create@1.json)       | POST   | systems             | Record an incident (again with the same source: update it).                 |
+| [`health@1`](../packages/contract/capabilities/health@1.json)                         | GET    | systems             | The body of the manifest's `health` endpoint (not listed under `provides`). |
 
 To add a capability to the registry, open a pull request with a new file in `packages/contract/capabilities/` and run
 `pnpm gen`. A system that needs a capability nobody else provides names it with its own id instead; that needs no

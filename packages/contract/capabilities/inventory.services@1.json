@@ -1,0 +1,84 @@
+{
+  "$schema": "../schema/capability-1.schema.json",
+  "name": "inventory.services@1",
+  "title": "Running services",
+  "description": "The services a provider knows are running, where they answer, and what each depends on. Uptime monitors such as Watchkeeper propose checks from it, with dependencies so that one failure opens one incident. A service appears once per environment it runs in. A provider with several workspaces returns all those the caller's token can see, or one when the caller passes scope.",
+  "status": "stable",
+  "providedBy": "systems",
+  "method": "GET",
+  "scope": "inventory:read",
+  "params": {
+    "type": "object",
+    "properties": {
+      "scope": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "A provider-defined workspace id. Leave out for everything."
+      },
+      "environment": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "Only services in this environment, by the provider's name for it (such as production)."
+      }
+    },
+    "additionalProperties": false
+  },
+  "response": {
+    "contentType": "application/json",
+    "schema": {
+      "type": "object",
+      "required": ["services"],
+      "properties": {
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "dependsOn"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Stable across calls."
+              },
+              "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "kind": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "Such as app, store (a database or queue), system or external."
+              },
+              "group": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "Such as the workspace or system it is part of."
+              },
+              "environment": { "type": "string", "maxLength": 200 },
+              "url": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "Where it answers: an http(s) URL, or scheme://host:port for anything else (postgres://, tcp://)."
+              },
+              "health": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "An http(s) URL that answers in health@1's shape, when the service has one."
+              },
+              "dependsOn": {
+                "type": "array",
+                "items": { "type": "string" },
+                "maxItems": 100,
+                "description": "Ids of services in this answer that it needs."
+              },
+              "technologies": { "type": "array", "items": { "type": "string" }, "maxItems": 30 },
+              "link": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "The service in the provider's own pages."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

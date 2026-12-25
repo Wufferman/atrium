@@ -5,6 +5,12 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Capabilities `inventory.services@1` (running services, where they answer and what they depend on), `uptime.status@1`
+  (which watched services are up) and `incident.create@1` (record an incident), for Watchkeeper, archlens and Fathom.
+- Watchkeeper in the demo, framed from its own GitHub Pages demo.
+
 ### Changed
 
 - **Quantum safe by default.** `tokenSigning` defaults to `["ML-DSA-65"]`, and Atrium needs Node 24.7 or later. The

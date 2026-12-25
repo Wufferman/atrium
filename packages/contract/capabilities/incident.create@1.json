@@ -1,0 +1,65 @@
+{
+  "$schema": "../schema/capability-1.schema.json",
+  "name": "incident.create@1",
+  "title": "Record an incident",
+  "description": "Records an incident in a system that keeps them, such as an ISMS (Fathom), for evidence and follow-up: NIS2 and ISO 27001 want incidents logged and reviewed. Calling again with the same source updates the record (resolution, postmortem) instead of making a second one.",
+  "status": "stable",
+  "providedBy": "systems",
+  "method": "POST",
+  "scope": "incident:write",
+  "body": {
+    "type": "object",
+    "required": ["title", "severity", "startedAt", "source"],
+    "properties": {
+      "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "severity": { "enum": ["critical", "major", "minor"] },
+      "description": { "type": "string", "maxLength": 10000 },
+      "startedAt": { "type": "string", "format": "date-time" },
+      "acknowledgedAt": { "type": "string", "format": "date-time" },
+      "resolvedAt": { "type": "string", "format": "date-time" },
+      "services": {
+        "type": "array",
+        "items": { "type": "string", "maxLength": 200 },
+        "maxItems": 100,
+        "description": "Names of the affected services."
+      },
+      "timeline": {
+        "type": "array",
+        "maxItems": 500,
+        "items": {
+          "type": "object",
+          "required": ["at", "text"],
+          "properties": {
+            "at": { "type": "string", "format": "date-time" },
+            "text": { "type": "string", "maxLength": 2000 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "postmortem": { "type": "string", "maxLength": 100000, "description": "Markdown." },
+      "source": {
+        "type": "object",
+        "required": ["system", "ref"],
+        "properties": {
+          "system": { "type": "string", "maxLength": 64 },
+          "ref": { "type": "string", "maxLength": 200, "description": "The incident's id in the caller." },
+          "url": { "type": "string", "maxLength": 2000 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "additionalProperties": false
+  },
+  "response": {
+    "contentType": "application/json",
+    "schema": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "description": "The record's id in the provider." },
+        "url": { "type": "string", "description": "The record in the provider's pages." },
+        "created": { "type": "boolean", "description": "False when an earlier record was updated." }
+      }
+    }
+  }
+}

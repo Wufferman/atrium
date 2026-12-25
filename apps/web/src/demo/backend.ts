@@ -34,7 +34,7 @@ interface SystemRow {
 }
 
 interface State {
-  version: 4;
+  version: 5;
   people: Person[];
   branding?: Branding;
   mcpTokens?: { id: string; label: string; createdAt: string }[];
@@ -94,17 +94,24 @@ function canonical(v: unknown): string {
 function initial(): State {
   const s = SAMPLE_SYSTEMS;
   return {
-    version: 4,
+    version: 5,
     signedIn: true,
     totpEnabled: false,
     people: [
-      person(ADMIN.id, ADMIN.name, ADMIN.email, true, { fathom: ["admin"], archlens: ["admin"] }, true),
+      person(
+        ADMIN.id,
+        ADMIN.name,
+        ADMIN.email,
+        true,
+        { fathom: ["admin"], archlens: ["admin"], watchkeeper: ["admin"] },
+        true,
+      ),
       person(
         "p-anna",
         "Anna Berg",
         "anna@example.com",
         false,
-        { fathom: ["risk-owner"], archlens: ["architect"] },
+        { fathom: ["risk-owner"], archlens: ["architect"], watchkeeper: ["responder"] },
         true,
       ),
       person("p-mads", "Mads Holm", "mads@example.com", false, { fathom: ["auditor"] }, false),
@@ -114,7 +121,7 @@ function initial(): State {
         "Jonas Kjær",
         "jonas@example.com",
         false,
-        { fathom: ["auditor"], archlens: ["viewer"] },
+        { fathom: ["auditor"], archlens: ["viewer"], watchkeeper: ["viewer"] },
         true,
       ),
       person("p-lea", "Lea Dahl", "lea@example.com", false, { fathom: ["risk-owner", "auditor"] }, true),
@@ -146,6 +153,19 @@ function initial(): State {
         lastError: null,
         registeredVia: "admin",
         createdAt: ago(60 * 24 * 3),
+      },
+      {
+        id: "watchkeeper",
+        manifestUrl: manifestUrlFor(s.watchkeeper.baseUrl).href,
+        status: "active",
+        current: s.watchkeeper,
+        approved: s.watchkeeper,
+        approvedAt: ago(60 * 24 * 2),
+        approvedBy: ADMIN.email,
+        lastCheckedAt: ago(4),
+        lastError: null,
+        registeredVia: "token",
+        createdAt: ago(60 * 24 * 2),
       },
       {
         id: "hello",
@@ -228,7 +248,7 @@ function load(): State {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as State;
-      if (s.version === 4) return s;
+      if (s.version === 5) return s;
     }
   } catch {
     // fall through

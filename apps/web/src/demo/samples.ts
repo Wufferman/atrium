@@ -79,6 +79,54 @@ const archlensV2: Manifest = {
   mcp: { url: "/mcp" },
 };
 
+/** Watchkeeper: checks, alerts, on-call and status pages; monitors come from archlens's services. */
+const watchkeeper: Manifest = {
+  atrium: 1,
+  id: "watchkeeper",
+  name: "Watchkeeper",
+  version: "0.1.0",
+  description: "Uptime checks, alerts, on-call, incidents and status pages.",
+  baseUrl: "https://watchkeeper.example.com",
+  icon: "mdi:heart-pulse",
+  roles: [
+    { id: "admin", label: "Administrator" },
+    { id: "responder", label: "Responder" },
+    { id: "viewer", label: "Viewer" },
+  ],
+  auth: { oidc: { redirectUris: ["/api/sso/callback"], roleClaim: "roles" } },
+  ui: {
+    embed: "iframe",
+    nav: [
+      { label: { en: "Overview", da: "Overblik" }, path: "/" },
+      { label: { en: "Incidents", da: "Hændelser" }, path: "/incidents" },
+      { label: { en: "On-call", da: "Vagtplan" }, path: "/oncall" },
+      { label: { en: "Status pages", da: "Statussider" }, path: "/pages" },
+      { label: { en: "Reports", da: "Rapporter" }, path: "/reports" },
+    ],
+    settingsPath: "/settings",
+  },
+  provides: [{ capability: "uptime.status@1", href: "/api/atrium/uptime" }],
+  requires: [
+    {
+      capability: "inventory.services@1",
+      optional: true,
+      description: "Services to watch, with their dependencies.",
+    },
+    { capability: "incident.create@1", optional: true, description: "Records incidents in the ISMS." },
+    { capability: "notify@1", optional: true, description: "Alerts through Atrium's channels." },
+  ],
+  events: {
+    emits: [
+      "watchkeeper.monitor.down@1",
+      "watchkeeper.monitor.up@1",
+      "watchkeeper.incident.opened@1",
+      "watchkeeper.incident.resolved@1",
+    ],
+  },
+  mcp: { url: "/mcp" },
+  health: "/api/health",
+};
+
 const hello: Manifest = {
   atrium: 1,
   id: "hello",
@@ -143,7 +191,7 @@ const payroll: Manifest = {
   health: "/health",
 };
 
-export const SAMPLE_SYSTEMS = { fathom, archlensV1, archlensV2, hello };
+export const SAMPLE_SYSTEMS = { fathom, archlensV1, archlensV2, watchkeeper, hello };
 
 /** Systems the demo's "Add a system" can read, by origin. */
 export const SAMPLE_URLS: Record<string, Manifest> = {
@@ -154,9 +202,10 @@ export const SAMPLE_URLS: Record<string, Manifest> = {
 
 /**
  * Systems with a public in-browser demo of their own: the Atrium demo frames those instead of a stand-in page.
- * Both use hash routes on GitHub Pages, so a page's path goes after "#".
+ * Fathom and archlens use hash routes on GitHub Pages, so a page's path goes after "#"; Watchkeeper uses paths.
  */
 export const LIVE_DEMOS: Record<string, string> = {
   fathom: "https://wufferman.github.io/fathom/#",
   archlens: "https://wufferman.github.io/archlens/#",
+  watchkeeper: "https://wufferman.github.io/watchkeeper",
 };

@@ -220,15 +220,20 @@ describe("validateManifest", () => {
 });
 
 describe("registry", () => {
-  it("ships the first capabilities", () => {
+  it("ships the shared capabilities", () => {
     expect(registry.list().map((c) => c.name)).toEqual([
       "audit@1",
       "health@1",
+      "incident.create@1",
       "inventory.sbom@1",
+      "inventory.services@1",
       "notify@1",
       "search@1",
+      "uptime.status@1",
     ]);
     expect(registry.get("search@1")?.scope).toBe("search");
+    expect(registry.get("inventory.services@1")?.scope).toBe("inventory:read");
+    expect(registry.get("incident.create@1")?.method).toBe("POST");
   });
 
   it("generated files are up to date", () => {
