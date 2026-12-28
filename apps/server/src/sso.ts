@@ -21,6 +21,19 @@ interface Discovery {
   authorization_endpoint: string;
   token_endpoint: string;
   jwks_uri: string;
+  userinfo_endpoint?: string;
+}
+
+/**
+ * The person's name from the identity provider's claims: `name`, else given and family name, else a user name
+ * (`preferred_username`, `nickname`). Null when it sends none, or only the e-mail address.
+ */
+export function nameFromClaims(claims: Record<string, unknown>, email: string): string | null {
+  const str = (k: string) => (typeof claims[k] === "string" ? (claims[k] as string).trim() : "");
+  const full = [str("given_name"), str("family_name")].filter(Boolean).join(" ");
+  for (const n of [str("name"), full, str("preferred_username"), str("nickname")])
+    if (n && n.toLowerCase() !== email) return n.slice(0, 100);
+  return null;
 }
 
 const b64 = (b: Buffer) => b.toString("base64url");
@@ -183,6 +196,7 @@ export function registerSso(
         });
         const body = (await res.json().catch(() => ({}))) as {
           id_token?: string;
+          access_token?: string;
           error?: string;
           error_description?: string;
         };
@@ -191,6 +205,22 @@ export function registerSso(
             `the token endpoint answered ${res.status}${body.error ? ` (${body.error_description ?? body.error})` : ""}`,
           );
         claims = await verify(body.id_token, flow.nonce);
+        // Some providers (Synology among them) put the name only in userinfo: ask there when the token has none.
+        if (!nameFromClaims(claims, "") && doc.userinfo_endpoint && body.access_token) {
+          try {
+            const info = await f(doc.userinfo_endpoint, {
+              headers: { authorization: `Bearer ${body.access_token}`, accept: "application/json" },
+              signal: AbortSignal.timeout(10_000),
+            });
+            const extra = info.ok ? ((await info.json()) as Record<string, unknown>) : null;
+            // Only for the same person (OpenID Connect Core 5.3.2); the ID token's own claims win.
+            if (extra && extra.sub === claims.sub)
+              for (const k of ["name", "given_name", "family_name", "preferred_username", "nickname"])
+                if (claims[k] === undefined && typeof extra[k] === "string") claims[k] = extra[k];
+          } catch (e) {
+            req.log.warn({ err: e }, "userinfo for the name failed; signing in without it");
+          }
+        }
       } catch (e) {
         req.log.warn({ err: e }, "upstream sign-in failed");
         return fail(reply, `Signing in with ${sso.name} failed: ${(e as Error).message}`);
@@ -244,8 +274,7 @@ export function registerSso(
             email,
           );
         userId = newId();
-        const name =
-          typeof claims.name === "string" && claims.name.trim() ? claims.name.trim().slice(0, 100) : email;
+        const name = nameFromClaims(claims, email) ?? email;
         await db
           .insertInto("users")
           .values({
@@ -276,11 +305,16 @@ export function registerSso(
     }
     const user = await db
       .selectFrom("users")
-      .select(["email", "disabled_at"])
+      .select(["email", "name", "disabled_at"])
       .where("id", "=", userId)
       .executeTakeFirstOrThrow();
     if (user.disabled_at)
       return fail(reply, "This Atrium account is disabled.", { email: user.email }, user.email);
+    // An account still named by its e-mail address (made before the provider sent a name, or by an administrator
+    // who typed only the address) takes the provider's name; a name someone chose is kept.
+    const named = nameFromClaims(claims, email);
+    if (named && (!user.name.trim() || user.name.trim().toLowerCase() === user.email.toLowerCase()))
+      await db.updateTable("users").set({ name: named }).where("id", "=", userId).execute();
     await db
       .updateTable("user_identities")
       .set({ last_used_at: now(), email })

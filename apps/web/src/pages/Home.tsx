@@ -38,10 +38,7 @@ export function HomePage({ user, systems }: { user: User; systems: ShellSystem[]
   const shell = useShell();
   return (
     <>
-      <PageHead
-        title={`Hello, ${user.name.split(" ")[0]}`}
-        sub="Everything you have access to, in one place."
-      />
+      <PageHead title={`Hello, ${greetingName(user)}`} sub="Everything you have access to, in one place." />
       {systems.length === 0 ? (
         <div className="panel empty">
           You have no access to any system yet.{" "}
@@ -309,4 +306,12 @@ function useFrameNavigation(system: ShellSystem, path: string, onLocation?: (pat
       setSrc(url);
     },
   };
+}
+
+/** The first name to greet; for an account named only by its e-mail address, the part before the @. */
+export function greetingName(user: { name: string; email: string }): string {
+  const name = user.name.trim();
+  if (name && !name.includes("@")) return name.split(/\s+/)[0]!;
+  const local = (name || user.email).split("@")[0]!.split(/[._+-]/)[0] ?? "";
+  return local ? local[0]!.toUpperCase() + local.slice(1) : user.email;
 }

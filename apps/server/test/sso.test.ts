@@ -11,6 +11,8 @@ let key: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"];
 let jwk: Record<string, unknown>;
 const pending = new Map<string, { challenge: string; nonce: string; claims: Record<string, unknown> }>();
 const tokenAuth: string[] = [];
+/** What the provider's userinfo endpoint answers (Synology puts the name only there). */
+let userinfo: Record<string, unknown> | null = null;
 
 const json = (v: unknown, status = 200) =>
   new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json" } });
@@ -22,7 +24,12 @@ const idp = (async (input: string | URL, init?: RequestInit) => {
       authorization_endpoint: `${IDP}/authorize`,
       token_endpoint: `${IDP}/token`,
       jwks_uri: `${IDP}/keys`,
+      userinfo_endpoint: `${IDP}/userinfo`,
     });
+  if (url === `${IDP}/userinfo`)
+    return userinfo && new Headers(init?.headers).get("authorization") === "Bearer at"
+      ? json(userinfo)
+      : json({ error: "invalid_token" }, 401);
   if (url === `${IDP}/keys`) return json({ keys: [jwk] });
   if (url === `${IDP}/token`) {
     const form = new URLSearchParams(String(init?.body));
@@ -228,6 +235,39 @@ describe("creating accounts", () => {
       name: "Cy",
       isAdmin: false,
     });
+    await atrium.app.close();
+  });
+
+  it("takes the name from userinfo when the ID token has none, and names accounts still named by their address", async () => {
+    const { atrium, base } = await start({
+      ATRIUM_SSO_ISSUER: IDP,
+      ATRIUM_SSO_CLIENT_ID: "atrium",
+      ATRIUM_SSO_CLIENT_SECRET: "idp-secret",
+      ATRIUM_SSO_CREATE_USERS: "true",
+      ATRIUM_SSO_TRUST_EMAIL: "true",
+    });
+    // New account: the token has only the address; userinfo has the name.
+    userinfo = { sub: "syno-1", name: "Dana Holm" };
+    const b = new Browser(base);
+    await signIn(b, { sub: "syno-1", email: "dana@example.com" });
+    expect((await b.json("/api/session")).body.user).toMatchObject({
+      email: "dana@example.com",
+      name: "Dana Holm",
+    });
+    // Userinfo for someone else is not used.
+    userinfo = { sub: "other", name: "Mallory" };
+    const b2 = new Browser(base);
+    await signIn(b2, { sub: "syno-2", email: "eve@example.com" });
+    expect((await b2.json("/api/session")).body.user.name).toBe("eve@example.com");
+    // That account, still named by its address, takes the name the provider sends next time …
+    userinfo = null;
+    const b3 = new Browser(base);
+    await signIn(b3, { sub: "syno-2", email: "eve@example.com", given_name: "Eve", family_name: "Lund" });
+    expect((await b3.json("/api/session")).body.user.name).toBe("Eve Lund");
+    // … but a name it has is not replaced.
+    const b4 = new Browser(base);
+    await signIn(b4, { sub: "syno-2", email: "eve@example.com", name: "Someone Else" });
+    expect((await b4.json("/api/session")).body.user.name).toBe("Eve Lund");
     await atrium.app.close();
   });
 });
