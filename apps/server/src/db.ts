@@ -2,10 +2,18 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import SQLite from "better-sqlite3";
 import { Kysely, PostgresDialect, SqliteDialect, sql, type Generated } from "kysely";
-import pg from "pg";
+import type pgTypes from "pg";
 
 // PostgreSQL's bigint (counts, millisecond times) arrives as a string by default; these all fit in a JS number.
-pg.types.setTypeParser(20, (v) => Number(v));
+/** Loaded only for PostgreSQL: a SQLite install never pays for the driver's memory. */
+let pgLoaded: typeof pgTypes | undefined;
+async function loadPg(): Promise<typeof pgTypes> {
+  if (!pgLoaded) {
+    pgLoaded = (await import("pg")).default;
+    pgLoaded.types.setTypeParser(20, (v) => Number(v));
+  }
+  return pgLoaded;
+}
 import { Migrator, type Migration } from "kysely/migration";
 
 export type SystemStatus = "pending" | "active" | "disabled";
@@ -529,6 +537,7 @@ export async function openDatabase(target: string): Promise<Db> {
   let db: Kysely<Database>;
   let schema: string | undefined;
   if (isPostgres(target) || testPg) {
+    const pg = await loadPg();
     let options: string | undefined;
     if (testPg) {
       schema = `t_${Math.random().toString(36).slice(2, 10)}`;
