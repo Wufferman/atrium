@@ -215,6 +215,22 @@ Content-Security-Policy: frame-ancestors 'self' https://atrium.example.com
 A page that sets `frame-ancestors 'none'` or `X-Frame-Options: DENY` cannot be shown; use `ui.embed: "link"` for such
 pages. Allowing every site (`*`, or no policy at all) is reported as a warning because it allows clickjacking.
 
+**Navigation inside the frame (optional, `atrium-nav/1`).** A system can let Atrium move it between pages without
+reloading the frame. All messages are `{ protocol: "atrium-nav/1", type, path? }` sent with `postMessage`; `path` is
+a pathname + search + hash on the system's own origin.
+
+| Direction       | `type`     | When                                                                                     |
+| --------------- | ---------- | ---------------------------------------------------------------------------------------- |
+| Atrium → system | `hello`    | After every load of the frame, to the frame's origin.                                    |
+| system → Atrium | `ready`    | Answer to `hello`, to the origin that sent it, with the current `path`.                  |
+| Atrium → system | `navigate` | A page was picked in Atrium: show `path` without reloading, replacing the history entry. |
+| system → Atrium | `location` | The system moved by itself (its own link, form, back/forward), with the new `path`.      |
+
+The system only accepts messages whose `source` is `window.parent`, only `navigate` from the origin that said `hello`,
+and only paths that start with one `/`. Atrium only accepts messages from the frame's window and origin. A system that
+never answers `ready` is moved by setting the frame's address, as before. `connectAtriumFrame()` in
+`@atrium/sdk/frame` implements the system's side.
+
 ## Events
 
 **Sending.** `POST <ATRIUM_URL>/api/events` with HTTP Basic auth (system id and client secret) and

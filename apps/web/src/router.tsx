@@ -4,13 +4,17 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 function current() {
   const path = window.location.pathname;
-  return (path.startsWith(base) ? path.slice(base.length) : path) || "/";
+  const here = (path.startsWith(base) ? path.slice(base.length) : path) || "/";
+  // A system's page may have a query or hash of its own (hash routers): it is part of where the system is.
+  return here.startsWith("/apps/") ? here + window.location.search + window.location.hash : here;
 }
 
-export function navigate(to: string) {
-  window.history.pushState(null, "", base + to);
+/** Go to an Atrium page. `replace`: without a new step in the browser's history (the system in a frame took one). */
+export function navigate(to: string, opts: { replace?: boolean } = {}) {
+  if (opts.replace) window.history.replaceState(null, "", base + to);
+  else window.history.pushState(null, "", base + to);
   window.dispatchEvent(new PopStateEvent("popstate"));
-  window.scrollTo(0, 0);
+  if (!opts.replace) window.scrollTo(0, 0);
 }
 
 export function usePath(): string {

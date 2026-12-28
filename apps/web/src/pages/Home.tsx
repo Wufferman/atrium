@@ -1,5 +1,5 @@
 import { Link, navigate } from "../router.js";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { atriumUrl, contextMenu, copy, systemMenu, useShell, type MenuItem } from "../contextmenu.js";
 import type { ShellSystem, User } from "../types.js";
 import { PageHead, SystemIcon } from "../ui.js";
@@ -113,15 +113,19 @@ export function AppFrame({
   system,
   path,
   tools,
+  onLocation,
 }: {
   system: ShellSystem;
   path: string;
   tools?: React.ReactNode;
+  /** The system moved by itself (a link inside it, back/forward): where it is now, as a page path. */
+  onLocation?: (path: string) => void;
 }) {
   const shell = useShell();
   const [reloads, setReloads] = useState(0);
   // Which frame has finished loading: a bar runs along its top until then.
   const [loaded, setLoaded] = useState("");
+  const nav = useFrameNavigation(system, path, onLocation);
   // A product added by an administrator may refuse to be shown inside other sites, and a page cannot tell that a
   // frame was refused. So its frame says, once, what to do if it stays empty.
   const hintKey = `atrium.frame-hint.${system.id}`;
@@ -133,7 +137,14 @@ export function AppFrame({
   // The bar above a framed system: reload it (the system's own page, not Atrium), copy or open this view elsewhere.
   const menu = contextMenu((): MenuItem[] => {
     const items: MenuItem[] = [
-      { label: "Reload this page", icon: "reload", run: () => setReloads((n) => n + 1) },
+      {
+        label: "Reload this page",
+        icon: "reload",
+        run: () => {
+          nav.reset(url);
+          setReloads((n) => n + 1);
+        },
+      },
       { label: "Copy link to this view", icon: "copy", run: () => copy(atriumUrl(here)) },
       {
         label: "Open in a new Atrium tab",
@@ -208,18 +219,94 @@ export function AppFrame({
           </button>
         </div>
       )}
-      {loaded !== `${url}#${reloads}` && (
+      {loaded !== `${nav.src}#${reloads}` && (
         <div className="frame-loading" role="status" aria-label={`Loading ${system.name}`} />
       )}
       <iframe
-        key={`${url}#${reloads}`}
-        className={`system-frame${loaded === `${url}#${reloads}` ? " loaded" : ""}`}
-        onLoad={() => setLoaded(`${url}#${reloads}`)}
-        src={url}
+        key={reloads}
+        ref={nav.ref}
+        className={`system-frame${loaded === `${nav.src}#${reloads}` ? " loaded" : ""}`}
+        onLoad={() => {
+          setLoaded(`${nav.src}#${reloads}`);
+          nav.loaded();
+        }}
+        src={nav.src}
         title={`${system.name}: ${page.label}`}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"
         referrerPolicy="no-referrer"
       />
     </>
   );
+}
+
+const NAV = "atrium-nav/1";
+/** Where a system's page address points, as the frame reports its own place: pathname + search + hash. */
+const placeOf = (u: URL) => u.pathname + u.search + u.hash;
+
+/**
+ * Moves a system's frame without reloading it, when the system takes part in Atrium's frame navigation
+ * (@atrium/sdk/frame, protocol "atrium-nav/1"): Atrium says hello on every load, the system answers ready, then
+ * Atrium sends navigate and the system reports location. A system that never answers is moved the old way, by
+ * pointing the frame at the new address. The frame element itself stays: no blank flash between pages.
+ */
+function useFrameNavigation(system: ShellSystem, path: string, onLocation?: (path: string) => void) {
+  const target = () => {
+    const page = system.pages.find((p) => p.path === path);
+    return page ? page.url : new URL(path, system.baseUrl).href;
+  };
+  const [src, setSrc] = useState(target);
+  const ref = useRef<HTMLIFrameElement>(null);
+  const ready = useRef(false);
+  // The page path the frame is at (as far as Atrium knows), so a step the frame reported is not sent back to it.
+  const at = useRef(path);
+  const latest = useRef({ system, onLocation });
+  latest.current = { system, onLocation };
+  const origin = new URL(src).origin;
+
+  useEffect(() => {
+    if (at.current === path) return;
+    at.current = path;
+    const url = new URL(target());
+    const win = ref.current?.contentWindow;
+    if (ready.current && win && url.origin === origin)
+      win.postMessage({ protocol: NAV, type: "navigate", path: placeOf(url) }, origin);
+    else setSrc(url.href);
+    // Only a new page path moves the frame.
+  }, [path]);
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const d = e.data as { protocol?: unknown; type?: unknown; path?: unknown } | null;
+      if (e.source !== ref.current?.contentWindow || e.origin !== origin) return;
+      if (!d || d.protocol !== NAV || typeof d.path !== "string" || !d.path.startsWith("/")) return;
+      if (d.type !== "ready" && d.type !== "location") return;
+      if (d.type === "ready") ready.current = true;
+      // Back to a page path: a listed page whose address is this place, else the place itself.
+      const { system: s, onLocation: report } = latest.current;
+      const listed = s.pages.find((p) => {
+        const u = new URL(p.url, s.baseUrl);
+        return u.origin === origin && placeOf(u) === d.path;
+      });
+      const pagePath = listed?.path ?? d.path;
+      if (pagePath === at.current) return;
+      at.current = pagePath;
+      report?.(pagePath);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [origin]);
+
+  return {
+    src,
+    ref,
+    /** On every load: forget what the last document could do, and ask the new one. */
+    loaded: () => {
+      ready.current = false;
+      ref.current?.contentWindow?.postMessage({ protocol: NAV, type: "hello" }, origin);
+    },
+    reset: (url: string) => {
+      ready.current = false;
+      setSrc(url);
+    },
+  };
 }

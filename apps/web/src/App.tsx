@@ -647,7 +647,17 @@ export function App() {
                   className="frame-host"
                   style={{ display: main || beside ? "flex" : "none", order: main ? 0 : 1 }}
                 >
-                  <AppFrame system={s} path={at || "/"} tools={tools} />
+                  <AppFrame
+                    system={s}
+                    path={at || "/"}
+                    tools={tools}
+                    onLocation={(p) => {
+                      const to = p === "/" ? "" : p;
+                      setOpenApps((open) => (open[id] === to ? open : { ...open, [id]: to }));
+                      // The system took the step in the browser's history already: Atrium's address follows it.
+                      if (main) navigate(`/apps/${id}${to}`, { replace: true });
+                    }}
+                  />
                 </div>
               );
             })}

@@ -199,6 +199,22 @@ For local development, note that browsers treat each `*.localhost` name as its o
 Keep any existing `X-Frame-Options: DENY` only if you also send `frame-ancestors` (browsers then ignore
 `X-Frame-Options`). If your pages cannot be framed, set `ui.embed` to `"link"`; they will open in a new tab.
 
+#### Smooth navigation (recommended)
+
+Without more, Atrium reloads your frame for every page picked in Atrium's sidebar, which flashes. Call this once
+when your browser app starts, and Atrium moves your app in place, like your own links do. Your app also tells Atrium
+where it is, so Atrium's address bar, "copy link" and the browser's back button follow clicks inside your app:
+
+```ts
+import { connectAtriumFrame } from "@atrium/sdk/frame"; // browser only, no dependencies; does nothing outside a frame
+connectAtriumFrame(); // or connectAtriumFrame({ navigate: (path) => router.replace(path) })
+```
+
+The default works with any router that follows `popstate` (React Router, Vue Router, SvelteKit, …) and with hash
+routers. Pass `navigate` if yours does not; replace, don't push (Atrium records the step in the browser history).
+The protocol (`atrium-nav/1`, in [CONTRACT.md](CONTRACT.md#pages-in-the-shell)) is four `postMessage` messages, so
+a system that does not bundle the SDK can copy the 60 lines of `packages/sdk/src/frame.ts`.
+
 ### 4. Provide capabilities
 
 Each entry in `provides` is an endpoint that answers as the registry describes:
@@ -363,6 +379,8 @@ docs/CONTRACT.md.
 - Keep MCP tool names, input schemas and annotations (readOnlyHint, destructiveHint) accurate: Atrium shows them to
   every AI client as <id>__<tool>.
 - Everything Atrium-related stays off unless ATRIUM_URL is set.
+- The browser app calls connectAtriumFrame() (@atrium/sdk/frame) once, so pages change inside Atrium without a
+  reload; a new router must still follow popstate, or pass its own navigate.
 - Before finishing, run the check: `docker run --rm ghcr.io/wufferman/atrium atrium check <local URL>`.
 ```
 
