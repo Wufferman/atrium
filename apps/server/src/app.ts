@@ -82,7 +82,9 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
         upgradeInsecureRequests: config.publicUrl.protocol === "https:" ? [] : null,
       },
     },
-    hsts: config.publicUrl.protocol === "https:",
+    // No HSTS: a browser applies it to the whole host name, on every port, so it would also force HTTPS on
+    // other services on the same name (a NAS's own pages, say). HTTPS is the reverse proxy's choice.
+    hsts: false,
     referrerPolicy: { policy: "no-referrer" },
   });
 
