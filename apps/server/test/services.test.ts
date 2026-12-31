@@ -6,7 +6,7 @@ import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
 import { linkedIcons } from "../src/logos.js";
-import { answerConfirm, Browser, connect, freePort } from "./helpers.js";
+import { answerConfirm, Browser, connect, freePort, setOwnPassword } from "./helpers.js";
 
 /**
  * "crm" provides search@1 and audit@1, has a health endpoint and requires notify@1; people need its "agent" role.
@@ -168,6 +168,7 @@ beforeAll(async () => {
   });
   rita = new Browser(base);
   await rita.json("/api/login", { email: "rita@example.com", password: created.password });
+  await setOwnPassword(rita, created.password);
 });
 
 afterAll(async () => {

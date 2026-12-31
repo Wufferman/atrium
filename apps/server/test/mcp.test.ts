@@ -6,7 +6,7 @@ import { atriumSettings, mcpServer, verifyAtriumToken, type Manifest } from "@at
 import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
-import { answerConfirm, Browser, connect, freePort } from "./helpers.js";
+import { answerConfirm, Browser, connect, freePort, setOwnPassword } from "./helpers.js";
 
 /**
  * "desk" has an MCP server that answers as an event stream and uses sessions, as many MCP servers do. Its tool
@@ -123,6 +123,8 @@ afterAll(async () => {
 async function tokenFor(email: string) {
   const b = new Browser(base);
   await b.json("/api/login", { email, password: people[email] });
+  if ((await b.json("/api/session")).body.user.mustChangePassword)
+    people[email] = await setOwnPassword(b, people[email]!);
   const c = (await b.json("/api/session")).body.csrf;
   return {
     browser: b,

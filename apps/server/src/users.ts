@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { roleIdOf, SYSTEM_ID_PATTERN, type Manifest } from "@atrium/contract";
 import { audit } from "./audit.js";
-import { requireAdmin } from "./auth.js";
+import { requireAdmin, type AuthHooks } from "./auth.js";
 import { hashPassword } from "./password.js";
 import type { Db } from "./db.js";
 import type { Registry } from "./registry/service.js";
@@ -35,7 +35,7 @@ const createBody = z.object({
 });
 const idParam = z.object({ id: z.string().uuid() });
 
-export function registerUserRoutes(app: FastifyInstance, db: Db, registry: Registry) {
+export function registerUserRoutes(app: FastifyInstance, db: Db, registry: Registry, hooks: AuthHooks) {
   const actor = (req: { user?: { email: string } }) => req.user?.email ?? "anonymous";
   const oneTimePassword = () => secret(12);
 
@@ -153,6 +153,7 @@ export function registerUserRoutes(app: FastifyInstance, db: Db, registry: Regis
       .where("id", "=", id)
       .execute();
     await db.deleteFrom("sessions").where("user_id", "=", id).execute();
+    await hooks.endSso(id);
     await audit(db, { actor: actor(req), action: "user.reset-password", target: id });
     return { password };
   });

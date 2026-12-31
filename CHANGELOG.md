@@ -20,6 +20,11 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 - **Fewer dependencies.** 110 packages in the image instead of 179: SQLite and Argon2id come from Node, and cookies,
   security headers, rate limits and serving files are our own code. Existing databases and passwords keep working.
   Packages are installed only when a week old, and actions and base images are fixed to exact versions (SECURITY.md).
+- A one-time password from an administrator only lets the person choose their own: until then the API and single sign-on
+  are closed to them, and the sign-on they started continues afterwards. Resetting a password also ends the person's
+  single sign-on.
+- The caller's address, used for rate limits, can no longer be forged through a proxy that appends to
+  `X-Forwarded-For`: proxies on private networks are believed, and `TRUST_PROXY` names others.
 - **Quantum safe by default.** `tokenSigning` defaults to `["ML-DSA-65"]`, and Atrium needs Node 24.7 or later. The
   SDKs no longer fall back to `/oidc/jwks`; the compose stack no longer pre-shares client secrets.
 

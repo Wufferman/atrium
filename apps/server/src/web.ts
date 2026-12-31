@@ -129,6 +129,22 @@ export function securityHeaders(app: FastifyInstance, { csp, frame }: SecurityHe
   });
 }
 
+/**
+ * Which proxies to believe about who is calling (TRUST_PROXY), for Fastify's `trustProxy`. By default those on a
+ * private network: the client is then the last address in X-Forwarded-For that is not one of them. A caller from
+ * the internet cannot forge that, because the proxy adds their real address after whatever they wrote themselves.
+ * "true" believes the caller's own first entry, so it is only for a proxy that replaces the header.
+ */
+export function trustProxy(value: string | undefined): boolean | string {
+  const v = value?.trim();
+  if (!v) return "loopback, linklocal, uniquelocal";
+  if (v === "true" || v === "false") return v === "true";
+  // Fastify ignores a number of hops, and would then see every client as the proxy.
+  if (/^\d+$/.test(v))
+    throw new Error("TRUST_PROXY must be true, false or the proxies' addresses (10.0.0.0/8), not a number");
+  return v;
+}
+
 /** Who a request counts for: the address, or for IPv6 the network (/64), as one person has a whole one of those. */
 export function clientKey(ip: string): string {
   const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1];

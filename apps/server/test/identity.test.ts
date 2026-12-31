@@ -7,11 +7,12 @@ import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
-import { openDatabase } from "../src/db.js";
+import { openDatabase, type Db } from "../src/db.js";
 import { currentStep, totpCode } from "../src/totp.js";
-import { answerConfirm, Browser, connect, freePort } from "./helpers.js";
+import { answerConfirm, Browser, connect, freePort, setOwnPassword } from "./helpers.js";
 
 let atrium: Atrium;
+let db: Db;
 
 /** A stand-in for the built web app, so the shell's HTML (and its frame-src) is served. */
 function webDist() {
@@ -58,7 +59,7 @@ beforeAll(async () => {
 
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
-  const db = await openDatabase(":memory:");
+  db = await openDatabase(":memory:");
   atrium = await buildApp({
     config: loadConfig({ ATRIUM_PUBLIC_URL: base, ATRIUM_REFRESH_MINUTES: "0", ATRIUM_WEB_DIST: webDist() }),
     db,
@@ -137,6 +138,7 @@ describe("two-step verification", () => {
       (await person.json("/api/login", { email: "totp@example.com", password: created.body.password }))
         .status,
     ).toBe(200);
+    const own = await setOwnPassword(person, created.body.password);
     const pc = (await person.json("/api/session")).body.csrf;
     const { body: start } = await person.json("/api/account/totp/start", {}, pc);
     expect(start.uri).toMatch(/^otpauth:\/\/totp\/Atrium%3Atotp%40example\.com\?secret=[A-Z2-7]{32}/);
@@ -148,12 +150,12 @@ describe("two-step verification", () => {
     const again = new Browser(base);
     const noCode = await again.json("/api/login", {
       email: "totp@example.com",
-      password: created.body.password,
+      password: own,
     });
     expect(noCode).toMatchObject({ status: 401, body: { totpRequired: true } });
     const reused = await again.json("/api/login", {
       email: "totp@example.com",
-      password: created.body.password,
+      password: own,
       code,
     });
     expect(reused.status).toBe(401); // already used to enable
@@ -162,7 +164,7 @@ describe("two-step verification", () => {
       (
         await again.json("/api/login", {
           email: "totp@example.com",
-          password: created.body.password,
+          password: own,
           code: next,
         })
       ).status,
@@ -202,6 +204,7 @@ describe("OpenID Connect", () => {
     expect(toLogin.headers.get("location")).toBe(`/?next=${encodeURIComponent(interaction.pathname)}`);
 
     await ed.json("/api/login", { email: "ed@example.com", password: created.body.password });
+    await setOwnPassword(ed, created.body.password);
     const { back, verifier } = await signInTo(ed);
     expect(back.origin + back.pathname).toBe(`${systemUrl}/callback`);
     expect(back.searchParams.get("state")).toBe("s1");
@@ -253,6 +256,7 @@ describe("OpenID Connect", () => {
     );
     const nobody = new Browser(base);
     await nobody.json("/api/login", { email: "nobody@example.com", password: created.body.password });
+    await setOwnPassword(nobody, created.body.password);
     const { back } = await signInTo(nobody);
     expect(back.searchParams.get("error")).toBe("access_denied");
     expect(back.searchParams.get("error_description")).toMatch(/no access to Wiki/);
@@ -298,6 +302,60 @@ describe("sign-in inside the shell", () => {
   });
 });
 
+describe("a one-time password", () => {
+  const authorize = () =>
+    `/oidc/auth?${new URLSearchParams({ client_id: "wiki", redirect_uri: `${systemUrl}/callback`, response_type: "code", scope: "openid" })}`;
+
+  it("only lets the person choose their own, and then continues the sign-on it interrupted", async () => {
+    const created = await admin.json("/api/admin/users", { email: "newt@example.com", name: "Newt" }, csrf);
+    const oneTime = created.body.password;
+    const person = new Browser(base);
+    await person.json("/api/login", { email: "newt@example.com", password: oneTime });
+    const { user, csrf: pc } = (await person.json("/api/session")).body;
+    expect(user.mustChangePassword).toBe(true);
+    expect((await person.json("/api/shell")).status).toBe(403);
+    expect((await person.json("/api/account/mcp/tokens", { label: "x" }, pc)).status).toBe(403);
+    expect((await person.json("/api/account/totp/start", {}, pc)).status).toBe(403);
+
+    const start = await person.go(authorize());
+    const interaction = new URL(start.headers.get("location")!, base);
+    const next = `/?next=${encodeURIComponent(interaction.pathname)}`;
+    expect((await person.go(interaction.href)).headers.get("location")).toBe(next);
+
+    // Keeping the one-time password is not choosing one.
+    const same = await person.json("/api/account/password", { current: oneTime, password: oneTime }, pc);
+    expect(same.status).toBe(400);
+    await setOwnPassword(person, oneTime);
+    expect((await person.json("/api/shell")).status).toBe(200);
+    expect((await person.go(interaction.href)).headers.get("location")).not.toBe(next);
+  });
+
+  it("also ends single sign-on when an administrator resets the password", async () => {
+    const email = "reset@example.com";
+    const created = await admin.json("/api/admin/users", { email, name: "Reese" }, csrf);
+    await admin.go(`/api/admin/users/${created.body.id}/roles/wiki`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", "x-csrf-token": csrf },
+      body: JSON.stringify({ roles: ["editor"] }),
+    });
+    const person = new Browser(base);
+    await person.json("/api/login", { email, password: created.body.password });
+    await setOwnPassword(person, created.body.password);
+    await signInTo(person);
+    const held = () =>
+      db
+        .selectFrom("oidc_store")
+        .select(["kind", "payload"])
+        .where("kind", "in", ["Session", "Grant"])
+        .execute()
+        .then((rows) => rows.filter((r) => String(r.payload).includes(created.body.id)).length);
+    expect(await held()).toBeGreaterThan(0);
+    const reset = await admin.json(`/api/admin/users/${created.body.id}/reset-password`, {}, csrf);
+    expect(reset.status).toBe(200);
+    expect(await held()).toBe(0);
+  });
+});
+
 describe("sign-in throttle", () => {
   it("stops a brute force against one account however the forwarded address changes", async () => {
     await admin.json("/api/admin/users", { email: "brute@example.com", name: "Bru" }, csrf);
@@ -333,6 +391,7 @@ describe("signing out", () => {
     });
     const person = new Browser(base);
     await person.json("/api/login", { email: "leaver@example.com", password: created.body.password });
+    await setOwnPassword(person, created.body.password);
     const pc = (await person.json("/api/session")).body.csrf;
     // Signed in to the system once: a code comes back.
     const authorize = () =>
@@ -386,4 +445,3 @@ describe("signing out", () => {
     expect(signInNext).toMatch(/^\/oidc-interaction\//);
   });
 });
-

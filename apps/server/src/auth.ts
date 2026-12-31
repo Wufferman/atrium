@@ -241,7 +241,7 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config, hooks
     current: z.string().min(1).max(1024),
     password: z.string().min(12, "The new password must be at least 12 characters.").max(1024),
   });
-  app.post("/api/account/password", { preHandler: requireUser }, async (req) => {
+  app.post("/api/account/password", { preHandler: requireSignedIn }, async (req) => {
     const body = passwordBody.parse(req.body);
     const user = await db
       .selectFrom("users")
@@ -251,6 +251,8 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config, hooks
     if (!user.password_hash || !(await verifyPassword(user.password_hash, body.current))) {
       throw new HttpError(400, "The current password is wrong.");
     }
+    if (body.password === body.current)
+      throw new HttpError(400, "Choose a password that differs from the current one.");
     await db
       .updateTable("users")
       .set({ password_hash: await hashPassword(body.password), must_change_password: 0 })
@@ -317,11 +319,18 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config, hooks
 /** The answer when the session is missing or over: the web UI takes `signedOut` as its cue to show the sign-in page. */
 export const signedOut = () => new HttpError(401, "Sign in first.", { signedOut: true });
 
-export async function requireUser(req: FastifyRequest) {
+/** Signed in, perhaps still with the one-time password an administrator gave: enough to replace that, no more. */
+export async function requireSignedIn(req: FastifyRequest) {
   if (!req.user) throw signedOut();
 }
 
-export async function requireAdmin(req: FastifyRequest) {
+export async function requireUser(req: FastifyRequest) {
   if (!req.user) throw signedOut();
-  if (!req.user.isAdmin) throw new HttpError(403, "Only administrators can do this.");
+  if (req.user.mustChangePassword)
+    throw new HttpError(403, "Choose your own password first.", { mustChangePassword: true });
+}
+
+export async function requireAdmin(req: FastifyRequest) {
+  await requireUser(req);
+  if (!req.user!.isAdmin) throw new HttpError(403, "Only administrators can do this.");
 }

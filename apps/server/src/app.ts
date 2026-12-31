@@ -55,7 +55,11 @@ export interface Atrium {
 
 export async function buildApp({ config, db, fetch, logger = false }: AppOptions): Promise<Atrium> {
   await requireMlDsa();
-  const app = Fastify({ logger, trustProxy: true, bodyLimit: 1024 * 1024 });
+  const app = Fastify({
+    logger,
+    trustProxy: config.trustProxy,
+    bodyLimit: 1024 * 1024,
+  });
   await writePreshared(db, config.preshared, (msg) => app.log.info(msg));
   const registry = new Registry(
     db,
@@ -110,7 +114,7 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   const auth = registerAuth(app, db, config, ssoHook);
   registerSso(app, db, config, { startSession: auth.startSession, fetch });
   registerRegistryRoutes(app, db, registry);
-  registerUserRoutes(app, db, registry);
+  registerUserRoutes(app, db, registry, ssoHook);
   registerSidebarRoutes(app, db);
   registerSystemIcons(app, db);
   const oidc = await registerOidc(app, db, registry, config);

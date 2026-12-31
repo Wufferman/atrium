@@ -13,6 +13,7 @@ import {
   rateLimits,
   securityHeaders,
   staticFiles,
+  trustProxy,
 } from "../src/web.js";
 
 describe("cookies", () => {
@@ -127,5 +128,28 @@ describe("files and headers", () => {
     const own = await app.inject("/own");
     expect(own.headers["content-security-policy"]).toBe("sandbox");
     expect(own.headers["strict-transport-security"]).toBeUndefined();
+  });
+});
+
+describe("the client's address behind proxies", () => {
+  const seen = async (setting: string | undefined, forwarded: string, remoteAddress = "172.18.0.2") => {
+    const app = Fastify({ trustProxy: trustProxy(setting) });
+    app.get("/", async (req) => req.ip);
+    return (await app.inject({ url: "/", remoteAddress, headers: { "x-forwarded-for": forwarded } })).body;
+  };
+
+  it("cannot be forged from the internet, through one proxy or two", async () => {
+    expect(await seen(undefined, "203.0.113.7")).toBe("203.0.113.7");
+    expect(await seen(undefined, "1.1.1.1, 203.0.113.7")).toBe("203.0.113.7");
+    expect(await seen(undefined, "1.1.1.1, 203.0.113.7, 192.168.1.10")).toBe("203.0.113.7");
+    // Calling the server directly, whatever the header says.
+    expect(await seen(undefined, "1.1.1.1", "203.0.113.7")).toBe("203.0.113.7");
+  });
+
+  it("follows TRUST_PROXY, and refuses a number of hops", async () => {
+    expect(await seen("false", "203.0.113.7")).toBe("172.18.0.2");
+    expect(await seen("true", "1.1.1.1, 203.0.113.7")).toBe("1.1.1.1");
+    expect(await seen("172.18.0.0/16", "1.1.1.1, 192.168.1.10")).toBe("192.168.1.10");
+    expect(() => trustProxy("1")).toThrow(/not a number/);
   });
 });

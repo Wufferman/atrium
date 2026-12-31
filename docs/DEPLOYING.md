@@ -34,17 +34,18 @@ the compose network gives the containers the same names. So one address works fo
 
 ## Settings
 
-| Variable                 | Default            | Meaning                                                                              |
-| ------------------------ | ------------------ | ------------------------------------------------------------------------------------ |
-| `ATRIUM_PUBLIC_URL`      | (required)         | The address people use, such as `https://atrium.example.com`. Also the token issuer. |
-| `ATRIUM_DATABASE`        | `/data/atrium.db`  | A SQLite file, or `postgres://user:password@host:5432/db`.                           |
-| `ATRIUM_ALLOW_HTTP`      | `0`                | `1` allows plain http for Atrium and systems. Only for trying it locally.            |
-| `ATRIUM_REFRESH_MINUTES` | `60`               | How often systems' manifests are read again (`0`: never).                            |
-| `ATRIUM_RETENTION_DAYS`  | `90`               | Days events and notifications are kept (`0`: always). Audit trails are always kept.  |
-| `PORT` / `HOST`          | `4000` / `0.0.0.0` | Where the container listens.                                                         |
-| `COOKIE_SECURE`          | on for https       | Secure cookies; leave it to follow the public URL.                                   |
-| `ATRIUM_MCP_OAUTH`       | `true`             | MCP clients (ChatGPT, Claude's web connectors) may register and sign in with OAuth.  |
-| `ATRIUM_SSO_*`           | off                | Sign-in through your identity provider; see below.                                   |
+| Variable                 | Default            | Meaning                                                                                                                                        |
+| ------------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ATRIUM_PUBLIC_URL`      | (required)         | The address people use, such as `https://atrium.example.com`. Also the token issuer.                                                           |
+| `ATRIUM_DATABASE`        | `/data/atrium.db`  | A SQLite file, or `postgres://user:password@host:5432/db`.                                                                                     |
+| `ATRIUM_ALLOW_HTTP`      | `0`                | `1` allows plain http for Atrium and systems. Only for trying it locally.                                                                      |
+| `ATRIUM_REFRESH_MINUTES` | `60`               | How often systems' manifests are read again (`0`: never).                                                                                      |
+| `ATRIUM_RETENTION_DAYS`  | `90`               | Days events and notifications are kept (`0`: always). Audit trails are always kept.                                                            |
+| `PORT` / `HOST`          | `4000` / `0.0.0.0` | Where the container listens.                                                                                                                   |
+| `COOKIE_SECURE`          | on for https       | Secure cookies; leave it to follow the public URL.                                                                                             |
+| `TRUST_PROXY`            | private networks   | Proxies believed about a caller's address: their addresses (`203.0.113.0/24`), `false`, or `true` for a proxy that replaces `X-Forwarded-For`. |
+| `ATRIUM_MCP_OAUTH`       | `true`             | MCP clients (ChatGPT, Claude's web connectors) may register and sign in with OAuth.                                                            |
+| `ATRIUM_SSO_*`           | off                | Sign-in through your identity provider; see below.                                                                                             |
 
 ### Connect tokens and client secrets set in advance
 

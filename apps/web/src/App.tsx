@@ -175,7 +175,7 @@ export function App() {
   const loadSession = useCallback(async () => {
     const s = await api.get<Session>("/api/session");
     setCsrf(s.csrf);
-    if (s.user && !isDemo) {
+    if (s.user && !s.user.mustChangePassword && !isDemo) {
       const next = nextAfterLogin();
       if (next) {
         window.location.href = next;

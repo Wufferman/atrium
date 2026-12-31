@@ -45,7 +45,11 @@ export function AccountPage({ user, onChange }: { user: User; onChange: () => vo
   return (
     <>
       <PageHead title="Your account" sub={`${user.name} · ${user.email}`} />
-      {user.mustChangePassword && <div className="note">Choose your own password before you continue.</div>}
+      {user.mustChangePassword && (
+        <div className="note">
+          Choose your own password before you continue. The current one is the one you just signed in with.
+        </div>
+      )}
       <div className="grid-2">
         <div className="panel">
           <h2>Password</h2>
@@ -78,68 +82,71 @@ export function AccountPage({ user, onChange }: { user: User; onChange: () => vo
             </button>
           </form>
         </div>
-        <div className="panel">
-          <h2>Two-step verification</h2>
-          {user.totpEnabled ? (
-            <form onSubmit={disable}>
-              <p>
-                <span className="badge active">On</span> Sign-in asks for a code from your authenticator app.
-              </p>
-              <label>
-                Code, to turn it off
-                <input
-                  inputMode="numeric"
-                  pattern="\d{6}"
-                  required
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                />
-              </label>
-              <button className="danger" disabled={totp.busy}>
-                Turn off
-              </button>
-            </form>
-          ) : enrol ? (
-            <form onSubmit={enable}>
-              <p className="muted">
-                Add this key to your authenticator app (manual entry, time-based), then enter the code it
-                shows.
-              </p>
-              <div className="secret">
-                <code>{enrol.secret.replace(/(.{4})/g, "$1 ").trim()}</code>
-              </div>
-              <p className="faint" style={{ overflowWrap: "anywhere" }}>
-                <a href={enrol.uri}>{enrol.uri}</a>
-              </p>
-              <label>
-                Code
-                <input
-                  inputMode="numeric"
-                  pattern="\d{6}"
-                  required
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  autoFocus
-                />
-              </label>
-              <button className="primary" disabled={totp.busy}>
-                Turn on
-              </button>
-            </form>
-          ) : (
-            <>
-              <p className="muted">
-                Protect your account with a code from an authenticator app at every sign-in.
-              </p>
-              <button className="primary" onClick={start} disabled={totp.busy}>
-                Set up
-              </button>
-            </>
-          )}
-          <ErrorBox error={totp.error} />
-        </div>
+        {!user.mustChangePassword && (
+          <div className="panel">
+            <h2>Two-step verification</h2>
+            {user.totpEnabled ? (
+              <form onSubmit={disable}>
+                <p>
+                  <span className="badge active">On</span> Sign-in asks for a code from your authenticator
+                  app.
+                </p>
+                <label>
+                  Code, to turn it off
+                  <input
+                    inputMode="numeric"
+                    pattern="\d{6}"
+                    required
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                  />
+                </label>
+                <button className="danger" disabled={totp.busy}>
+                  Turn off
+                </button>
+              </form>
+            ) : enrol ? (
+              <form onSubmit={enable}>
+                <p className="muted">
+                  Add this key to your authenticator app (manual entry, time-based), then enter the code it
+                  shows.
+                </p>
+                <div className="secret">
+                  <code>{enrol.secret.replace(/(.{4})/g, "$1 ").trim()}</code>
+                </div>
+                <p className="faint" style={{ overflowWrap: "anywhere" }}>
+                  <a href={enrol.uri}>{enrol.uri}</a>
+                </p>
+                <label>
+                  Code
+                  <input
+                    inputMode="numeric"
+                    pattern="\d{6}"
+                    required
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    autoFocus
+                  />
+                </label>
+                <button className="primary" disabled={totp.busy}>
+                  Turn on
+                </button>
+              </form>
+            ) : (
+              <>
+                <p className="muted">
+                  Protect your account with a code from an authenticator app at every sign-in.
+                </p>
+                <button className="primary" onClick={start} disabled={totp.busy}>
+                  Set up
+                </button>
+              </>
+            )}
+            <ErrorBox error={totp.error} />
+          </div>
+        )}
       </div>
-      <McpSection />
+      {!user.mustChangePassword && <McpSection />}
     </>
   );
 }

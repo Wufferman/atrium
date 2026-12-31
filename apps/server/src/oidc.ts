@@ -20,7 +20,7 @@ import Provider, {
 import { effective, resolveUrl, SYSTEM_ID_PATTERN, type Manifest } from "@atrium/contract";
 import { z } from "zod";
 import { audit } from "./audit.js";
-import { requireAdmin, requireUser, signedOut } from "./auth.js";
+import { requireAdmin, requireUser } from "./auth.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import type { Registry } from "./registry/service.js";
@@ -327,7 +327,9 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
       const to = await p.interactionResult(req.raw, reply.raw, result, { mergeWithLastSubmission: false });
       return reply.redirect(to, 303);
     };
-    if (!req.user) return reply.redirect(`/?next=${encodeURIComponent(req.url)}`, 303);
+    // Sign in first, and replace a one-time password: the web app comes back here after either.
+    if (!req.user || req.user.mustChangePassword)
+      return reply.redirect(`/?next=${encodeURIComponent(req.url)}`, 303);
 
     if (isMcpClient(clientId)) {
       // Consented before (in this provider session): go on. Otherwise ask the person on the consent page.
@@ -370,7 +372,7 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
     req: import("fastify").FastifyRequest,
     reply: import("fastify").FastifyReply,
   ) {
-    if (!req.user) throw signedOut();
+    await requireUser(req);
     uidParam.parse(req.params);
     const p = await current();
     let details;

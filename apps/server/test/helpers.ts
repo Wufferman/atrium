@@ -53,6 +53,19 @@ export async function freePort() {
 }
 
 /** Signs a browser that is signed in to Atrium in to a system through OIDC, and returns its tokens. */
+/** Replaces a new person's one-time password, as they must before anything else. Returns their own password. */
+export async function setOwnPassword(browser: Browser, password: string) {
+  const own = `my-own-${password}`;
+  const token = (await browser.json("/api/session")).body.csrf;
+  const r = await browser.go("/api/account/password", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-csrf-token": token },
+    body: JSON.stringify({ current: password, password: own }),
+  });
+  if (r.status !== 200) throw new Error(`could not set a password: ${r.status} ${await r.text()}`);
+  return own;
+}
+
 export async function oidcTokens(
   browser: Browser,
   base: string,

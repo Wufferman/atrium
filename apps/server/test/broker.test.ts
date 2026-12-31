@@ -6,7 +6,7 @@ import { atriumClient, atriumSettings, verifyAtriumToken, type Manifest } from "
 import { buildApp, type Atrium } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db.js";
-import { answerConfirm, Browser, connect, oidcTokens } from "./helpers.js";
+import { answerConfirm, Browser, connect, oidcTokens, setOwnPassword } from "./helpers.js";
 
 /** Two systems: "wiki" provides search@1 and checks Atrium's tokens; "desk" requires it. */
 const servers: Server[] = [];
@@ -219,6 +219,7 @@ describe("calls on behalf of a person", () => {
     const tokenFor = async (email: string) => {
       const b = new Browser(base);
       await b.json("/api/login", { email, password: people[email]!.password });
+      await setOwnPassword(b, people[email]!.password);
       return (await oidcTokens(b, base, "desk", deskSecret, `${manifests.desk!.baseUrl}/callback`))
         .access_token;
     };

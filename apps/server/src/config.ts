@@ -1,6 +1,7 @@
 import { dirname, resolve } from "node:path";
 import { SYSTEM_ID_PATTERN } from "@atrium/contract";
 import { backupSettings, type BackupSettings } from "./backup.js";
+import { trustProxy } from "./web.js";
 
 export interface Config {
   /** The URL people reach Atrium at. */
@@ -15,6 +16,8 @@ export interface Config {
   refreshMinutes: number;
   /** Secure cookies (with the __Host- prefix). On when publicUrl is https. */
   cookieSecure: boolean;
+  /** Proxies believed about who is calling (TRUST_PROXY); see trustProxy in web.ts. */
+  trustProxy: boolean | string;
   /** Built web UI to serve, if any. */
   webDist?: string;
   /** Timeout for fetching a manifest. */
@@ -141,6 +144,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     allowHttp,
     refreshMinutes,
     cookieSecure: bool("COOKIE_SECURE", publicUrl.protocol === "https:"),
+    trustProxy: trustProxy(env.TRUST_PROXY),
     webDist: env.ATRIUM_WEB_DIST,
     fetchTimeoutMs: 10_000,
     sso: loadSso(env, bool, allowHttp),
