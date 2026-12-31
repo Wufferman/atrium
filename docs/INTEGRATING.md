@@ -58,7 +58,7 @@ In a capability endpoint, `await atrium.authorize(req.headers.authorization, "se
 throws `AtriumTokenError`: answer 401). `atrium.emit(...)` and `atrium.notify(...)` send events and notifications and
 never throw.
 
-**3. Connect it.** In Atrium, under Connect tokens, create a token for the system's id. Give the system:
+**3. Connect it.** In Atrium, under Systems → Connect tokens, create a token for the system's id. Give the system:
 
 ```sh
 ATRIUM_URL=https://atrium.example.com

@@ -17,6 +17,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **A calmer interface.** Administration has four places instead of seven: Systems (with connect tokens), People,
+  Automations (with events) and Settings (branding and the audit timeline). A system's page says in words what it may
+  do, with the exact names under Technical details, and automations read as sentences whose fields open when edited.
 - **Fewer dependencies.** 110 packages in the image instead of 179: SQLite and Argon2id come from Node, and cookies,
   security headers, rate limits and serving files are our own code. Existing databases and passwords keep working.
   Packages are installed only when a week old, and actions and base images are fixed to exact versions (SECURITY.md).

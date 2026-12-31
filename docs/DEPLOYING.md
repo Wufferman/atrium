@@ -28,7 +28,7 @@ The `.env.example` defaults use `http://atrium.localhost:4000`. Browsers send `*
 the compose network gives the containers the same names. So one address works for you and for the systems.
 
 1. `docker compose up -d`, open http://atrium.localhost:4000 and create the administrator.
-2. Under **Connect tokens**, create one for the system id `hello` and put it in `.env` as `HELLO_CONNECT_TOKEN`.
+2. Under **Systems → Connect tokens**, create one for the system id `hello` and put it in `.env` as `HELLO_CONNECT_TOKEN`.
 3. `docker compose --profile demo up -d`. The example registers itself and shows up under **Systems** as pending.
 4. Approve it, then give yourself its _Viewer_ role under **People**. It now appears in the sidebar.
 

@@ -5,6 +5,8 @@ import { Icon } from "../icons.js";
 import { MdiField, isMdi } from "../mdi.js";
 import { FOLDER_COLORS } from "../sidebar.js";
 import { api } from "../api.js";
+import { MoreButton } from "../contextmenu.js";
+import { inWords } from "../words.js";
 import { Link, navigate } from "../router.js";
 import type { SystemDetail } from "../types.js";
 import {
@@ -61,6 +63,22 @@ function Diff({ diff, showUnchanged }: { diff: CategoryDiff[]; showUnchanged: bo
         </div>
       ))}
     </>
+  );
+}
+
+/** What a system asks for or may do, a sentence each; the exact names are under the technical details. */
+function May({ diff }: { diff: CategoryDiff[] }) {
+  const lines = inWords(diff);
+  if (!lines.length) return <p className="muted">Nothing beyond being listed here.</p>;
+  return (
+    <ul className="may">
+      {lines.map((l) => (
+        <li key={l.text}>
+          <Icon name={l.icon} />
+          <span>{l.text}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -397,6 +415,14 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
   if (error) return <ErrorBox error={error} />;
   if (!s) return <Loading lines={5} />;
   const first = !s.approvedHash;
+  /** What it was approved for, whatever it asks for now. */
+  const allowed = s.diff.map((d) => ({
+    ...d,
+    unchanged: [...d.unchanged, ...d.removed, ...d.changed.map((c) => c.from)],
+    added: [],
+    removed: [],
+    changed: [],
+  }));
 
   return (
     <>
@@ -427,28 +453,30 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
           </span>
         }
       >
-        {s.registeredVia === "external" ? (
-          <button onClick={() => setEditing(true)} disabled={act.busy || editing}>
-            Edit
-          </button>
-        ) : (
-          <button onClick={() => doAction("refresh")} disabled={act.busy}>
-            Read manifest again
-          </button>
-        )}
-        {s.status === "active" && (
-          <button onClick={() => doAction("disable")} disabled={act.busy}>
-            Disable
-          </button>
-        )}
         {s.status === "disabled" && (
-          <button onClick={() => doAction("enable")} disabled={act.busy}>
+          <button className="primary" onClick={() => doAction("enable")} disabled={act.busy}>
             Enable
           </button>
         )}
-        <button className="danger" onClick={remove} disabled={act.busy}>
-          Remove
-        </button>
+        {s.registeredVia === "external" && (
+          <button onClick={() => setEditing(true)} disabled={act.busy || editing}>
+            Edit
+          </button>
+        )}
+        <MoreButton
+          title={s.name}
+          items={() => [
+            ...(s.registeredVia === "external"
+              ? []
+              : [{ label: "Read manifest again", icon: "reload" as const, run: () => doAction("refresh") }]),
+            { label: "Change the icon", icon: "pencil", run: () => setIconing(true) },
+            ...(s.status === "active"
+              ? [{ label: "Disable", icon: "eyeoff" as const, run: () => doAction("disable") }]
+              : []),
+            "-",
+            { label: "Remove", icon: "trash", danger: true, run: remove },
+          ]}
+        />
       </PageHead>
       <ErrorBox error={act.error} />
       {iconing && (
@@ -485,7 +513,17 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
               ? "Review what it asks for. Atrium uses none of it until you approve."
               : "Until you approve, Atrium keeps using what you approved before. Removals and cosmetic changes have already been applied."}
           </p>
-          <Diff diff={s.diff} showUnchanged={false} />
+          <May
+            diff={s.diff.map((d) => ({
+              ...d,
+              added: [...d.added, ...d.changed.map((c) => c.to)],
+              unchanged: [],
+            }))}
+          />
+          <details className="more" open={!first} style={{ marginTop: 14 }}>
+            <summary>Exactly what it asks for</summary>
+            <Diff diff={s.diff} showUnchanged={false} />
+          </details>
           <div className="actions" style={{ marginTop: 14 }}>
             <button
               className="primary"
@@ -509,6 +547,31 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
                 {s.baseUrl}
               </a>
             </dd>
+            <dt>Approved</dt>
+            <dd>{s.approvedAt ? `${when(s.approvedAt)} by ${s.approvedBy}` : "not yet"}</dd>
+            <dt>Last read</dt>
+            <dd>{when(s.lastCheckedAt)}</dd>
+          </dl>
+        </div>
+        {!first && (
+          <div className="panel">
+            <h2>What it may do</h2>
+            <May diff={allowed} />
+          </div>
+        )}
+      </div>
+
+      {s.registeredVia !== "external" && <CheckPanel id={s.id} />}
+
+      {s.approved && s.status !== "pending" && s.registeredVia === "external" && !!s.approved.auth?.oidc && (
+        <CredentialsPanel id={s.id} signIn external />
+      )}
+
+      <details className="more">
+        <summary>Technical details</summary>
+        <div className="panel">
+          <h2>Manifest and signatures</h2>
+          <dl className="facts">
             <dt>Manifest</dt>
             <dd>
               <code>{s.manifestUrl}</code>
@@ -522,10 +585,6 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
                   ? "an administrator, as an external product (no capabilities, events or MCP)"
                   : "an administrator"}
             </dd>
-            <dt>Approved</dt>
-            <dd>{s.approvedAt ? `${when(s.approvedAt)} by ${s.approvedBy}` : "not yet"}</dd>
-            <dt>Last read</dt>
-            <dd>{when(s.lastCheckedAt)}</dd>
             {s.registeredVia !== "external" && (
               <>
                 <dt>Signatures</dt>
@@ -547,46 +606,25 @@ export function SystemPage({ id, onChange }: { id: string; onChange: () => void 
         </div>
         {!first && (
           <div className="panel">
-            <h2>Approved</h2>
-            <Diff
-              diff={s.diff.map((d) => ({
-                ...d,
-                unchanged: [...d.unchanged, ...d.removed],
-                added: [],
-                removed: [],
-                changed: [],
-              }))}
-              showUnchanged
-            />
+            <h2>Everything approved, by its exact name</h2>
+            <Diff diff={allowed} showUnchanged />
           </div>
         )}
-      </div>
-
-      {s.registeredVia !== "external" && <CheckPanel id={s.id} />}
-
-      {s.approved && s.status !== "pending" && (
-        <>
-          {!!s.approved.requires?.length && <UsesPanel id={s.id} />}
-          {(s.registeredVia !== "external" || !!s.approved.auth?.oidc) && (
-            <CredentialsPanel
-              id={s.id}
-              signIn={!!s.approved.auth?.oidc}
-              external={s.registeredVia === "external"}
-            />
-          )}
-        </>
-      )}
-
-      <div className="panel">
-        <details>
-          <summary>
+        {s.approved && s.status !== "pending" && s.registeredVia !== "external" && (
+          <>
+            {!!s.approved.requires?.length && <UsesPanel id={s.id} />}
+            <CredentialsPanel id={s.id} signIn={!!s.approved.auth?.oidc} />
+          </>
+        )}
+        <div className="panel">
+          <h2>
             {s.registeredVia === "external"
               ? "Manifest (written in Atrium)"
               : "Manifest as read from the system"}
-          </summary>
+          </h2>
           <pre className="json">{JSON.stringify(s.manifest, null, 2)}</pre>
-        </details>
-      </div>
+        </div>
+      </details>
     </>
   );
 }

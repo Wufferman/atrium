@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useState } from "react";
 import { api } from "../api.js";
+import { MoreButton } from "../contextmenu.js";
 import { Link, navigate } from "../router.js";
 import { ErrorBox, PageHead, useAction, useLoad, when, type ToastArgs } from "../ui.js";
+import { eventSource, eventWords } from "../words.js";
 import {
   DataOut,
   DropZone,
@@ -92,10 +94,82 @@ const newStep = (type: Step["type"]): Step =>
           : { type, code: "// input.event and input.steps hold what happened so far.\nreturn { ok: true };" };
 
 function triggerText(t: Trigger): string {
-  if (t.type === "event") return `When ${t.event || "an event"} happens${t.source ? ` in ${t.source}` : ""}`;
-  if (t.type === "schedule")
-    return t.minutes % 60 === 0 ? `Every ${t.minutes / 60} h` : `Every ${t.minutes} min`;
+  if (t.type === "event")
+    return t.event
+      ? `When ${t.source ?? eventSource(t.event)} reports “${eventWords(t.event)}”`
+      : "When an event happens (choose which)";
+  if (t.type === "schedule") return every(t.minutes);
   return "When run by hand";
+}
+const every = (m: number) =>
+  m === 10080
+    ? "Every week"
+    : m === 1440
+      ? "Every day"
+      : m % 60 === 0
+        ? `Every ${m === 60 ? "hour" : `${m / 60} hours`}`
+        : `Every ${m} minutes`;
+
+/** `{{event.data.severity}}` alone → "the event's severity"; within a text → "[severity]". */
+const say = (text: string): string => {
+  const name = (path: string) => nameFor(path).replace(/[-_]/g, " ");
+  const only = text.match(/^\{\{\s*([\w.-]+)\s*\}\}$/)?.[1];
+  if (only) {
+    const step = only.match(/^steps\.(\d+)/)?.[1];
+    return only.startsWith("event.")
+      ? `the event's ${name(only)}`
+      : step
+        ? `step ${step}'s ${name(only)}`
+        : only === "now"
+          ? "the time now"
+          : name(only);
+  }
+  return text.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, path: string) => `[${name(path)}]`);
+};
+const OPS: Record<string, string> = {
+  equals: "is",
+  "not-equals": "is not",
+  contains: "contains",
+  greater: "is greater than",
+  less: "is less than",
+  exists: "has a value",
+  missing: "is empty",
+};
+const given = (params: Record<string, string> = {}) => {
+  const all = Object.entries(params).filter(([k]) => k);
+  return all.length ? `, with ${all.map(([k, v]) => `${k}: ${say(v) || "…"}`).join(", ")}` : "";
+};
+
+/** A step as a sentence, so that an automation reads from top to bottom. */
+function stepText(s: Step, catalog?: Catalog): string {
+  switch (s.type) {
+    case "condition": {
+      const right = s.op === "exists" || s.op === "missing" ? "" : ` ${say(s.right ?? "") || "…"}`;
+      return `Only continue if ${say(s.left) || "…"} ${OPS[s.op] ?? s.op}${right}`;
+    }
+    case "notify": {
+      const a = s.audience;
+      const who = a?.users
+        ? a.users.filter(Boolean).join(", ") || "…"
+        : a?.system
+          ? `${a.roles?.length ? a.roles.join(" and ") : "everyone with a role"} in ${a.system}`
+          : "administrators";
+      return `Tell ${who}: “${say(s.title) || "…"}”`;
+    }
+    case "capability": {
+      const c = catalog?.capabilities.find((x) => x.capability === s.capability);
+      const from = c?.providers.find((x) => x.id === s.system)?.name ?? s.system;
+      if (!s.capability) return "Ask a system for something (choose what)";
+      return `Ask ${from || "…"} for: ${c?.title ?? eventWords(s.capability)}${given(s.params)}`;
+    }
+    case "tool": {
+      const [system, tool] = s.tool.split("__");
+      if (!s.tool) return "Run a system's tool (choose which)";
+      return `Run ${system}'s tool “${(tool ?? "").replace(/_/g, " ")}”${given(s.arguments)}`;
+    }
+    case "code":
+      return "Run a piece of code";
+  }
 }
 
 // ------------------------------------------------------------------------------------------------------ list
@@ -125,20 +199,19 @@ export function AutomationsPage() {
       <PageHead
         title="Automations"
         sub="When something happens, do something: notify people, ask systems, run their tools, or run code. Built only on what Atrium offers, so it works with every system."
-      />
-      <ErrorBox error={error ?? act.error} />
-      <div className="toolbar">
+      >
         <button className="primary" onClick={() => navigate("/admin/automations/new")}>
           New automation
         </button>
-      </div>
+      </PageHead>
+      <ErrorBox error={error ?? act.error} />
       <div className="panel flush">
         <table>
           <thead>
             <tr>
               <th>Automation</th>
-              <th>Trigger</th>
-              <th>Steps</th>
+              <th>When</th>
+              <th>What it does</th>
               <th>Last run</th>
               <th>On</th>
             </tr>
@@ -151,12 +224,12 @@ export function AutomationsPage() {
                 </td>
                 <td className="muted">{triggerText(a.trigger)}</td>
                 <td>
-                  <div className="step-pills">
-                    {a.steps.map((s, i) => (
-                      <span key={i} className="step-pill" title={STEP_META[s.type].label}>
-                        {STEP_META[s.type].icon}
-                      </span>
-                    ))}
+                  <div className="small does">
+                    {a.steps
+                      .map((st) => stepText(st))
+                      .slice(0, 3)
+                      .join(". ")}
+                    {a.steps.length > 3 ? `. And ${a.steps.length - 3} more.` : ""}
                   </div>
                 </td>
                 <td>
@@ -507,6 +580,8 @@ export function AutomationEditor({ id }: { id: string }) {
     [id],
   );
   const [draft, setDraft] = useState<Automation | null>(null);
+  /** The card whose fields are open: a step, or -1 for the trigger. The others are one sentence each. */
+  const [editing, setEditing] = useState<number | null>(isNew ? -1 : null);
   const [sample, setSample] = useState('{\n  "data": {}\n}');
   const [openRun, setOpenRun] = useState<string | null>(null);
   const [lastTest, setLastTest] = useState<{ status: string; log: LogEntry[] } | null>(null);
@@ -518,12 +593,15 @@ export function AutomationEditor({ id }: { id: string }) {
 
   const setStep = (i: number, s: Step) =>
     setDraft({ ...draft, steps: draft.steps.map((x, j) => (j === i ? s : x)) });
-  const insert = (i: number, t: Step["type"]) =>
+  const insert = (i: number, t: Step["type"]) => {
     setDraft({ ...draft, steps: [...draft.steps.slice(0, i), newStep(t), ...draft.steps.slice(i)] });
+    setEditing(i);
+  };
   const move = (i: number, d: number) => {
     const steps = [...draft.steps];
     [steps[i], steps[i + d]] = [steps[i + d]!, steps[i]!];
     setDraft({ ...draft, steps });
+    setEditing(i + d);
   };
   const body = { name: draft.name, enabled: draft.enabled, trigger: draft.trigger, steps: draft.steps };
   const save = () =>
@@ -590,6 +668,8 @@ export function AutomationEditor({ id }: { id: string }) {
           now: new Date().toISOString(),
         }
       : null;
+  /** The values of the cards above the open one, to drag into its fields; an open card shows its own too. */
+  const showsData = (i: number) => editing !== null && i <= editing;
   const sources = catalog?.events.filter((e) => t.type === "event" && e.type === t.event) ?? [];
 
   return (
@@ -619,168 +699,201 @@ export function AutomationEditor({ id }: { id: string }) {
           Save
         </button>
         {!isNew && (
-          <button className="danger" onClick={remove} disabled={act.busy}>
-            Delete
-          </button>
+          <MoreButton
+            title={draft.name || "this automation"}
+            items={() => [{ label: "Delete", icon: "trash", danger: true, run: () => void remove() }]}
+          />
         )}
       </div>
       <RunContextProvider value={runContext}>
         <div className="flow-layout">
           <div className="flow">
             <div className="flow-card trigger">
-              <div className="flow-head">
-                <span className="step-icon">⚡</span> Trigger
-              </div>
-              <div className="row-fields">
-                <select
-                  value={t.type}
-                  aria-label="Trigger"
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      trigger:
-                        e.target.value === "event"
-                          ? { type: "event", event: "" }
-                          : e.target.value === "schedule"
-                            ? { type: "schedule", minutes: 60 }
-                            : { type: "manual" },
-                    })
-                  }
-                >
-                  <option value="event">When an event happens</option>
-                  <option value="schedule">On a schedule</option>
-                  <option value="manual">Only when run by hand</option>
-                </select>
-                {t.type === "event" && (
-                  <>
+              <SayHead
+                icon="⚡"
+                text={triggerText(t)}
+                open={editing === -1}
+                toggle={() => setEditing(editing === -1 ? null : -1)}
+              />
+              {editing === -1 && (
+                <div className="flow-fields">
+                  <div className="row-fields">
                     <select
-                      value={t.event}
+                      value={t.type}
+                      aria-label="Trigger"
                       onChange={(e) =>
-                        setDraft({ ...draft, trigger: { type: "event", event: e.target.value } })
+                        setDraft({
+                          ...draft,
+                          trigger:
+                            e.target.value === "event"
+                              ? { type: "event", event: "" }
+                              : e.target.value === "schedule"
+                                ? { type: "schedule", minutes: 60 }
+                                : { type: "manual" },
+                        })
                       }
-                      aria-label="Event"
                     >
-                      <option value="">Choose an event…</option>
-                      {[...new Set(catalog?.events.map((e) => e.type))].map((type) => (
-                        <option key={type}>{type}</option>
-                      ))}
+                      <option value="event">When an event happens</option>
+                      <option value="schedule">On a schedule</option>
+                      <option value="manual">Only when run by hand</option>
                     </select>
-                    {sources.length > 1 && (
+                    {t.type === "event" && (
+                      <>
+                        <select
+                          value={t.event}
+                          onChange={(e) =>
+                            setDraft({ ...draft, trigger: { type: "event", event: e.target.value } })
+                          }
+                          aria-label="Event"
+                        >
+                          <option value="">Choose an event…</option>
+                          {[...new Set(catalog?.events.map((e) => e.type))].map((type) => (
+                            <option key={type}>{type}</option>
+                          ))}
+                        </select>
+                        {sources.length > 1 && (
+                          <select
+                            value={t.source ?? ""}
+                            onChange={(e) =>
+                              setDraft({ ...draft, trigger: { ...t, source: e.target.value || undefined } })
+                            }
+                            aria-label="From"
+                          >
+                            <option value="">from any system</option>
+                            {sources.map((s) => (
+                              <option key={s.source} value={s.source}>
+                                from {s.sourceName}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </>
+                    )}
+                    {t.type === "schedule" && (
                       <select
-                        value={t.source ?? ""}
+                        value={t.minutes}
                         onChange={(e) =>
-                          setDraft({ ...draft, trigger: { ...t, source: e.target.value || undefined } })
+                          setDraft({
+                            ...draft,
+                            trigger: { type: "schedule", minutes: Number(e.target.value) },
+                          })
                         }
-                        aria-label="From"
+                        aria-label="How often"
                       >
-                        <option value="">from any system</option>
-                        {sources.map((s) => (
-                          <option key={s.source} value={s.source}>
-                            from {s.sourceName}
+                        {[5, 15, 30, 60, 360, 720, 1440, 10080].map((m) => (
+                          <option key={m} value={m}>
+                            {m < 60
+                              ? `every ${m} minutes`
+                              : m < 1440
+                                ? `every ${m / 60} hours`
+                                : m === 1440
+                                  ? "every day"
+                                  : "every week"}
                           </option>
                         ))}
                       </select>
                     )}
-                  </>
-                )}
-                {t.type === "schedule" && (
-                  <select
-                    value={t.minutes}
-                    onChange={(e) =>
-                      setDraft({ ...draft, trigger: { type: "schedule", minutes: Number(e.target.value) } })
-                    }
-                    aria-label="How often"
-                  >
-                    {[5, 15, 30, 60, 360, 720, 1440, 10080].map((m) => (
-                      <option key={m} value={m}>
-                        {m < 60
-                          ? `every ${m} minutes`
-                          : m < 1440
-                            ? `every ${m / 60} hours`
-                            : m === 1440
-                              ? "every day"
-                              : "every week"}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-              {t.type === "event" ? (
-                <DataOut
-                  title="Event data"
-                  path="event"
-                  value={runContext?.event ?? undefined}
-                  empty="Run it once, or give a sample event, to see the event's data here."
-                />
-              ) : (
-                <DataOut title="Run data" path="automation" value={{ name: draft.name }} empty="" />
+                  </div>
+                </div>
+              )}
+              {showsData(-1) && (
+                <>
+                  {t.type === "event" ? (
+                    <DataOut
+                      title="Event data"
+                      path="event"
+                      value={runContext?.event ?? undefined}
+                      empty="Run it once, or give a sample event, to see the event's data here."
+                    />
+                  ) : (
+                    <DataOut title="Run data" path="automation" value={{ name: draft.name }} empty="" />
+                  )}
+                </>
               )}
             </div>
             {draft.steps.map((s, i) => (
               <Fragment key={i}>
                 <AddStep onAdd={(type) => insert(i, type)} />
                 <div className={`flow-card ${s.type}`}>
-                  <div className="flow-head">
-                    <span className="step-icon">{STEP_META[s.type].icon}</span> {STEP_META[s.type].label}
-                    <span className="faint small">step {i}</span>
-                    <span className="flow-actions">
-                      <button
-                        type="button"
-                        className="link-button"
-                        disabled={i === 0}
-                        onClick={() => move(i, -1)}
-                        aria-label="Move up"
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className="link-button"
-                        disabled={i === draft.steps.length - 1}
-                        onClick={() => move(i, 1)}
-                        aria-label="Move down"
-                      >
-                        ↓
-                      </button>
-                      <button
-                        type="button"
-                        className="link-button"
-                        onClick={() => setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })}
-                        aria-label="Remove step"
-                      >
-                        ✕
-                      </button>
-                    </span>
-                  </div>
-                  <StepFields step={s} set={(x) => setStep(i, x)} catalog={catalog ?? undefined} />
-                  {known?.find((l) => l.step === i) && (
+                  <SayHead
+                    icon={STEP_META[s.type].icon}
+                    text={stepText(s, catalog ?? undefined)}
+                    open={editing === i}
+                    toggle={() => setEditing(editing === i ? null : i)}
+                    status={known?.find((l) => l.step === i)?.status}
+                  />
+                  {editing === i && (
+                    <div className="flow-fields">
+                      <div className="flow-head">
+                        {STEP_META[s.type].label}
+                        <span className="faint small">step {i}</span>
+                        <span className="flow-actions">
+                          <button
+                            type="button"
+                            className="link-button"
+                            disabled={i === 0}
+                            onClick={() => move(i, -1)}
+                            aria-label="Move up"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="link-button"
+                            disabled={i === draft.steps.length - 1}
+                            onClick={() => move(i, 1)}
+                            aria-label="Move down"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            className="link-button"
+                            onClick={() => {
+                              setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) });
+                              setEditing(null);
+                            }}
+                            aria-label="Remove step"
+                          >
+                            ✕
+                          </button>
+                        </span>
+                      </div>
+                      <StepFields step={s} set={(x) => setStep(i, x)} catalog={catalog ?? undefined} />
+                    </div>
+                  )}
+                  {known?.find((l) => l.step === i && (editing === i || l.status === "failed")) && (
                     <LogLine entry={known.find((l) => l.step === i)!} brief />
                   )}
-                  <DataOut
-                    title={`Output of step ${i}`}
-                    path={`steps.${i}`}
-                    value={outputs[i]}
-                    empty="Run it to see what this step gives; then drag its values into later steps."
-                  />
+                  {showsData(i) && (
+                    <DataOut
+                      title={`Output of step ${i}`}
+                      path={`steps.${i}`}
+                      value={outputs[i]}
+                      empty="Run it to see what this step gives; then drag its values into later steps."
+                    />
+                  )}
                 </div>
               </Fragment>
             ))}
             <AddStep onAdd={(type) => insert(draft.steps.length, type)} />
           </div>
           <aside className="flow-side">
-            <div className="panel">
-              <h2>Using data</h2>
-              <p className="faint small">
-                Each card shows the data it gives, from the last run. Hover a value to see it; drag it into
-                any field of a later step, or onto a list of parameters to add it. Under each field you see
-                what it will become.
-              </p>
-              <p className="faint small">
-                Typing works too: <code>{"{{event.data.…}}"}</code>, <code>{"{{steps.0.…}}"}</code>,{" "}
-                <code>{"{{now}}"}</code>. A field that is only one placeholder keeps the value as it is (a
-                list stays a list).
-              </p>
-            </div>
+            {editing !== null && (
+              <div className="panel">
+                <h2>Using data</h2>
+                <p className="faint small">
+                  Each card shows the data it gives, from the last run. Hover a value to see it; drag it into
+                  any field of a later step, or onto a list of parameters to add it. Under each field you see
+                  what it will become.
+                </p>
+                <p className="faint small">
+                  Typing works too: <code>{"{{event.data.…}}"}</code>, <code>{"{{steps.0.…}}"}</code>,{" "}
+                  <code>{"{{now}}"}</code>. A field that is only one placeholder keeps the value as it is (a
+                  list stays a list).
+                </p>
+              </div>
+            )}
             {!isNew && (
               <div className="panel">
                 <h2>Try it</h2>
@@ -833,6 +946,22 @@ export function AutomationEditor({ id }: { id: string }) {
         </div>
       </RunContextProvider>
     </>
+  );
+}
+
+/** A card's sentence; a click opens or closes its fields. */
+function SayHead(props: { icon: string; text: string; open: boolean; toggle: () => void; status?: string }) {
+  return (
+    <button type="button" className="flow-say" aria-expanded={props.open} onClick={props.toggle}>
+      <span className="step-icon">{props.icon}</span>
+      <span className="say">{props.text}</span>
+      {props.status && (
+        <span className={`badge ${props.status === "ok" ? "active" : (RUN_BADGE[props.status] ?? "change")}`}>
+          {props.status}
+        </span>
+      )}
+      <span className="edit">{props.open ? "Done" : "Edit"}</span>
+    </button>
   );
 }
 

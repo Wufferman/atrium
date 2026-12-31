@@ -31,6 +31,8 @@ interface Open {
   y: number;
   title?: string;
   items: MenuItem[];
+  /** Opened by a button, so without the right-click tip. */
+  button?: boolean;
 }
 
 let show: (o: Open) => void = () => {};
@@ -54,6 +56,23 @@ export function contextMenu(items: () => MenuItem[], title?: string) {
     }
     show({ x, y, title, items: list });
   };
+}
+
+/** The "⋯" button that holds a page's rarer actions. */
+export function MoreButton({ items, title }: { items: () => MenuItem[]; title: string }) {
+  return (
+    <button
+      aria-haspopup="menu"
+      aria-label={`More actions for ${title}`}
+      title="More actions"
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        show({ x: r.right - 220, y: r.bottom + 4, title, items: items(), button: true });
+      }}
+    >
+      ⋯
+    </button>
+  );
 }
 
 /** Copies `text`, saying so in a toast. Falls back to the older way where the clipboard API is not allowed. */
@@ -289,7 +308,7 @@ export function ContextMenuHost() {
               </button>
             ),
           )}
-          <div className="context-hint">Shift + right-click: the browser's menu</div>
+          {!open.button && <div className="context-hint">Shift + right-click: the browser's menu</div>}
         </div>
       )}
     </>

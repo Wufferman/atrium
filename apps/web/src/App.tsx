@@ -84,6 +84,54 @@ function NavLink({
   );
 }
 
+/** The administration menu: four places, some with a second page, shown as tabs on the page itself. */
+const ADMIN: { icon: IconName; label: string; pages: [path: string, label: string][] }[] = [
+  {
+    icon: "systems",
+    label: "Systems",
+    pages: [
+      ["/admin/systems", "Systems"],
+      ["/admin/tokens", "Connect tokens"],
+    ],
+  },
+  { icon: "people", label: "People", pages: [["/admin/people", "People"]] },
+  {
+    icon: "automations",
+    label: "Automations",
+    pages: [
+      ["/admin/automations", "Automations"],
+      ["/admin/events", "Events"],
+    ],
+  },
+  {
+    icon: "settings",
+    label: "Settings",
+    pages: [
+      ["/admin/branding", "Branding"],
+      ["/admin/audit", "Audit timeline"],
+    ],
+  },
+];
+
+function AdminTabs({ path }: { path: string }) {
+  const at = ADMIN.find((a) => a.pages.length > 1 && a.pages.some(([to]) => to === path));
+  if (!at) return null;
+  return (
+    <nav className="page-tabs" aria-label={at.label}>
+      {at.pages.map(([to, label]) => (
+        <Link
+          key={to}
+          to={to}
+          className={to === path ? "active" : ""}
+          aria-current={to === path ? "page" : undefined}
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 const COLLAPSED_KEY = "atrium.sidebar.collapsed";
 
 const PAGE_TITLES: [string, string][] = [
@@ -559,24 +607,14 @@ export function App() {
             {user.isAdmin && (
               <>
                 <div className="nav-section">Administration</div>
-                {(
-                  [
-                    ["/admin/systems", "systems", "Systems", waiting],
-                    ["/admin/people", "people", "People"],
-                    ["/admin/tokens", "key", "Connect tokens"],
-                    ["/admin/events", "events", "Events"],
-                    ["/admin/automations", "automations", "Automations"],
-                    ["/admin/audit", "audit", "Audit timeline"],
-                    ["/admin/branding", "branding", "Branding"],
-                  ] as [string, IconName, string, number?][]
-                ).map(([to, icon, label, count]) => (
+                {ADMIN.map(({ icon, label, pages }) => (
                   <NavLink
-                    key={to}
-                    to={to}
-                    active={path === to || path.startsWith(`${to}/`)}
+                    key={label}
+                    to={pages[0]![0]}
+                    active={pages.some(([to]) => path === to || path.startsWith(`${to}/`))}
                     icon={icon}
                     label={label}
-                    count={count}
+                    count={label === "Systems" ? waiting : undefined}
                     tip={collapsed}
                   />
                 ))}
@@ -608,7 +646,10 @@ export function App() {
           >
             <div className="page" ref={pageRef}>
               <PageBoundary resetKey={path}>
-                <Suspense fallback={<Loading lines={4} />}>{page}</Suspense>
+                <Suspense fallback={<Loading lines={4} />}>
+                  {user.isAdmin && <AdminTabs path={path} />}
+                  {page}
+                </Suspense>
               </PageBoundary>
             </div>
             {Object.entries(openApps).map(([id, at]) => {
