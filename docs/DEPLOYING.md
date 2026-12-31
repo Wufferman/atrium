@@ -92,10 +92,10 @@ as a fallback ("Sign in with a password instead").
   process. Run one replica; restart it freely, since state lives in the database.
 - **Backups:**
   - With PostgreSQL, back up the database (`pg_dump`).
-  - With SQLite, Atrium copies the database every night into `/data/backups` and keeps seven copies. Change the hour
-    with `ATRIUM_BACKUP_HOUR` (0-23, server time, default 2; `off` to stop), how many with `ATRIUM_BACKUP_KEEP`, and
-    where with `ATRIUM_BACKUP_DIR`: another disk is safer. Administrators see it on the home page when one fails.
-    To restore, stop Atrium and put a copy in place of `atrium.db` (remove `atrium.db-wal` and `atrium.db-shm`).
+  - With SQLite, Atrium backs the database up every night into `/data/backups` and keeps seven nights. Only what
+    changed since the earlier backups takes space. Change the hour with `ATRIUM_BACKUP_HOUR` (0-23, server time,
+    default 2; `off` to stop), how many with `ATRIUM_BACKUP_KEEP`, and where with `ATRIUM_BACKUP_DIR`: another disk is
+    safer. Administrators see it on the home page when one fails. See [Restoring a backup](#restoring-a-backup).
   - Signing keys and OIDC client secrets are in the database, so a backup is everything.
 - **Updates:** pull or build the new image and restart. Database migrations run at start-up, inside a transaction.
 - **Security:**
@@ -103,6 +103,19 @@ as a fallback ("Sign in with a password instead").
   - Code steps in automations run in their own sandboxed processes inside the container (see SECURITY.md); the
     container's own limits (`--memory`, `--cpus`) bound them all.
 - **Health:** `GET /api/health` (also the image's `HEALTHCHECK`).
+
+### Restoring a backup
+
+Each night is a list (`atrium-nightly-2026-12-31.db.list`) of the pieces it consists of, which are in `atrium-pieces`.
+Unchanged pieces are shared between the nights, so copy the whole folder when you copy backups elsewhere, and do not
+delete pieces by hand. Any night can be restored by itself. Put it together where the backups are:
+
+```bash
+xargs cat < atrium-nightly-2026-12-31.db.list | gunzip > restored.db
+```
+
+Then stop Atrium, put `restored.db` in place of `atrium.db`, remove `atrium.db-wal` and `atrium.db-shm` if they are
+there, make sure the file belongs to the user Atrium runs as, and start it again.
 
 ## Without Docker
 

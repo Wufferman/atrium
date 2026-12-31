@@ -9,7 +9,8 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 - **Needs your attention** on the home page: what is down, overdue or out of date in every system, through the new
   capability `attention@1`. Packages 0.4.0.
-- A backup of the SQLite database every night (`ATRIUM_BACKUP_HOUR`, `ATRIUM_BACKUP_KEEP`, `ATRIUM_BACKUP_DIR`).
+- A backup of the SQLite database every night (`ATRIUM_BACKUP_HOUR`, `ATRIUM_BACKUP_KEEP`, `ATRIUM_BACKUP_DIR`),
+  storing only what changed.
 - Capabilities `inventory.services@1` (running services, where they answer and what they depend on), `uptime.status@1`
   (which watched services are up) and `incident.create@1` (record an incident), for Watchkeeper, archlens and Fathom.
 - Watchkeeper in the demo, framed from its own GitHub Pages demo.
