@@ -105,13 +105,16 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
 
   app.get("/api/health", async () => ({ status: "ok", version: VERSION }));
 
-  const auth = registerAuth(app, db, config);
+  // registerAuth runs before the OIDC provider is built, so logout reaches it through this holder, filled below.
+  const ssoHook = { endSso: async (_userId: string) => {} };
+  const auth = registerAuth(app, db, config, ssoHook);
   registerSso(app, db, config, { startSession: auth.startSession, fetch });
   registerRegistryRoutes(app, db, registry);
   registerUserRoutes(app, db, registry);
   registerSidebarRoutes(app, db);
   registerSystemIcons(app, db);
   const oidc = await registerOidc(app, db, registry, config);
+  ssoHook.endSso = oidc.endSso;
   registerShell(app, db, registry, oidc.issuer);
   const broker = registerBroker(app, db, registry, oidc.issuer, oidc.provider);
   // Automations are registered below, after the MCP gateway they use; events reach them through this.

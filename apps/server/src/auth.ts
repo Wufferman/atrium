@@ -50,7 +50,12 @@ export async function userCount(db: Db) {
   return Number(r.n);
 }
 
-export function registerAuth(app: FastifyInstance, db: Db, config: Config) {
+export interface AuthHooks {
+  /** Ends the person's single sign-on sessions to the systems (set once the OIDC provider is built). */
+  endSso: (userId: string) => Promise<void>;
+}
+
+export function registerAuth(app: FastifyInstance, db: Db, config: Config, hooks: AuthHooks) {
   const cookie = cookieName(config);
 
   app.addHook("onRequest", async (req) => {
@@ -199,6 +204,13 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config) {
     const token = req.cookies[cookie];
     if (token) await db.deleteFrom("sessions").where("id_hash", "=", sha256(token)).execute();
     reply.clearCookie(cookie, { path: "/" });
+    // Signing out of Atrium signs the person out of the systems too: end their single sign-on sessions, so the
+    // next person on a shared browser cannot be let into a system as them. Their Atrium session is already gone.
+    if (req.user) {
+      await hooks.endSso(req.user.id);
+      // The provider's own session cookies now point at nothing; clear them so the browser forgets them.
+      for (const name of ["_session", "_session.legacy"]) reply.clearCookie(name, { path: "/" });
+    }
     return { ok: true };
   });
 

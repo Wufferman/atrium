@@ -566,5 +566,31 @@ export async function registerOidc(app: FastifyInstance, db: Db, registry: Regis
     return { ok: true };
   });
 
-  return { issuer, provider: current, verifyMcpToken, mcpResource };
+  /**
+   * Ends a person's single sign-on sessions and grants to every system. Dropping their provider Session forces a fresh
+   * sign-in interaction on the next /oidc/auth (which our interaction handler answers with Atrium's sign-in when they
+   * are signed out); dropping their grants and the tokens under them stops any refresh token issued to an MCP client.
+   * Reads the stored payloads in JavaScript so it works the same on SQLite and PostgreSQL.
+   */
+  async function endSso(userId: string) {
+    const rows = await db
+      .selectFrom("oidc_store")
+      .select(["id", "kind"])
+      .select((eb) => eb.ref("payload").as("payload"))
+      .where("kind", "in", ["Session", "Grant"])
+      .execute();
+    const mine = rows.filter((r) => {
+      try {
+        return (JSON.parse(String(r.payload)) as { accountId?: string }).accountId === userId;
+      } catch {
+        return false;
+      }
+    });
+    const grantIds = mine.filter((r) => r.kind === "Grant").map((r) => r.id);
+    for (const r of mine)
+      await db.deleteFrom("oidc_store").where("kind", "=", r.kind).where("id", "=", r.id).execute();
+    if (grantIds.length) await db.deleteFrom("oidc_store").where("grant_id", "in", grantIds).execute();
+  }
+
+  return { issuer, provider: current, verifyMcpToken, mcpResource, endSso };
 }

@@ -297,3 +297,68 @@ describe("sign-in inside the shell", () => {
     expect(shell.headers.get("content-security-policy")).toContain(`frame-src 'self' ${systemUrl}`);
   });
 });
+
+describe("signing out", () => {
+  it("ends the person's single sign-on sessions, so a system cannot be re-entered after logout", async () => {
+    const created = await admin.json("/api/admin/users", { email: "leaver@example.com", name: "Lee" }, csrf);
+    await admin.go(`/api/admin/users/${created.body.id}/roles/wiki`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", "x-csrf-token": csrf },
+      body: JSON.stringify({ roles: ["reader"] }),
+    });
+    const person = new Browser(base);
+    await person.json("/api/login", { email: "leaver@example.com", password: created.body.password });
+    const pc = (await person.json("/api/session")).body.csrf;
+    // Signed in to the system once: a code comes back.
+    const authorize = () =>
+      person.follow(
+        `/oidc/auth?${new URLSearchParams({
+          client_id: "wiki",
+          redirect_uri: `${systemUrl}/callback`,
+          response_type: "code",
+          scope: "openid email profile roles",
+          state: `s${Math.random()}`,
+          nonce: `n${Math.random()}`,
+        })}`,
+      );
+    const first = await authorize();
+    expect(first.origin).toBe(systemUrl);
+    expect(first.searchParams.get("code")).toBeTruthy();
+
+    await person.json("/api/logout", {}, pc);
+    expect((await person.json("/api/session")).body.user).toBeNull();
+
+    // The single sign-on session is gone too: /oidc/auth now needs a fresh Atrium sign-in instead of
+    // handing the same browser a code as the person who just left. Walk the redirects by hand, since the
+    // flow stops at Atrium's sign-in page (a 200, not a redirect) rather than leaving for the system.
+    let url = new URL(
+      `/oidc/auth?${new URLSearchParams({
+        client_id: "wiki",
+        redirect_uri: `${systemUrl}/callback`,
+        response_type: "code",
+        scope: "openid email profile roles",
+        state: "sx",
+        nonce: "nx",
+      })}`,
+      base,
+    );
+    let landedAtSystem = false;
+    let signInNext: string | null = null;
+    for (let i = 0; i < 10; i++) {
+      const res = await person.go(url.href);
+      const loc = res.headers.get("location");
+      if (!loc) {
+        signInNext = url.searchParams.get("next");
+        break;
+      }
+      url = new URL(loc, url);
+      if (url.origin === systemUrl) {
+        landedAtSystem = true;
+        break;
+      }
+    }
+    expect(landedAtSystem).toBe(false);
+    expect(signInNext).toMatch(/^\/oidc-interaction\//);
+  });
+});
+
