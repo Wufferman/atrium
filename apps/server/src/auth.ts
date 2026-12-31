@@ -1,9 +1,9 @@
-import { hash as argon2Hash, verify as argon2Verify } from "@node-rs/argon2";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { audit } from "./audit.js";
 import type { Config } from "./config.js";
 import type { Db } from "./db.js";
+import { hashPassword, verifyPassword } from "./password.js";
 import { HttpError, newId, now, secret, sha256 } from "./util.js";
 import { newTotpSecret, otpauthUri, verifyTotp } from "./totp.js";
 
@@ -24,11 +24,8 @@ declare module "fastify" {
 }
 
 const SESSION_HOURS = 12;
-const ARGON2 = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
 // Verifying against this keeps unknown accounts as slow as wrong passwords.
-const DUMMY_HASH = await argon2Hash("atrium-dummy-password", ARGON2);
-
-export const hashPassword = (password: string) => argon2Hash(password, ARGON2);
+const DUMMY_HASH = await hashPassword("atrium-dummy-password");
 
 const credentials = z.object({
   code: z.string().trim().optional(),
@@ -115,7 +112,7 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config) {
       httpOnly: true,
       sameSite: "lax",
       secure: config.cookieSecure,
-      expires,
+      maxAge: SESSION_HOURS * 3600,
     });
   }
 
@@ -163,7 +160,7 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config) {
         .selectAll()
         .where("email", "=", body.email)
         .executeTakeFirst();
-      const ok = await argon2Verify(user?.password_hash ?? DUMMY_HASH, body.password);
+      const ok = await verifyPassword(user?.password_hash ?? DUMMY_HASH, body.password);
       if (!user || !ok || user.disabled_at || !user.password_hash) {
         await audit(db, {
           actor: body.email,
@@ -217,7 +214,7 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config) {
       .selectAll()
       .where("id", "=", req.user!.id)
       .executeTakeFirstOrThrow();
-    if (!user.password_hash || !(await argon2Verify(user.password_hash, body.current))) {
+    if (!user.password_hash || !(await verifyPassword(user.password_hash, body.current))) {
       throw new HttpError(400, "The current password is wrong.");
     }
     await db

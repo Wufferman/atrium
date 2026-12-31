@@ -17,6 +17,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Fewer dependencies.** 110 packages in the image instead of 179: SQLite and Argon2id come from Node, and cookies,
+  security headers, rate limits and serving files are our own code. Existing databases and passwords keep working.
+  Packages are installed only when a week old, and actions and base images are fixed to exact versions (SECURITY.md).
 - **Quantum safe by default.** `tokenSigning` defaults to `["ML-DSA-65"]`, and Atrium needs Node 24.7 or later. The
   SDKs no longer fall back to `/oidc/jwks`; the compose stack no longer pre-shares client secrets.
 

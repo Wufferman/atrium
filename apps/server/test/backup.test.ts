@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, statSync, utimesSync, writeFile
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import SQLite from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { backupSettings, copySqlite, nightlyBackups, pieceEnd } from "../src/backup.js";
 
@@ -12,19 +12,19 @@ const folder = () => mkdtempSync(join(tmpdir(), "backup-"));
 describe("nightly backups", () => {
   it("copies a database that is being written to, as it was at one moment", async () => {
     const dir = folder();
-    const db = new SQLite(join(dir, "live.db"));
-    db.pragma("journal_mode = WAL");
+    const db = new DatabaseSync(join(dir, "live.db"));
+    db.exec("pragma journal_mode = WAL");
     db.exec("create table t (a integer primary key, b text)");
     const add = db.prepare("insert into t (b) values (?)");
-    db.transaction(() => {
-      for (let i = 0; i < 5000; i++) add.run("x".repeat(1000));
-    })();
+    db.exec("begin");
+    for (let i = 0; i < 5000; i++) add.run("x".repeat(1000));
+    db.exec("commit");
     const writing = setInterval(() => add.run("later"), 1);
     await copySqlite(join(dir, "live.db"), join(dir, "copy.db"));
     clearInterval(writing);
     db.close();
-    const copy = new SQLite(join(dir, "copy.db"));
-    expect(copy.pragma("integrity_check")).toEqual([{ integrity_check: "ok" }]);
+    const copy = new DatabaseSync(join(dir, "copy.db"));
+    expect(copy.prepare("pragma integrity_check").all()).toEqual([{ integrity_check: "ok" }]);
     // What was written after it started is not in it; a row or two may come in while it opens the file.
     const { n } = copy.prepare("select count(*) as n from t").get() as { n: number };
     expect(n).toBeGreaterThanOrEqual(5000);
@@ -72,14 +72,15 @@ describe("nightly backups", () => {
   it("stores only what changed, and restores every night on its own with the shell", async () => {
     const dir = folder();
     const live = join(dir, "live.db");
-    const db = new SQLite(live);
+    const db = new DatabaseSync(live);
     db.exec("create table t (a integer primary key, b text)");
     const add = db.prepare("insert into t (b) values (?)");
-    const rows = (from: number, n: number) =>
-      db.transaction(() => {
-        for (let i = from; i < from + n; i++)
-          add.run(createHash("sha512").update(`${i}`).digest("hex").repeat(4));
-      })();
+    const rows = (from: number, n: number) => {
+      db.exec("begin");
+      for (let i = from; i < from + n; i++)
+        add.run(createHash("sha512").update(`${i}`).digest("hex").repeat(4));
+      db.exec("commit");
+    };
     rows(0, 20_000);
     const backups = join(dir, "backups");
     const log: string[] = [];
@@ -99,8 +100,8 @@ describe("nightly backups", () => {
         cwd: backups,
         shell: "/bin/sh",
       });
-      const copy = new SQLite(join(dir, `${day}.db`));
-      expect(copy.pragma("integrity_check")).toEqual([{ integrity_check: "ok" }]);
+      const copy = new DatabaseSync(join(dir, `${day}.db`));
+      expect(copy.prepare("pragma integrity_check").all()).toEqual([{ integrity_check: "ok" }]);
       return (copy.prepare("select count(*) as n from t").get() as { n: number }).n;
     };
     await b.run(new Date("2026-03-01T03:00:00"));

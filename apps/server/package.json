@@ -16,13 +16,7 @@
   "dependencies": {
     "@atrium/cli": "workspace:^",
     "@atrium/contract": "workspace:^",
-    "@fastify/cookie": "^11.0.0",
-    "@fastify/helmet": "^13.0.0",
-    "@fastify/rate-limit": "^11.0.0",
-    "@fastify/static": "^9.0.0",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
-    "@node-rs/argon2": "^2.0.0",
-    "better-sqlite3": "^12.4.0",
     "fastify": "^5.6.0",
     "jose": "^6.3.1",
     "kysely": "^0.29.0",
@@ -34,7 +28,6 @@
   "devDependencies": {
     "@atrium/example-hello-system": "workspace:*",
     "@atrium/sdk": "workspace:^",
-    "@types/better-sqlite3": "^7.6.0",
     "@types/oidc-provider": "^9.16.1",
     "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2",

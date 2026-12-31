@@ -4,10 +4,6 @@ import { registerSystemIcons } from "./system-icons.js";
 import { writePreshared } from "./preshared.js";
 import { join } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
-import cookie from "@fastify/cookie";
-import helmet from "@fastify/helmet";
-import rateLimit from "@fastify/rate-limit";
-import fastifyStatic from "@fastify/static";
 import { ZodError } from "zod";
 import { recentAudit } from "./audit.js";
 import { registerAuth, requireAdmin } from "./auth.js";
@@ -32,6 +28,7 @@ import { requireMlDsa } from "./signing.js";
 import { createRequire } from "node:module";
 import { copySqlite, nightlyBackups } from "./backup.js";
 import { prune } from "./prune.js";
+import { cacheAssets, cookies, rateLimits, securityHeaders, staticFiles } from "./web.js";
 
 /** Atrium's version, as its package states it. */
 const VERSION = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
@@ -66,27 +63,24 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     config.publicUrl.href,
   );
 
-  await app.register(cookie);
-  await app.register(rateLimit, { global: false });
-  await app.register(helmet, {
-    contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
-        styleSrc: ["'self'"],
-        imgSrc: ["'self'", "data:"],
-        connectSrc: ["'self'"],
-        frameAncestors: ["'none'"],
-        formAction: ["'self'"],
-        objectSrc: ["'none'"],
-        baseUri: ["'none'"],
-        upgradeInsecureRequests: config.publicUrl.protocol === "https:" ? [] : null,
-      },
+  cookies(app);
+  rateLimits(app);
+  securityHeaders(app, {
+    csp: {
+      "default-src": ["'self'"],
+      "script-src": ["'self'"],
+      "script-src-attr": ["'none'"],
+      "style-src": ["'self'"],
+      "img-src": ["'self'", "data:"],
+      "font-src": ["'self'", "https:", "data:"],
+      "connect-src": ["'self'"],
+      "frame-ancestors": ["'none'"],
+      "form-action": ["'self'"],
+      "object-src": ["'none'"],
+      "base-uri": ["'none'"],
+      ...(config.publicUrl.protocol === "https:" ? { "upgrade-insecure-requests": [] } : {}),
     },
-    // No HSTS: a browser applies it to the whole host name, on every port, so it would also force HTTPS on
-    // other services on the same name (a NAS's own pages, say). HTTPS is the reverse proxy's choice.
-    hsts: false,
-    referrerPolicy: { policy: "no-referrer" },
+    frame: "SAMEORIGIN",
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -169,21 +163,7 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
   if (config.webDist && existsSync(join(config.webDist, "index.html"))) {
     // index.html is sent as text, so the branding hook can put the organisation's name and logo in it.
     const indexHtml = readFileSync(join(config.webDist, "index.html"), "utf8");
-    await app.register(fastifyStatic, {
-      root: config.webDist,
-      wildcard: false,
-      index: false,
-      // The build writes .br and .gz copies; send those to browsers that accept them.
-      preCompressed: true,
-      cacheControl: false,
-      setHeaders(res, path) {
-        // Files under assets/ have a content hash in their name: cache them for a year. Others may change.
-        res.setHeader(
-          "cache-control",
-          /[\\/]assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache",
-        );
-      },
-    });
+    staticFiles(app, config.webDist, cacheAssets);
     const page = (_req: unknown, reply: FastifyReply) =>
       reply.type("text/html; charset=utf-8").send(indexHtml);
     app.get("/", page);

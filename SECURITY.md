@@ -73,3 +73,20 @@ audited MCP gateway) is described in the design document and arrives with milest
   3. Atrium kills the process after its time limit (2 s) or when its memory passes 128 MB as the operating system
      counts it (on Linux, as in the Docker image), and refuses output over 1 MB.
      MCP tool steps run as the person who last saved the automation, and every call is audited.
+
+## Dependencies
+
+Every package in the image is code somebody else can change, so there are as few as possible. What Node has built in
+(SQLite, Argon2id) or takes little code (cookies, security headers, rate limits, serving files) is not taken from a
+package. Kept are the parts where a mistake of our own would be worse than the dependency: signing and OpenID Connect
+(`jose`, `oidc-provider`), the sandbox for scripts (QuickJS), the PostgreSQL driver, Fastify and React.
+
+For those that remain:
+
+- `pnpm-lock.yaml` fixes the exact version and hash of every package, in development, CI and the Docker image, and
+  `packageManager` in `package.json` the hash of pnpm itself.
+- A release is not installed until it is a week old (`minimumReleaseAge`): hijacked ones are mostly found within days.
+  For an urgent security fix, list the package under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
+- pnpm refuses a release with weaker proof of who published it than earlier ones (`trustPolicy`), dependencies from git
+  or a web address (`blockExoticSubdeps`), and install scripts of packages not listed in `onlyBuiltDependencies`.
+- GitHub Actions are fixed to a commit and Docker base images to a digest. Dependabot proposes the updates.

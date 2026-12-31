@@ -50,13 +50,13 @@ export function backupSettings(
 
 /** Copies a SQLite file that is in use. The copy is of one moment, whatever is written meanwhile. */
 export async function copySqlite(from: string, to: string) {
-  const { default: Database } = await import("better-sqlite3");
-  const db = new Database(from, { readonly: true, fileMustExist: true });
+  const { backup, DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(from, { readOnly: true, timeout: 5000 });
   try {
     // Without a transaction of its own to read in, the copy starts over at every write by the server.
     db.exec("BEGIN");
     db.prepare("SELECT count(*) FROM sqlite_master").get();
-    await db.backup(to, { progress: () => 500 });
+    await backup(db, to, { rate: 500 });
   } finally {
     db.close();
   }

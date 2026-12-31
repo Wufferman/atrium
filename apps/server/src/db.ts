@@ -1,6 +1,5 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import SQLite from "better-sqlite3";
 import { Kysely, PostgresDialect, SqliteDialect, sql, type Generated } from "kysely";
 import type pgTypes from "pg";
 
@@ -15,6 +14,7 @@ async function loadPg(): Promise<typeof pgTypes> {
   return pgLoaded;
 }
 import { Migrator, type Migration } from "kysely/migration";
+import { openSqlite } from "./sqlite.js";
 
 export type SystemStatus = "pending" | "active" | "disabled";
 
@@ -551,13 +551,7 @@ export async function openDatabase(target: string): Promise<Db> {
     db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
   } else {
     if (target !== ":memory:") mkdirSync(dirname(target), { recursive: true });
-    const sqlite = new SQLite(target);
-    sqlite.pragma("journal_mode = WAL");
-    sqlite.pragma("foreign_keys = ON");
-    // Safe with WAL and much faster for writes; wait for a lock rather than fail at once.
-    sqlite.pragma("synchronous = NORMAL");
-    sqlite.pragma("busy_timeout = 5000");
-    db = new Kysely<Database>({ dialect: new SqliteDialect({ database: sqlite }) });
+    db = new Kysely<Database>({ dialect: new SqliteDialect({ database: openSqlite(target) }) });
   }
   const migrator = new Migrator({
     db,

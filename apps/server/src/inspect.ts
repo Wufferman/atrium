@@ -29,7 +29,10 @@ const MAX_PAGE = 512 * 1024;
 
 export function registerInspect(app: FastifyInstance, registry: Registry, opts: InspectOptions) {
   const f = opts.fetch ?? fetch;
-  const limited = { config: { rateLimit: { max: 20, timeWindow: "1 minute" } }, preHandler: requireAdmin };
+  const limited = {
+    config: { rateLimit: { max: 20, timeWindow: "1 minute" as const } },
+    preHandler: requireAdmin,
+  };
 
   app.post("/api/admin/systems/:id/check", limited, async (req) => {
     const { id } = z.object({ id: z.string().regex(SYSTEM_ID_PATTERN) }).parse(req.params);
