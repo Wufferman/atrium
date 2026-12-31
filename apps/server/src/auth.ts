@@ -57,6 +57,23 @@ export interface AuthHooks {
 
 export function registerAuth(app: FastifyInstance, db: Db, config: Config, hooks: AuthHooks) {
   const cookie = cookieName(config);
+  // Per-account sign-in throttle. The per-address rate limit keys on req.ip, which behind a trusted proxy is the
+  // caller's X-Forwarded-For and so can be rotated; this caps failed guesses against one account regardless of that.
+  const loginFails = new Map<string, { n: number; until: number }>();
+  const key = (email: string) => email.toLowerCase();
+  const loginBlocked = (email: string) => {
+    const e = loginFails.get(key(email));
+    return !!e && e.until > Date.now() && e.n >= 10;
+  };
+  const recordLoginFailure = (email: string) => {
+    const now = Date.now();
+    const e = loginFails.get(key(email));
+    if (!e || e.until < now) {
+      if (loginFails.size > 10_000) for (const [k, v] of loginFails) if (v.until < now) loginFails.delete(k);
+      loginFails.set(key(email), { n: 1, until: now + 900_000 });
+    } else e.n++;
+  };
+  const clearLoginFailures = (email: string) => loginFails.delete(key(email));
 
   app.addHook("onRequest", async (req) => {
     const token = req.cookies[cookie];
@@ -160,6 +177,8 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config, hooks
     { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
     async (req, reply) => {
       const body = credentials.parse(req.body);
+      if (loginBlocked(body.email))
+        throw new HttpError(429, "Too many sign-in attempts for this account. Try again in 15 minutes.");
       const user = await db
         .selectFrom("users")
         .selectAll()
@@ -173,6 +192,7 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config, hooks
           outcome: "failure",
           details: { reason: !user ? "unknown" : !ok ? "password" : "disabled" },
         });
+        recordLoginFailure(body.email);
         throw new HttpError(401, "Wrong e-mail or password.");
       }
       if (user.totp_secret) {
@@ -188,12 +208,14 @@ export function registerAuth(app: FastifyInstance, db: Db, config: Config, hooks
             outcome: "failure",
             details: { reason: "totp" },
           });
+          recordLoginFailure(user.email);
           return reply
             .code(401)
             .send({ error: "That code is wrong or already used. Try the next one.", totpRequired: true });
         }
         await db.updateTable("users").set({ totp_last_step: step }).where("id", "=", user.id).execute();
       }
+      clearLoginFailures(user.email);
       await startSession(reply, user.id);
       await audit(db, { actor: user.email, action: "login", target: user.id });
       return { ok: true };

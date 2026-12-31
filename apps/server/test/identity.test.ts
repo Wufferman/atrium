@@ -298,6 +298,31 @@ describe("sign-in inside the shell", () => {
   });
 });
 
+describe("sign-in throttle", () => {
+  it("stops a brute force against one account however the forwarded address changes", async () => {
+    await admin.json("/api/admin/users", { email: "brute@example.com", name: "Bru" }, csrf);
+    // A signed-out attacker (no CSRF needed before sign-in) guessing one account's password.
+    const attacker = new Browser(base);
+    const guess = (xff: string) =>
+      attacker.go("/api/login", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": xff },
+        body: JSON.stringify({ email: "brute@example.com", password: "definitely-wrong" }),
+      });
+    // Ten wrong guesses from ten different claimed addresses are each answered 401; the eleventh is refused 429.
+    for (let i = 0; i < 10; i++) expect((await guess(`172.16.0.${i}`)).status).toBe(401);
+    expect((await guess("172.16.9.9")).status).toBe(429);
+    // A different account is unaffected: its first guess still reaches the password check.
+    const other = new Browser(base);
+    const r = await other.go("/api/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "172.16.9.9" },
+      body: JSON.stringify({ email: "admin@example.com", password: "nope" }),
+    });
+    expect(r.status).toBe(401);
+  });
+});
+
 describe("signing out", () => {
   it("ends the person's single sign-on sessions, so a system cannot be re-entered after logout", async () => {
     const created = await admin.json("/api/admin/users", { email: "leaver@example.com", name: "Lee" }, csrf);
