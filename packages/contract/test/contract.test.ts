@@ -222,6 +222,7 @@ describe("validateManifest", () => {
 describe("registry", () => {
   it("ships the shared capabilities", () => {
     expect(registry.list().map((c) => c.name)).toEqual([
+      "attention@1",
       "audit@1",
       "health@1",
       "incident.create@1",

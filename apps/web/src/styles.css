@@ -163,6 +163,81 @@ pre {
   text-decoration: underline;
 }
 
+/* Home: what needs attention */
+.attention h2 {
+  margin: 0;
+  padding: 12px 20px;
+  font-size: 15px;
+  border-bottom: 1px solid var(--line);
+}
+.attention .count {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.attention ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.attention li + li {
+  border-top: 1px solid var(--line);
+}
+.attention li > * {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  color: inherit;
+  text-decoration: none;
+}
+.attention li > a:hover,
+.attention li > a:focus-visible {
+  background: var(--bg);
+}
+.attention .sev {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.attention .sev.critical,
+.attention .sev.high {
+  background: var(--bad);
+}
+.attention .sev.medium {
+  background: var(--warn);
+}
+.attention .what {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+.attention .what > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attention .title {
+  font-weight: 550;
+}
+.attention .more {
+  display: block;
+  width: 100%;
+  padding: 10px 20px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+@media (max-width: 640px) {
+  .attention .from {
+    display: none;
+  }
+  .attention .what > * {
+    white-space: normal;
+  }
+}
+
 /* Panels and tables */
 .panel {
   background: var(--panel);

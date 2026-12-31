@@ -26,6 +26,7 @@ const fathom: Manifest = {
   },
   provides: [
     { capability: "search@1", href: "/api/atrium/search" },
+    { capability: "attention@1", href: "/api/atrium/attention" },
     { capability: "audit@1", href: "/api/atrium/audit" },
     { capability: "fathom.risk.summary@1", href: "/api/risks/summary", scope: "fathom:read" },
   ],
@@ -70,6 +71,7 @@ const archlensV2: Manifest = {
   },
   provides: [
     { capability: "search@1", href: "/api/search" },
+    { capability: "attention@1", href: "/api/attention" },
     {
       capability: "inventory.sbom@1",
       href: "/api/landscapes/sbom",
@@ -145,6 +147,7 @@ const hello: Manifest = {
       description: "A greeting for a name.",
     },
     { capability: "search@1", href: "/api/atrium/search" },
+    { capability: "attention@1", href: "/api/atrium/attention" },
   ],
   events: { emits: ["hello.greeted@1"] },
   health: "/api/health",

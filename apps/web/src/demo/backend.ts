@@ -778,6 +778,7 @@ export async function handle(method: string, path: string, body?: unknown): Prom
       if (!n.readAt && (!ids || ids.includes(n.id))) n.readAt = new Date().toISOString();
     return ok({ ok: true });
   }
+  if (route === "GET /api/attention") return ok(services.attention(shell().map((x) => x.id)));
   if (method === "GET" && path.split("?")[0] === "/api/search") {
     const q = new URL(path, "https://x").searchParams.get("q") ?? "";
     return ok({

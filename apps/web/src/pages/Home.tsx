@@ -4,6 +4,7 @@ import { atriumUrl, contextMenu, copy, systemMenu, useShell, type MenuItem } fro
 import type { ShellSystem, User } from "../types.js";
 import { PageHead, SystemIcon } from "../ui.js";
 import { Icon } from "../icons.js";
+import { api } from "../api.js";
 
 export function appPath(s: ShellSystem, pagePath = s.pages[0]?.path ?? "/") {
   return `/apps/${s.id}${pagePath === "/" ? "" : pagePath}`;
@@ -34,11 +35,86 @@ export function PageLink({
   );
 }
 
+interface AttentionItem {
+  system: string;
+  name: string;
+  title: string;
+  detail?: string;
+  severity: "info" | "low" | "medium" | "high" | "critical";
+  url: string | null;
+  appPath: string | null;
+}
+const ATTENTION_SHOWN = 6;
+
+/** What someone should look at now, from every system; nothing at all when there is nothing. */
+function Attention() {
+  const [items, setItems] = useState<AttentionItem[]>([]);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    // Home works without it: a failed round is simply tried again.
+    const load = () =>
+      document.visibilityState === "visible" &&
+      void api
+        .get<{ items: AttentionItem[] }>("/api/attention")
+        .then((r) => setItems(r.items))
+        .catch(() => undefined);
+    load();
+    const t = setInterval(load, 60_000);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, []);
+  if (!items.length) return null;
+  return (
+    <section className="panel flush attention" aria-label="Needs your attention">
+      <h2>
+        Needs your attention <span className="count">{items.length}</span>
+      </h2>
+      <ul>
+        {(all ? items : items.slice(0, ATTENTION_SHOWN)).map((i, n) => {
+          const body = (
+            <>
+              <span className={`sev ${i.severity}`} title={`Severity: ${i.severity}`} />
+              <SystemIcon id={i.system} name={i.name} />
+              <span className="what">
+                <span className="title">{i.title}</span>
+                {i.detail && <span className="faint">{i.detail}</span>}
+              </span>
+              <span className="from faint">{i.name}</span>
+            </>
+          );
+          return (
+            <li key={`${i.system} ${n} ${i.title}`}>
+              {i.appPath ? (
+                <Link to={i.appPath}>{body}</Link>
+              ) : i.url ? (
+                <a href={i.url} target="_blank" rel="noreferrer">
+                  {body}
+                </a>
+              ) : (
+                <div>{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {items.length > ATTENTION_SHOWN && (
+        <button type="button" className="link more" onClick={() => setAll((v) => !v)}>
+          {all ? "Show fewer" : `Show all ${items.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function HomePage({ user, systems }: { user: User; systems: ShellSystem[] }) {
   const shell = useShell();
   return (
     <>
       <PageHead title={`Hello, ${greetingName(user)}`} sub="Everything you have access to, in one place." />
+      <Attention />
       {systems.length === 0 ? (
         <div className="panel empty">
           You have no access to any system yet.{" "}

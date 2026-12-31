@@ -76,6 +76,7 @@ async function serve(id: string, handle: (url: URL, auth: string) => Promise<[nu
 
 const adminJson = async (path: string, body?: unknown) => (await admin.json(path, body, csrf)).body;
 
+let attention: unknown[] | null = [];
 beforeAll(async () => {
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
@@ -85,7 +86,7 @@ beforeAll(async () => {
     async (url: URL, auth: string): Promise<[number, unknown]> => {
       const t = await verifyAtriumToken(settings, auth.slice(7), {
         systemId: id,
-        scope: url.pathname === "/api/search" ? "search" : "audit:read",
+        scope: { "/api/search": "search", "/api/attention": "attention" }[url.pathname] ?? "audit:read",
       }).catch(() => null);
       if (!t) return [401, { error: "token" }];
       if (url.pathname === "/api/search") {
@@ -101,6 +102,10 @@ beforeAll(async () => {
             ],
           },
         ];
+      }
+      if (url.pathname === "/api/attention") {
+        if (attention === null) return [500, { error: "broken" }];
+        return [200, { items: attention }];
       }
       const since = url.searchParams.get("since");
       return [200, since ? { events: [] } : { events: auditLog, next: "after-a2" }];
@@ -119,6 +124,7 @@ beforeAll(async () => {
     provides: [
       { capability: "search@1", href: "/api/search" },
       { capability: "audit@1", href: "/api/audit" },
+      { capability: "attention@1", href: "/api/attention" },
     ],
     requires: [{ capability: "notify@1" }],
     health: "/health",
@@ -317,5 +323,40 @@ describe("logos", () => {
       "https://x.example/app/touch.png",
       "https://x.example/favicon.png",
     ]);
+  });
+});
+
+describe("attention", () => {
+  it("lists what needs attention in the systems the person may use, the most serious first", async () => {
+    attention = [
+      { title: "2 calls are overdue", url: "/calls?overdue", severity: "low" },
+      { title: "The phone line is down", url: "/line", severity: "critical", detail: "Since 9:12" },
+      { title: "Bad link", url: "javascript:alert(1)", severity: "high" },
+      { title: "Odd severity", url: "/odd", severity: "huge" },
+    ];
+    const mine = (await rita.json("/api/attention")).body;
+    expect(mine.items.map((i: any) => [i.system, i.title, i.severity, i.appPath])).toEqual([
+      ["crm", "The phone line is down", "critical", "/apps/crm/line"],
+      ["crm", "Odd severity", "medium", "/apps/crm/odd"],
+      ["crm", "2 calls are overdue", "low", "/apps/crm/calls?overdue"],
+    ]);
+    // Someone without a role there is told nothing of it.
+    const theirs = (await admin.json("/api/attention")).body;
+    expect(theirs.items.filter((i: any) => i.system === "crm")).toEqual([]);
+  });
+
+  it("adds systems that are down, and leaves out a system that does not answer", async () => {
+    attention = null;
+    health.status = 503;
+    await atrium.checkHealth();
+    const mine = (await rita.json("/api/attention")).body;
+    expect(mine.items).toEqual([
+      expect.objectContaining({ title: "CRM is down", severity: "critical", appPath: "/status" }),
+    ]);
+    expect(mine.asked).toEqual([{ system: "crm", name: "CRM", error: "answered 500" }]);
+    health.status = 200;
+    attention = [];
+    await atrium.checkHealth();
+    expect((await rita.json("/api/attention")).body.items).toEqual([]);
   });
 });

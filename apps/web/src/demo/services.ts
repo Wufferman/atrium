@@ -103,6 +103,49 @@ const RECORDS: Record<string, { title: string; snippet: string; type: string; pa
   ],
 };
 
+/** What the demo's systems say needs attention, for the ones this person may use. */
+export function attention(visible: string[]) {
+  const all = [
+    {
+      system: "watchkeeper",
+      name: "Watchkeeper",
+      title: "Checkout API is down",
+      detail: "HTTP 503 from 2 of 2 locations for 14 minutes",
+      severity: "critical",
+      path: "/incidents",
+    },
+    {
+      system: "fathom",
+      name: "Fathom",
+      title: "CVE-2026-1183 affects openssl 3.0.7",
+      detail: "Critical, used by api-gateway",
+      severity: "high",
+      path: "/vulnerabilities",
+    },
+    {
+      system: "fathom",
+      name: "Fathom",
+      title: "2 tasks are overdue",
+      detail: "Review access rights, Restore test",
+      severity: "medium",
+      path: "/tasks",
+    },
+    {
+      system: "archlens",
+      name: "archlens",
+      title: "Retail Group: 3 boxes are out of date with the code",
+      detail: "Cart Service, Product API, Search Indexer",
+      severity: "low",
+      path: "/landscapes",
+    },
+  ];
+  return {
+    items: all
+      .filter((i) => visible.includes(i.system))
+      .map(({ path, ...i }) => ({ ...i, url: null, appPath: `/apps/${i.system}${path}` })),
+  };
+}
+
 export function search(q: string, visible: string[]) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const names: Record<string, string> = { fathom: "Fathom", archlens: "archlens" };

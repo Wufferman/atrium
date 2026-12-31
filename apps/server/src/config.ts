@@ -1,5 +1,6 @@
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { SYSTEM_ID_PATTERN } from "@atrium/contract";
+import { backupSettings, type BackupSettings } from "./backup.js";
 
 export interface Config {
   /** The URL people reach Atrium at. */
@@ -24,6 +25,8 @@ export interface Config {
   mcpOAuth: boolean;
   /** Days events and notifications are kept (ATRIUM_RETENTION_DAYS, default 90). 0 keeps them. Audit is kept. */
   retentionDays: number;
+  /** Nightly copies of the SQLite database (ATRIUM_BACKUP_HOUR, ATRIUM_BACKUP_KEEP, ATRIUM_BACKUP_DIR). */
+  backups: BackupSettings;
   /**
    * Connect tokens and client secrets given in advance (ATRIUM_CONNECT_TOKENS, ATRIUM_CLIENT_SECRETS: "id=value"
    * pairs), so a deployment can hand the same values to Atrium and each system. A system still needs approval.
@@ -129,11 +132,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     );
   }
   const allowHttp = bool("ATRIUM_ALLOW_HTTP", false);
+  const database = env.ATRIUM_DATABASE ?? resolve(env.ATRIUM_DATA_DIR ?? "data", "atrium.db");
   return {
     publicUrl,
     port: Number(env.PORT ?? 4000),
     host: env.HOST ?? "127.0.0.1",
-    database: env.ATRIUM_DATABASE ?? resolve(env.ATRIUM_DATA_DIR ?? "data", "atrium.db"),
+    database,
     allowHttp,
     refreshMinutes,
     cookieSecure: bool("COOKIE_SECURE", publicUrl.protocol === "https:"),
@@ -142,6 +146,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sso: loadSso(env, bool, allowHttp),
     mcpOAuth: bool("ATRIUM_MCP_OAUTH", true),
     retentionDays,
+    backups: backupSettings(
+      env,
+      "ATRIUM_",
+      /^postgres/.test(database) ? "backups" : resolve(dirname(database), "backups"),
+    ),
     preshared: {
       connectTokens: pairs(env, "ATRIUM_CONNECT_TOKENS", "atr_con_"),
       clientSecrets: pairs(env, "ATRIUM_CLIENT_SECRETS", "atr_cs_"),

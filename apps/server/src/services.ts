@@ -2,6 +2,7 @@
  * Atrium's shared services, built on the contract's capabilities:
  *   - notify@1, which Atrium provides: systems ask for people to be notified; people read them in Atrium.
  *   - search@1: one search box over every system a person may use, asked on that person's behalf.
+ *   - attention@1: what a person should look at now, from every system they may use and from Atrium itself.
  *   - audit@1: each system's audit events, pulled into one timeline next to Atrium's own.
  *   - health: every system's health endpoint, polled for the status page.
  */
@@ -23,6 +24,21 @@ type Sign = (t: {
 }) => Promise<string>;
 
 type Provider = { id: string; name: string; baseUrl: string; href: string; scope: string };
+
+/** The most serious first. */
+const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
+type Severity = (typeof SEVERITIES)[number];
+interface AttentionItem {
+  system: string;
+  name: string;
+  title: string;
+  detail?: string;
+  since?: string;
+  severity: Severity;
+  url: string | null;
+  /** Where it opens inside Atrium; null: only `url`, or nowhere. */
+  appPath: string | null;
+}
 
 const SEARCH_TIMEOUT_MS = 4000;
 const HEALTH_TIMEOUT_MS = 5000;
@@ -145,6 +161,8 @@ export function registerServices(
     sign: Sign;
     providersOf: (capability: string) => Promise<Provider[]>;
     caller: (req: FastifyRequest) => Promise<Manifest>;
+    /** Why the last nightly backup failed; null when it worked. */
+    backupFailure?: () => string | null;
     fetch?: typeof fetch;
   },
 ) {
@@ -237,6 +255,63 @@ export function registerServices(
   });
 
   // ---------------------------------------------------------------------------------------------------- search
+  /** Asks every system the person may use that provides `capability`, at the same time, on the person's behalf. */
+  async function askEach<T>(
+    user: NonNullable<FastifyRequest["user"]>,
+    capability: string,
+    params: Record<string, string | number>,
+    read: (body: unknown, m: Manifest) => T[],
+  ): Promise<{ system: string; name: string; ms: number; results: T[]; error?: string }[]> {
+    const assigned = await rolesOf(db, user.id);
+    const manifests = new Map((await registry.activeManifests()).map((m) => [m.id, m]));
+    const providers = (await opts.providersOf(capability)).filter((p) => {
+      const m = manifests.get(p.id);
+      return m && canUse(m, assigned[p.id]);
+    });
+    return Promise.all(
+      providers.map(async (p) => {
+        const m = manifests.get(p.id)!;
+        const started = Date.now();
+        const about = { system: p.id, name: m.name };
+        try {
+          const token = await opts.sign({
+            caller: "atrium",
+            provider: p,
+            capability,
+            person: { id: user.id, email: user.email, roles: effectiveRoles(m, assigned[p.id]) },
+          });
+          const res = await f(expandHref(p.baseUrl, p.href, params), {
+            headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+            redirect: "manual",
+            signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+          });
+          if (!res.ok) throw new Error(`answered ${res.status}`);
+          return { ...about, ms: Date.now() - started, results: read(await res.json(), m) };
+        } catch (err) {
+          return {
+            ...about,
+            ms: Date.now() - started,
+            results: [] as T[],
+            error: (err as Error).message,
+          };
+        }
+      }),
+    );
+  }
+
+  /** The entries of an answer that have a title and a link people may follow, with where the link opens. */
+  function linked(m: Manifest, list: unknown, limit: number) {
+    return (Array.isArray(list) ? list : []).slice(0, limit).flatMap((r: Record<string, unknown> | null) => {
+      if (typeof r?.title !== "string" || typeof r.url !== "string") return [];
+      try {
+        return [{ raw: r, title: r.title.slice(0, 200), ...shellLink(m, r.url) }];
+      } catch {
+        return [];
+      }
+    });
+  }
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : undefined);
+
   app.get(
     "/api/search",
     { preHandler: requireUser, config: { rateLimit: { max: 60, timeWindow: "1 minute" } } },
@@ -247,79 +322,103 @@ export function registerServices(
           limit: z.coerce.number().int().min(1).max(50).default(10),
         })
         .parse(req.query);
-      const user = req.user!;
-      const assigned = await rolesOf(db, user.id);
-      const manifests = new Map((await registry.activeManifests()).map((m) => [m.id, m]));
-      const providers = (await opts.providersOf("search@1")).filter((p) => {
-        const m = manifests.get(p.id);
-        return m && canUse(m, assigned[p.id]);
-      });
-      const groups = await Promise.all(
-        providers.map(async (p) => {
-          const m = manifests.get(p.id)!;
-          const started = Date.now();
-          try {
-            const token = await opts.sign({
-              caller: "atrium",
-              provider: p,
-              capability: "search@1",
-              person: { id: user.id, email: user.email, roles: effectiveRoles(m, assigned[p.id]) },
-            });
-            const res = await f(expandHref(p.baseUrl, p.href, { q, limit }), {
-              headers: { authorization: `Bearer ${token}`, accept: "application/json" },
-              redirect: "manual",
-              signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
-            });
-            if (!res.ok) throw new Error(`answered ${res.status}`);
-            const body = (await res.json()) as { results?: unknown };
-            const results = Array.isArray(body.results) ? body.results : [];
-            return {
-              system: p.id,
-              name: m.name,
-              ms: Date.now() - started,
-              results: results
-                .filter(
-                  (r): r is { title: string; url: string } =>
-                    !!r && typeof r.title === "string" && typeof r.url === "string",
-                )
-                .filter((r) => {
-                  try {
-                    shellLink(m, r.url);
-                    return true;
-                  } catch {
-                    return false;
-                  }
-                })
-                .slice(0, limit)
-                .map((r) => {
-                  const x = r as {
-                    title: string;
-                    url: string;
-                    snippet?: unknown;
-                    type?: unknown;
-                    updatedAt?: unknown;
-                  };
-                  return {
-                    title: x.title.slice(0, 200),
-                    snippet: typeof x.snippet === "string" ? x.snippet.slice(0, 500) : undefined,
-                    type: typeof x.type === "string" ? x.type.slice(0, 64) : undefined,
-                    updatedAt: typeof x.updatedAt === "string" ? x.updatedAt : undefined,
-                    ...shellLink(m, x.url),
-                  };
-                }),
-            };
-          } catch (err) {
-            return {
-              system: p.id,
-              name: m.name,
-              ms: Date.now() - started,
-              results: [],
-              error: (err as Error).message,
-            };
-          }
-        }),
+      const groups = await askEach(req.user!, "search@1", { q, limit }, (body, m) =>
+        linked(m, (body as { results?: unknown }).results, limit).map(({ raw, ...r }) => ({
+          ...r,
+          snippet: text(raw.snippet, 500),
+          type: text(raw.type, 64),
+          updatedAt: text(raw.updatedAt, 64),
+        })),
       );
       return { q, groups };
+    },
+  );
+
+  // ------------------------------------------------------------------------------------------------ attention@1
+  /** What Atrium itself knows: systems that are down, and for administrators what waits for them. */
+  async function ownAttention(user: NonNullable<FastifyRequest["user"]>): Promise<AttentionItem[]> {
+    const items: AttentionItem[] = [];
+    const seen = await visibleSystems(user);
+    const watched = seen.filter((m) => m.health);
+    if (watched.length) {
+      // The minute's check may still be running: the last one of the past five minutes counts.
+      const recent = await db
+        .selectFrom("health_checks")
+        .select(["system_id", "at", "status", "detail"])
+        .where(
+          "system_id",
+          "in",
+          watched.map((m) => m.id),
+        )
+        .where("at", ">=", new Date(Date.now() - 5 * 60_000).toISOString())
+        .orderBy("at", "asc")
+        .execute();
+      const last = new Map(recent.map((c) => [c.system_id, c]));
+      for (const m of watched) {
+        const c = last.get(m.id);
+        if (!c || c.status === "ok") continue;
+        items.push({
+          system: m.id,
+          name: m.name,
+          title: c.status === "down" ? `${m.name} is down` : `${m.name} has a problem`,
+          detail: c.detail ?? undefined,
+          severity: c.status === "down" ? "critical" : "medium",
+          url: null,
+          appPath: "/status",
+        });
+      }
+    }
+    if (user.isAdmin) {
+      for (const s of await registry.list()) {
+        if (s.status === "disabled" || !(s.status === "pending" || s.needsApproval)) continue;
+        items.push({
+          system: "atrium",
+          name: "Atrium",
+          title:
+            s.status === "pending" ? `${s.name} waits for your approval` : `${s.name} asks for new access`,
+          severity: "medium",
+          url: null,
+          appPath: `/admin/systems/${s.id}`,
+        });
+      }
+      const failure = opts.backupFailure?.();
+      if (failure)
+        items.push({
+          system: "atrium",
+          name: "Atrium",
+          title: "Atrium's nightly backup failed",
+          detail: failure,
+          severity: "high",
+          url: null,
+          appPath: null,
+        });
+    }
+    return items;
+  }
+
+  app.get(
+    "/api/attention",
+    { preHandler: requireUser, config: { rateLimit: { max: 60, timeWindow: "1 minute" } } },
+    async (req) => {
+      const limit = 20;
+      const [own, systems] = await Promise.all([
+        ownAttention(req.user!),
+        askEach(req.user!, "attention@1", { limit }, (body, m) =>
+          linked(m, (body as { items?: unknown }).items, limit).map(({ raw, ...r }) => ({
+            ...r,
+            detail: text(raw.detail, 500),
+            since: text(raw.since, 64),
+            severity: SEVERITIES.includes(raw.severity as Severity) ? (raw.severity as Severity) : "medium",
+          })),
+        ),
+      ]);
+      const items: AttentionItem[] = [
+        ...own,
+        ...systems.flatMap((s) => s.results.map((r) => ({ system: s.system, name: s.name, ...r }))),
+      ];
+      items.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+      // A system that does not answer is told of by the status page; here its part is only missing.
+      return { items, asked: systems.map(({ system, name, error }) => ({ system, name, error })) };
     },
   );
 

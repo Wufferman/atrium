@@ -1,0 +1,48 @@
+{
+  "$schema": "../schema/capability-1.schema.json",
+  "name": "attention@1",
+  "title": "Needs attention",
+  "description": "What the person should look at in a system right now: what is down, overdue or out of date. Atrium shows it on its home page, the most serious first. Answer only what this person may see and can do something about, and nothing when all is well.",
+  "status": "stable",
+  "providedBy": "systems",
+  "method": "GET",
+  "scope": "attention",
+  "params": {
+    "type": "object",
+    "properties": {
+      "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 }
+    },
+    "additionalProperties": false
+  },
+  "response": {
+    "contentType": "application/json",
+    "schema": {
+      "type": "object",
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["title", "url", "severity"],
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "What is the matter, in a few words. One item per problem or per group of alike ones (\"3 tasks are overdue\")."
+              },
+              "url": {
+                "type": "string",
+                "description": "Where to do something about it: an absolute URL, or a path under the provider's base URL."
+              },
+              "severity": { "enum": ["info", "low", "medium", "high", "critical"] },
+              "detail": { "type": "string", "maxLength": 500 },
+              "since": { "type": "string", "format": "date-time" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

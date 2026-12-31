@@ -30,6 +30,7 @@ import { HttpError } from "./util.js";
 import { registerInspect } from "./inspect.js";
 import { requireMlDsa } from "./signing.js";
 import { createRequire } from "node:module";
+import { copySqlite, nightlyBackups } from "./backup.js";
 import { prune } from "./prune.js";
 
 /** Atrium's version, as its package states it. */
@@ -155,6 +156,7 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     providersOf: broker.providersOf,
     caller: broker.caller,
     fetch,
+    backupFailure: () => backups?.failure() ?? null,
   });
   app.get("/api/admin/systems/:id/uses", { preHandler: requireAdmin }, async (req) => {
     const { id } = req.params as { id: string };
@@ -196,6 +198,17 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
     app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: "Not found." }));
   }
 
+  // Every night a copy of the SQLite file; a PostgreSQL server has backups of its own (pg_dump).
+  const isFile = config.database !== ":memory:" && !/^postgres(ql)?:/.test(config.database);
+  const backups = isFile
+    ? nightlyBackups({
+        ...config.backups,
+        name: "atrium",
+        extension: "db",
+        write: (file) => copySqlite(config.database, file),
+        log: (m) => app.log.info(m),
+      })
+    : null;
   const pruneNow = () =>
     prune(db, config.retentionDays)
       .then((n) => {
@@ -237,7 +250,11 @@ export async function buildApp({ config, db, fetch, logger = false }: AppOptions
       health();
       pull();
       tidy();
-      return () => timers.forEach(clearInterval);
+      const stopBackups = backups?.start();
+      return () => {
+        timers.forEach(clearInterval);
+        stopBackups?.();
+      };
     },
   };
 }

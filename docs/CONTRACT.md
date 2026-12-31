@@ -142,6 +142,7 @@ The registry:
 | ------------------------------------------------------------------------------------- | ------ | ------------------- | --------------------------------------------------------------------------- |
 | [`inventory.sbom@1`](../packages/contract/capabilities/inventory.sbom@1.json)         | GET    | systems             | The software in use, as CycloneDX 1.4 or later.                             |
 | [`search@1`](../packages/contract/capabilities/search@1.json)                         | GET    | systems             | Search results for `q`, merged into Atrium's global search.                 |
+| [`attention@1`](../packages/contract/capabilities/attention@1.json)                   | GET    | systems             | What the person should look at now, for Atrium's home page.                 |
 | [`audit@1`](../packages/contract/capabilities/audit@1.json)                           | GET    | systems             | Audit events after a cursor, for Atrium's shared timeline.                  |
 | [`notify@1`](../packages/contract/capabilities/notify@1.json)                         | POST   | Atrium              | Notify people through Atrium's channels.                                    |
 | [`inventory.services@1`](../packages/contract/capabilities/inventory.services@1.json) | GET    | systems             | Running services, where they answer and what they depend on.                |
@@ -192,6 +193,9 @@ from callers outside Atrium; `atrium check --token` uses one.
   on the person's behalf (`client_id` `atrium`, `roles` their roles there), and shows each system's results under its
   name. A system answers only what that person may see. Result URLs must be http(s); a path or a URL under the system's
   base URL opens inside Atrium.
+- **`attention@1`**: Atrium's home page asks every system the person may use that provides it, the same way, and lists
+  the answers under "Needs your attention", the most serious first. Answer only what this person may see and can do
+  something about, one item per group of alike things, and an empty list when all is well.
 - **`audit@1`**: Atrium reads each provider every 5 minutes with a token for `client_id` `atrium` (no person),
   following `next` until it is absent, and keeps the last `next` to ask from next time. Event ids must be unique within
   the system. Administrators see them in one timeline with Atrium's own audit log.
