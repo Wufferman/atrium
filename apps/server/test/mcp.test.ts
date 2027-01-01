@@ -26,6 +26,7 @@ beforeAll(async () => {
   const desk = mcpServer<{ email: string; roles: string[] }>({
     name: "desk",
     version: "1",
+    instructions: "Tickets and who works on them.",
     tools: [
       {
         name: "whoami",
@@ -161,9 +162,11 @@ describe("MCP gateway", () => {
       })
     ).json()) as any;
     expect(init.result.serverInfo.name).toBe("Atrium");
+    // Which system a prefix stands for is said once here, with what the system says about itself.
+    expect(init.result.instructions).toContain("- desk__…: Tickets and who works on them.");
     const list = (await (await rpc(token, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json()) as any;
     expect(list.result.tools).toEqual([
-      expect.objectContaining({ name: "desk__whoami", description: "[Help desk] Who is asking." }),
+      expect.objectContaining({ name: "desk__whoami", description: "Who is asking." }),
     ]);
     const call = (await (
       await rpc(token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "desk__whoami" } })
@@ -192,6 +195,17 @@ describe("MCP gateway", () => {
       headers: { "x-csrf-token": bob.csrf },
     });
     expect((await rpc(bob.token, { jsonrpc: "2.0", id: 3, method: "ping" })).status).toBe(401);
+  });
+
+  it("limits each person, not the address people in one office share", async () => {
+    const busy = await tokenFor("bob@example.com");
+    const other = await tokenFor("rita@example.com");
+    const ping = (t: string) => rpc(t, { jsonrpc: "2.0", id: 1, method: "ping" }).then((r) => r.status);
+    const seen: number[] = [];
+    for (let i = 0; i < 31; i++)
+      seen.push(...(await Promise.all(Array.from({ length: 20 }, () => ping(busy.token)))));
+    expect(seen).toContain(429);
+    expect(await ping(other.token)).toBe(200);
   });
 
   it("offers a Claude Desktop bundle whose bridge reaches the gateway over stdio", async () => {

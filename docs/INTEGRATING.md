@@ -316,6 +316,18 @@ const r = await mcp.handle(jsonBody, { email: t.person!.email, roles: t.person!.
 reply.status(r.status).headers(r.headers).send(r.body);
 ```
 
+An AI client reads every tool's description on every turn and every answer in full, and acts only as well as it
+understands them. What made the biggest difference in Fathom, archlens and Watchkeeper, measured with a small model:
+
+- **Offer only what the person's role allows, and check again when a tool is called.** Hiding a tool is not enough.
+- **A few tools that filter, count and sort, not one per endpoint.** Fathom's 73 tools became 4. Models cannot count
+  long lists, so say the total and count on the server.
+- **Limit lists** and say how many more there are. A demo's 20 records are a customer's 2,000.
+- **Names instead of ids**, short lines instead of indented JSON, and nothing that is empty.
+- **Errors say what would be right**: "status is one of open, done", "no field owner; fields: …".
+- **Accept what people call things**: a title, a number such as `#12`, a name in any case.
+- Say what the system is for once, in `instructions`, not in every description.
+
 ### 9. Check
 
 In Atrium, open the system's page and press **Run the check**: Atrium checks the system the way it sees it, and says

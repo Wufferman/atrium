@@ -261,14 +261,16 @@ the same public keys as capability tokens. `atrium check` sends an unsigned even
 ## MCP
 
 A system with an MCP server (Streamable HTTP) declares it in `mcp.url`. Atrium's gateway at `<ATRIUM_URL>/mcp` is one
-MCP server for AI clients with the tools of every active system the person may use, named `<id>__<tool>`, with the
-system's name at the start of each description.
+MCP server for AI clients with the tools of every active system the person may use, named `<id>__<tool>`. Descriptions
+are passed on as the system wrote them, and its MCP `instructions` (up to 1,000 characters) once, when a client connects.
 
 - AI clients authenticate to the gateway with a personal MCP token (`atr_mcp_…`), which each person creates and
   revokes on their account page. The gateway acts as that person.
 - Atrium calls a system's MCP server with `Authorization: Bearer <token>`: the broker's token with `client_id`
   `atrium`, `aud` the system, `scope` `mcp`, `cap` `mcp`, and the person's `sub`, `email` and `roles` in the system.
   The system must check it (`verifyAtriumToken(…, { scope: "mcp" })`) and offer and run tools only as that person may.
+- Each person may make 600 requests a minute. Atrium's calls for everyone come from one address, so a system should
+  not limit `/mcp` per address as tightly as it would for browsers.
 - Atrium initializes a session per system and person, sends `Mcp-Session-Id` when the system gives one, and accepts
   JSON or event-stream answers. Each `tools/call` is in Atrium's audit log (`mcp.call`).
 - The server must require a bearer token; `atrium check` expects 401 to an unauthenticated `initialize`.

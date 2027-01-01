@@ -17,6 +17,9 @@ and the packages follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **MCP costs AI clients fewer tokens.** Descriptions no longer repeat the system's name, each system's own instructions
+  reach the client once, and the limit is 600 requests a minute per person instead of 120 per network address, which
+  people in one office shared.
 - **A calmer interface.** Administration has four places instead of seven: Systems (with connect tokens), People,
   Automations (with events) and Settings (branding and the audit timeline). A system's page says in words what it may
   do, with the exact names under Technical details, and automations read as sentences whose fields open when edited.

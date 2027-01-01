@@ -30,6 +30,12 @@ const SEPARATOR = "__";
 const CALL_TIMEOUT_MS = 30_000;
 const LIST_TIMEOUT_MS = 8_000;
 const SESSION_TTL_MS = 5 * 60_000;
+/** A system that is slow to answer must not keep an AI client from connecting to the others. */
+const CONNECT_TIMEOUT_MS = 3_000;
+/** What one system may add to the instructions every AI client reads first. */
+const MAX_INSTRUCTIONS = 1_000;
+/** Requests one person may make per minute, on all their AI clients together. */
+const MAX_PER_MINUTE = 600;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 
 interface Person {
@@ -85,8 +91,21 @@ export function registerMcp(
 ) {
   const f = opts.fetch ?? fetch;
   /** One MCP session per system and person, reused for 5 minutes. */
-  const sessions = new Map<string, { id: string | null; protocol: string; at: number }>();
+  const sessions = new Map<
+    string,
+    { id: string | null; protocol: string; instructions: string; at: number }
+  >();
   let nextId = 1;
+
+  const busy = new Map<string, { count: number; ends: number }>();
+  /** Counts a person's requests; true when they made too many. People in one office often share one address. */
+  function tooMany(person: Person): boolean {
+    const t = Date.now();
+    for (const [id, b] of busy) if (b.ends <= t) busy.delete(id);
+    const b = busy.get(person.id) ?? { count: 0, ends: t + 60_000 };
+    busy.set(person.id, b);
+    return ++b.count > MAX_PER_MINUTE;
+  }
 
   async function post(
     m: Manifest,
@@ -154,6 +173,10 @@ export function registerMcp(
         session = {
           id: res.headers.get("mcp-session-id"),
           protocol: String(init.result?.protocolVersion ?? PROTOCOL_VERSIONS[0]),
+          instructions: String(init.result?.instructions ?? "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, MAX_INSTRUCTIONS),
           at: Date.now(),
         };
         sessions.set(key, session);
@@ -213,6 +236,22 @@ export function registerMcp(
         }
       }),
     );
+  }
+
+  /** What an AI client is told once, when it connects: which systems there are and what each says about itself. */
+  async function instructions(person: Person, product: string): Promise<string> {
+    const about = await Promise.all(
+      (await systemsFor(person)).map(async ({ m, roles }) => {
+        // Opens a session, which is when a system gives its instructions. One that does not answer is only named.
+        await call(m, person, roles, "ping", {}, CONNECT_TIMEOUT_MS).catch(() => undefined);
+        const said = sessions.get(`${m.id}\n${person.id}`)?.instructions;
+        return `- ${m.id}${SEPARATOR}…: ${said || m.name}`;
+      }),
+    );
+    return [
+      `Tools from the systems ${person.name} uses in ${product}, named <system>${SEPARATOR}<tool>. Each system decides what this person may do.`,
+      ...about,
+    ].join("\n");
   }
 
   /** Runs `<system>__<tool>` as a person; failures come back as an MCP error result, and every call is audited. */
@@ -333,9 +372,15 @@ export function registerMcp(
     reply.code(405).header("allow", "POST").send({ error: "No sessions to end." }),
   );
 
-  app.post("/mcp", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (req, reply) => {
+  // Per address only against guessing tokens; who has one is counted by person.
+  app.post("/mcp", { config: { rateLimit: { max: 1200, timeWindow: "1 minute" } } }, async (req, reply) => {
     const person = await personOf(req);
     if (!person) return unauthorized(reply);
+    if (tooMany(person))
+      return reply
+        .code(429)
+        .header("retry-after", 60)
+        .send({ error: `More than ${MAX_PER_MINUTE} requests in a minute: try again shortly.` });
     const m = req.body as {
       jsonrpc?: string;
       id?: string | number | null;
@@ -361,7 +406,7 @@ export function registerMcp(
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: b.name, version: "1" },
-          instructions: `Tools from every system ${person.name} uses in ${b.name}. Each tool is named <system>${SEPARATOR}<tool>; its description starts with the system's name. Each system decides what this person may do.`,
+          instructions: await instructions(person, b.name),
         });
       }
       case "ping":
@@ -374,7 +419,8 @@ export function registerMcp(
               ...t,
               name: `${system.id}${SEPARATOR}${t.name}`,
               title: t.title ? `${system.name}: ${t.title}` : undefined,
-              description: `[${system.name}] ${t.description ?? ""}`.trim(),
+              // As the system wrote it: the name says whose it is, and a model reads every word on every turn.
+              description: t.description ?? system.name,
             })),
           ),
         });
