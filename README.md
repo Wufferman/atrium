@@ -88,6 +88,10 @@ pnpm atrium check http://127.0.0.1:4100
 After changing a file in `packages/contract/capabilities/` or the manifest schema, run `pnpm gen` and commit the
 generated files. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Author
+
+Made by [Jeff B. Stampe](https://jeffstampe.dk).
+
 ## Licence
 
 [Apache-2.0](LICENSE).
